@@ -136,22 +136,39 @@ bus.on('event', (ev) => {
   if (e) send(e);
 });
 
-// Stream start: Kick is asked every minute whether the channel is live, while the main switch is on, and the bot is
-// told when that changes ('live', 'offline'; it writes the message itself). The first answer after Jarchi starts, the
-// switch goes on or another account connects is only where it starts from, so opening Jarchi mid-stream sends nothing.
-// A minute Kick doesn't answer changes nothing, so a dropped connection doesn't look like a new stream either.
-let wasLive = null, // the last answer, null before the first
-  watched = ''; // whose stream it is ('' while not watching)
-async function checkStream() {
+// Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
+// 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
+// it never comes, Kick is also asked every CHECK_MS: the first answer after Jarchi starts, the switch goes on or another
+// account connects is only where it starts from, so opening Jarchi mid-stream sends nothing, and an ask Kick doesn't
+// answer changes nothing, so a dropped connection doesn't look like a new stream either. Kick's website can still say
+// the old state a little after its event, so the asks wait TRUST_MS after one.
+const CHECK_MS = 15000,
+  TRUST_MS = 60000;
+let wasLive = null, // the last we know, null before the first answer
+  watched = '', // whose stream it is ('' while not watching)
+  heard = 0; // when Kick's event last came
+// Whose stream is watched now: '' while the switch is off (or the bot isn't open to this channel). A change starts over.
+function watching() {
   const who = saved.on && BOT && allowed() ? me() : '';
   if (who !== watched) [wasLive, watched] = [null, who];
+  return who;
+}
+const tell = (live) => send({ type: live ? 'live' : 'offline' });
+kickAccount.events.on('live', (live) => {
+  if (!watching()) return;
+  heard = Date.now();
+  if (live !== wasLive) tell(live);
+  wasLive = live;
+});
+async function checkStream() {
+  const who = watching();
   if (!who) return;
   const now = await kickAccount.live();
-  if (now === null || watched !== who) return;
-  if (wasLive !== null && now !== wasLive) send({ type: now ? 'live' : 'offline' });
+  if (now === null || watched !== who || Date.now() - heard < TRUST_MS) return;
+  if (wasLive !== null && now !== wasLive) tell(now);
   wasLive = now;
 }
-setInterval(checkStream, 60000).unref();
+setInterval(checkStream, CHECK_MS).unref();
 checkStream();
 
 // The Bot page: { allowed } only while it isn't open to this channel; else the switch, the notice, the bot's settings
