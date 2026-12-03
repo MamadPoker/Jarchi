@@ -1,5 +1,5 @@
 // ---------- Bot (core/bot.js talks to TheJarchi, bot.jarchi.app) ----------
-// "Coming soon" until the bot is open to this channel. Then: TheJarchi on / off (Jarchi sends it this channel's Kick
+// "Coming soon" only in a test copy (no bot to reach). Else: TheJarchi on / off (Jarchi sends it this channel's Kick
 // events only while on) and Send a test; the /mod notice until "I did it"; and the thank-you messages, each with its own
 // switch and its message as it will read in chat, sample names filled in. Edit: a text box with insert buttons, a live
 // preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot checks it again.
