@@ -3,7 +3,7 @@
 // events only while on) and Send a test; the /mod notice until "I did it"; and the thank-you messages, each with its own
 // switch and its message as it will read in chat, sample names filled in. Edit: a text box with insert buttons, a live
 // preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot checks it again.
-// The stream-start message isn't here: the bot always sends it.
+// The stream-start message isn't here: always on, sent only while TheJarchi is on (core/bot.js checkStream).
 let botSt = null; // core/bot.js state(): { allowed, on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
 let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid'];
