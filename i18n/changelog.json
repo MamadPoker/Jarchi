@@ -1,9 +1,9 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["security"],
+    "en": ["Security fix: the connection between Jarchi, its panel and your OBS widgets can no longer be used to crash Jarchi or fill up its memory"],
+    "fa": ["یه مشکل امنیتی درست شد: دیگه نمی‌شه از راه ارتباط جارچی با پنل و ویجت‌های OBS، جارچی رو از کار انداخت یا حافظه‌ش رو پر کرد"]
   },
   {
     "version": "1.0.12",
