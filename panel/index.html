@@ -749,6 +749,20 @@
                 <div id="lkTimer" class="seg lk-seg" role="radiogroup" data-aria="luckTimer"></div>
                 <div class="lk-l" data-i18n="luckSpinTime"></div>
                 <div id="lkSpinTime" class="seg lk-seg" role="radiogroup" data-aria="luckSpinTime"></div>
+                <!-- Or the streamer's own seconds (2 to 180, Persian digits too): typed, it's the one; a choice above empties it. -->
+                <label class="lk-own"
+                  ><span data-i18n="luckOwn"></span
+                  ><input
+                    id="lkSpinOwn"
+                    class="lk-t"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="3"
+                    dir="ltr"
+                    data-placeholder="luckOwnPh"
+                    aria-describedby="lkSpinHint" /><span data-i18n="luckSecondsWord"></span
+                ></label>
+                <div id="lkSpinHint" class="lk-mini lk-hint" aria-live="polite"></div>
                 <div class="lk-two">
                   <div>
                     <div class="lk-l" data-i18n="luckWinners"></div>

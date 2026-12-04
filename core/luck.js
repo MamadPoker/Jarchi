@@ -11,8 +11,9 @@ const FILE = path.join(DATA_DIR, 'luck.json');
 const CHANCES = [0.25, 0.5, 1, 2]; // a slice's chance: very low, low, normal, high
 const MAX = { wheels: 30, slices: 60, text: 80, name: 40, recent: 10, people: 5 };
 // gw: the entry word; subsOnly (who can join); subLuck (subs count twice); timer (minutes, 0 = closed by hand); spin
-// (seconds a name spins); winners and losers (losers only add suspense); order: losers first, or random with a winner
-// last; flow: pause after each name until Next, or back to back; noRepeat: earlier winners can't join.
+// (seconds the winner's name spins: 3, 5, 10 or the streamer's own, 2 to 180; a loser's a bit less); winners and losers
+// (losers only add suspense); order: losers first, or random with a winner last; flow: pause after each name until
+// Next, or back to back; noRepeat: earlier winners can't join.
 const GW = { keyword: '!join', subsOnly: false, subLuck: true, timer: 0, spin: 5, winners: 1, losers: 2, order: 'losers', flow: 'pause', noRepeat: true };
 const DEFAULTS = { wheels: [], wheel: '', perSlice: true, tick: true, removeWinner: false, spins: [], gw: GW, coin: { heads: 0, tails: 0, flips: [] } };
 
@@ -41,7 +42,7 @@ const GW_RULES = {
   subsOnly: bool,
   subLuck: bool,
   timer: oneOf(0, 1, 2, 5),
-  spin: oneOf(3, 5, 10),
+  spin: int(2, 180),
   winners: int(1, MAX.people),
   losers: int(0, MAX.people),
   order: oneOf('losers', 'random'),

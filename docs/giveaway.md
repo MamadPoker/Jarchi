@@ -19,7 +19,7 @@ Viewers join by typing a word in Kick or Twitch chat.
    - **Entry word** (`!join` by default) and **Who can join**: everyone or subs only.
    - **Subs get double chance**: each sub counts twice in the draw.
    - **Entry timer**: manual, 1, 2 or 5 minutes.
-   - **How long names spin**: 3, 5 or 10 seconds.
+   - **How long names spin**: 3, 5 or 10 seconds, or type your own in **Custom**: whole seconds from 2 to 180 (Persian digits work too). The winner's name spins that long, a loser's a little less. A long spin rolls at full speed and slows down over its last few seconds.
    - **Winners** (1–5) and **Losers** (0–5, just for suspense). **Order**: losers first, then the winner, or random. **After each name**: pause until **Next name**, or back to back.
    - **Previous winners can't join**.
 2. **Start giveaway**: the **Entrants** list fills live as viewers type the word, everyone who joined with the newest on top (subs marked **SUB ×2**). **Close entries** by hand, or let the timer close them.

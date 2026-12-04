@@ -540,14 +540,18 @@ function renderGwTime() {
   const s = lkLive.endsAt ? Math.max(0, Math.ceil((lkLive.endsAt - Date.now()) / 1000)) : null;
   $('#lkGtime').textContent = s === null ? '' : tpl(S.panel.luckLeft, { time: fd(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) });
 }
-// The options, as saved (the entry word never under the cursor).
+// The options, as saved (the entry word and the own seconds never under the cursor). The spin time is a choice, or
+// the box with the streamer's own: a choice only while the box is empty.
+const LK_SPINS = [3, 5, 10];
 function renderGwOptions() {
-  const g = luck.gw;
+  const g = luck.gw,
+    own = $('#lkSpinOwn');
   if ($('#lkKeyword') !== document.activeElement) $('#lkKeyword').value = g.keyword;
+  if (own !== document.activeElement) own.value = LK_SPINS.includes(g.spin) ? '' : fd(g.spin);
   for (const [name, v] of [
     ['lkWho', g.subsOnly ? 'subs' : 'all'],
     ['lkTimer', String(g.timer)],
-    ['lkSpinTime', String(g.spin)],
+    ['lkSpinTime', own.value ? '' : String(g.spin)],
     ['lkOrder', g.order],
     ['lkFlow', g.flow],
   ])
@@ -555,6 +559,26 @@ function renderGwOptions() {
   $('#lkSubLuck').checked = g.subLuck;
   $('#lkNoRepeat').checked = g.noRepeat;
   $$('.lk-num').forEach((n) => ($('b', n).textContent = fd(g[n.dataset.n])));
+  lkSpinOwn();
+}
+// The own seconds in the box, Persian or Arabic digits too: the number when it's whole and 2 to 180, else null. Under
+// it, how long that is (1 min 30 s), or what it takes.
+const lkDigits = (s) => s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+const lkDur = (s) =>
+  s < 60
+    ? tpl(S.panel.luckSeconds, { n: fd(s) })
+    : s % 60
+      ? tpl(S.panel.luckMinSec, { m: fd(Math.floor(s / 60)), s: fd(s % 60) })
+      : tpl(S.panel.luckMinutes, { n: fd(s / 60) });
+function lkSpinOwn() {
+  const v = lkDigits($('#lkSpinOwn').value.trim()),
+    n = /^\d{1,3}$/.test(v) ? Number(v) : NaN,
+    ok = n >= 2 && n <= 180,
+    bad = v !== '' && !ok;
+  $('#lkSpinOwn').toggleAttribute('aria-invalid', bad);
+  $('#lkSpinHint').classList.toggle('bad', bad);
+  $('#lkSpinHint').textContent = bad ? S.panel.luckOwnBad : ok ? tpl(S.panel.luckOwnHint, { time: lkDur(n) }) : '';
+  return ok ? n : null;
 }
 async function startGiveaway() {
   await lkFlush(); // the entry word just typed
@@ -651,6 +675,11 @@ function lkReel(run, names, pick, win, ms) {
       N = Math.max(46, Math.round(ms / 90) + 10),
       T = N - 5, // the one it stops on, with names after it still in view
       K = T - 2, // rows it moves: it stops with that one in the middle
+      // A long spin (own seconds, up to 3 minutes) rolls at full speed, then slows down over its last 6 s; a short one
+      // slows down all the way. Ke: the rows in the slow-down, so it starts at the speed the roll had.
+      E = Math.min(ms, 6000),
+      C = ms - E,
+      Ke = K / (1 + (3.4 * C) / E),
       at = (rows) => (strip.style.transform = `translateY(${(-rows / N) * 100}%)`),
       t0 = performance.now();
     band.className = 'lk-band';
@@ -679,14 +708,14 @@ function lkReel(run, names, pick, win, ms) {
     const frame = (t) => {
       if (landed) return;
       if (run.stop) return stop();
-      const p = Math.min(1, (t - t0) / ms),
-        rows = K * (1 - Math.pow(1 - p, 3.4));
+      const e = Math.min(ms, Math.max(0, t - t0)),
+        rows = e < C ? ((K - Ke) * e) / C : K - Ke + Ke * (1 - Math.pow(1 - (e - C) / E, 3.4));
       at(rows);
       if (Math.floor(rows + 0.5) !== last) {
         last = Math.floor(rows + 0.5);
         lkTick(1500 + Math.random() * 300, 0.02, 0.035);
       }
-      if (p < 1) requestAnimationFrame(frame);
+      if (e < ms) requestAnimationFrame(frame);
       else stop();
     };
     at(0);
@@ -1070,6 +1099,12 @@ function wireLuck(socket) {
     renderGw();
   };
   $('#lkKeyword').onblur = () => renderGwOptions();
+  // Own seconds: saved as typed once they're right (the choices above let go). Wrong or empty, the spin time goes back
+  // to what it was before this edit (not the 20 on the way to 200), and leaving the box shows what's saved.
+  let spinWas = 5;
+  $('#lkSpinOwn').onfocus = () => (spinWas = luck.gw.spin);
+  $('#lkSpinOwn').oninput = () => setGw({ spin: lkSpinOwn() ?? spinWas });
+  $('#lkSpinOwn').onblur = () => renderGwOptions();
   for (const [name, set] of [
     ['lkWho', (v) => ({ subsOnly: v === 'subs' })],
     ['lkTimer', (v) => ({ timer: Number(v) })],

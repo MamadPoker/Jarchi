@@ -29,6 +29,12 @@ test('saved: only values that pass their rules; a bad field changes nothing', ()
   assert.throws(() => luck.update({ gw: { winners: 9 }, tick: false }), /bad_request/);
   assert.throws(() => luck.update({ wheels: [{ ...wheel, slices: [wheel.slices[0]] }] }), /bad_request/); // one slice: no wheel
   assert.throws(() => luck.update({ nope: 1 }), /bad_request/);
+  // How long names spin: 3, 5, 10 or the streamer's own, whole seconds from 2 to 3 minutes.
+  for (const spin of [1, 181, 2.5, '30']) assert.throws(() => luck.update({ gw: { spin } }), /bad_request/, String(spin));
+  luck.update({ gw: { spin: 180 } });
+  assert.equal(luck.get().gw.spin, 180);
+  luck.update({ gw: { spin: 2 } });
+  assert.equal(luck.get().gw.spin, 2);
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'luck.json'), 'utf8'));
   assert.deepEqual(saved.wheels, [wheel]);
   assert.equal(luck.get().gw.winners, 2);

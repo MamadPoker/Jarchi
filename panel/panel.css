@@ -6327,6 +6327,38 @@ dialog.crypto-hello {
   background: color-mix(in srgb, var(--gold) 16%, transparent);
   color: var(--gold-text);
 }
+/* How long names spin: the streamer's own seconds under the choices; under them, how long that is, or what's wrong. */
+.lk-own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lk-own input.lk-t {
+  flex: none;
+  width: 84px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.lk-own input.lk-t:not(:placeholder-shown) {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.lk-own input.lk-t[aria-invalid] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+.lk-hint {
+  margin-top: 4px;
+}
+.lk-hint:empty {
+  display: none;
+}
+.lk-hint.bad {
+  color: var(--danger-text);
+}
 .lk-tg {
   display: flex;
   align-items: center;
