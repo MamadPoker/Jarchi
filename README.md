@@ -29,7 +29,7 @@ No account. No central server. Just your Kick and Twitch channel names. In Engli
 <a href="https://github.com/MamadPoker/Jarchi/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/MamadPoker/Jarchi/ci.yml?branch=main&label=CI"></a>
 <a href="https://github.com/MamadPoker/Jarchi/actions/workflows/security.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/MamadPoker/Jarchi/security.yml?branch=main&label=CodeQL"></a>
 <a href="https://github.com/MamadPoker/Jarchi/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/MamadPoker/Jarchi"></a>
-<a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1F6B3A"></a>
+<a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-1F6B3A"></a>
 
 <a href="https://github.com/MamadPoker/Jarchi/releases/latest"><img alt="Platform" src="https://img.shields.io/badge/platform-Windows-lightgrey"></a>
 <a href="https://jarchi.app"><img alt="Website" src="https://img.shields.io/badge/website-jarchi.app-D4A72C"></a>
@@ -173,5 +173,5 @@ A desktop app with a tray icon and quiet updates, a Persian right-to-left panel,
 <br>
 
 <div align="center">
-<sub>Made for streamers · <a href="https://jarchi.app">jarchi.app</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/MamadPoker/Jarchi/releases/latest">Latest release</a></sub>
+<sub>Made for streamers · <a href="https://jarchi.app">jarchi.app</a> · <a href="LICENSE">Apache License 2.0</a> (v1.0.14 and earlier: MIT; the Jarchi name and logo: <a href="NOTICE">NOTICE</a>) · <a href="https://github.com/MamadPoker/Jarchi/releases/latest">Latest release</a></sub>
 </div>
