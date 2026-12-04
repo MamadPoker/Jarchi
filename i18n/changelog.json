@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.14",
     "types": ["fix", "feature", "improve", "feature"],
     "en": [
       "ClipQ: more Instagram links now work, including links copied with Share in the Instagram app",
