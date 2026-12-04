@@ -41,7 +41,7 @@ test('clip links: each site, written any way; other links and words are not clip
       'https://www.youtube.com/shorts/aqz-KE-bpKQ',
       'm.youtube.com/watch?feature=x&v=aqzKEbpKQ01',
       'https://www.instagram.com/reel/C9abcdEFgh/?igsh=x instagram.com/someone/reel/C9abcdEFgi',
-      'https://www.instagram.com/p/C9abcdEFgj/',
+      'https://www.instagram.com/p/C9abcdEFgj/ instagr.am/reel/C9abcdEFgk',
       'https://clips.twitch.tv/DeliciousDelightfulPicklesWOOP-abc123 twitch.tv/xqc/clip/OtherClip-x1 https://clips.twitch.tv/embed?clip=x',
       'https://kick.com/xqc/clips/clip_01H811MXG4FBR62FXPE1AXABDH (kick.com/xqc?clip=clip_01H6QY1H0QCE582N739JNZTD3Q)',
       'https://www.youtube.com/@channel https://twitch.tv/xqc https://kick.com/xqc https://example.com/watch?v=dQw4w9WgXcQ hello',
@@ -58,6 +58,7 @@ test('clip links: each site, written any way; other links and words are not clip
       ['instagram:C9abcdEFgh', 'https://www.instagram.com/reel/C9abcdEFgh/', true],
       ['instagram:C9abcdEFgi', 'https://www.instagram.com/reel/C9abcdEFgi/', true],
       ['instagram:C9abcdEFgj', 'https://www.instagram.com/p/C9abcdEFgj/', true],
+      ['instagram:C9abcdEFgk', 'https://www.instagram.com/reel/C9abcdEFgk/', true],
       ['twitch:DeliciousDelightfulPicklesWOOP-abc123', 'https://clips.twitch.tv/DeliciousDelightfulPicklesWOOP-abc123', false],
       ['twitch:OtherClip-x1', 'https://clips.twitch.tv/OtherClip-x1', false],
       ['kick:clip_01H811MXG4FBR62FXPE1AXABDH', 'https://kick.com/xqc/clips/clip_01H811MXG4FBR62FXPE1AXABDH', false],
@@ -118,6 +119,39 @@ test('Previous and Played: a clip Next took out comes back, the one in the playe
   assert.equal(played().length, 5); // only the last 5
   clipq.back();
   assert.equal(clipq.state().now.key, 'youtube:abcdefghij9');
+});
+
+test("an Instagram share link joins as the post Instagram's redirect names; one that goes to its login, not at all", async () => {
+  fresh();
+  const asked = [];
+  const to = {
+    'https://www.instagram.com/share/reel/BAshare001/': 'https://www.instagram.com/reel/C9abcdEFgh/?igsh=x',
+    'https://www.instagram.com/share/BAshare002/': '/accounts/login/?next=%2Fshare%2FBAshare002%2F',
+  };
+  global.fetch = async (url, init) => (
+    asked.push(`${init?.method ?? 'GET'} ${url}`),
+    to[url] ? new Response(null, { status: 302, headers: { location: to[url] } }) : { ok: false }
+  );
+  const settle = () => new Promise((r) => setImmediate(r));
+  assert.deepEqual(clipq.clipsIn('instagram.com/share/reel/BAshare001?igsh=y instagram.com/share/x/BAshare003 instagram.com/share', ALL), [
+    { source: 'instagram', share: 'https://www.instagram.com/share/reel/BAshare001/' },
+  ]);
+  say(`https://www.instagram.com/share/reel/BAshare001/?igsh=y ${yt(1)}`);
+  say('instagram.com/share/BAshare002', 'other');
+  await settle();
+  assert.deepEqual(keys(), ['youtube:abcdefghij1', 'instagram:C9abcdEFgh']); // after the message's other clips
+  assert.equal(clipq.state().queue[0].link, 'https://www.instagram.com/reel/C9abcdEFgh/');
+  assert.ok(asked.includes('HEAD https://www.instagram.com/share/reel/BAshare001/'));
+  say('https://www.instagram.com/reel/C9abcdEFgh/', 'third'); // the post itself: a repeat
+  say('instagram.com/share/reel/BAshare001', 'fourth'); // the same share link again: a repeat too
+  await settle();
+  assert.deepEqual(keys(), ['youtube:abcdefghij1', 'instagram:C9abcdEFgh']);
+  fresh({ sources: ['youtube'] });
+  asked.length = 0;
+  say('instagram.com/share/reel/BAshare001');
+  await settle();
+  assert.deepEqual([keys(), asked], [[], []]); // Instagram off: not even asked
+  global.fetch = async () => ({ ok: false });
 });
 
 test("an Instagram clip's video, from its embed page: only a .mp4 on Instagram's CDN", () => {

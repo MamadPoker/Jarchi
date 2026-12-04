@@ -68,7 +68,8 @@ function update(patch) {
 
 // ---------- Links ----------
 // One word of a chat message -> the clip it links to: { source, vid, key, link (its page, the same however it was
-// written), vertical }, or null. With or without https://, www. or m.
+// written), vertical }, { source: 'instagram', share } for an Instagram share link (unshare() finds its post), or null.
+// With or without https://, www. or m.
 const ID = { youtube: /^[\w-]{11}$/, instagram: /^[\w-]{5,40}$/, twitch: /^[\w-]{3,100}$/, kick: /^clip_[0-9a-z]{26}$/i };
 function clipOf(word) {
   let u;
@@ -86,7 +87,12 @@ function clipOf(word) {
     const v = p[0] === 'watch' && u.searchParams.get('v');
     return v ? clip('youtube', v, `https://www.youtube.com/watch?v=${v}`) : null;
   }
-  if (host === 'instagram.com') {
+  if (host === 'instagram.com' || host === 'instagr.am') {
+    // instagram.com/share/(reel/|p/)<code>, what Instagram's app copies: that code isn't the post's.
+    if (p[0] === 'share') {
+      const ok = (p.length === 2 || (p.length === 3 && ['reel', 'p'].includes(p[1]))) && ID.instagram.test(p.at(-1));
+      return ok ? { source: 'instagram', share: `https://www.instagram.com/${p.join('/')}/` } : null;
+    }
     const i = p.findIndex((x) => ['reel', 'reels', 'p', 'tv'].includes(x)), // instagram.com/<name>/reel/<code> too
       post = p[i] === 'p';
     return i < 0 ? null : clip('instagram', p[i + 1], `https://www.instagram.com/${post ? 'p' : 'reel'}/${p[i + 1]}/`, true);
@@ -121,6 +127,17 @@ function igVideo(html) {
     const json = String(html).match(/"contextJSON":("(?:[^"\\]|\\.)*")/)?.[1],
       v = json && JSON.parse(JSON.parse(json)).gql_data?.shortcode_media?.video_url;
     return /^https:\/\/[\w.-]+\.(fbcdn\.net|cdninstagram\.com)\/\S+\.mp4(\?\S*)?$/.test(v ?? '') ? v : null;
+  } catch {
+    return null;
+  }
+}
+// An Instagram share link -> its post's link, or null. Instagram answers it with a redirect to the post (as InstaFix
+// reads them), or to its login page when it wants one: no post.
+async function unshare(share) {
+  try {
+    const r = await fetch(share, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10000) }),
+      c = clipOf(new URL(r.headers.get('location') ?? '', share).href);
+    return c?.key ? c.link : null;
   } catch {
     return null;
   }
@@ -160,6 +177,12 @@ function take(m) {
   if (blocked.has(nameKey(by.login)) || blocked.has(nameKey(by.name))) return;
   let added = 0;
   for (const c of clipsIn(m.text, s.sources)) {
+    // A share link: the message again with its post's link once Instagram says which, so the limits, repeats and
+    // !block see the post (it joins after the message's other clips).
+    if (c.share) {
+      unshare(c.share).then((link) => link && open && take({ ...m, text: link }));
+      continue;
+    }
     const mine = [now, ...queue].filter((x) => x && who(x.by) === who(by)).length;
     if (queue.length >= MAX || (s.perViewer && mine >= s.perViewer)) break;
     if (s.noRepeats && (seen.has(c.key) || [now, ...queue].some((x) => x?.key === c.key))) continue;
