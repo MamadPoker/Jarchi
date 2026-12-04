@@ -6327,6 +6327,38 @@ dialog.crypto-hello {
   background: color-mix(in srgb, var(--gold) 16%, transparent);
   color: var(--gold-text);
 }
+/* How long names spin: the streamer's own seconds under the choices; under them, how long that is, or what's wrong. */
+.lk-own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lk-own input.lk-t {
+  flex: none;
+  width: 84px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.lk-own input.lk-t:not(:placeholder-shown) {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.lk-own input.lk-t[aria-invalid] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+.lk-hint {
+  margin-top: 4px;
+}
+.lk-hint:empty {
+  display: none;
+}
+.lk-hint.bad {
+  color: var(--danger-text);
+}
 .lk-tg {
   display: flex;
   align-items: center;
@@ -6651,6 +6683,15 @@ button.lk-hub:hover {
   color: var(--muted);
   font-size: 20px;
 }
+/* After a draw: its winners, gold (--n: how many, smaller for more). */
+.lk-roll.won .lk-nm {
+  color: var(--gold-text);
+  font:
+    800 clamp(15px, calc(30px - 3px * var(--n, 1)), 27px) / 1.2 Manrope,
+    Vazirmatn,
+    sans-serif;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--gold) 45%, transparent);
+}
 .lk-acts {
   display: flex;
   flex-wrap: wrap;
@@ -6703,6 +6744,20 @@ button.lk-hub:hover {
 .lk-out .W .b {
   background: var(--gold);
   color: var(--on-gold);
+}
+/* The last draw in the Entrants list too: struck through for eliminated, gold for a winner. */
+:is(.lk-out, .lk-ent) .L bdi {
+  text-decoration: line-through;
+}
+.lk-ent .L {
+  color: var(--danger-text);
+  opacity: 0.65;
+}
+.lk-ent .W {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, var(--bg));
+  color: var(--gold-text);
+  font-weight: 800;
 }
 .lk-ehead {
   display: flex;
@@ -6908,59 +6963,65 @@ button.lk-hub:hover {
   }
 }
 
-/* The draw: a modal over the whole window (its backdrop dims and blurs the page). */
-dialog.lk-ov {
+/* The draw (js/luck.js lkGrow): the draw area grown into a modal that fills the window under its title bar
+   (titlebar-area: the desktop app's, with Windows' own buttons, which stay usable), the page dimmed behind it. It's
+   a size container: every size inside follows its own (--row, one name on the reel), so a resize mid-draw only scales
+   it. .done: only the winners, as it shrinks back into the draw area. */
+dialog.lk-grow {
+  --row: min(11cqh, 16cqw);
+  position: fixed;
+  top: env(titlebar-area-height, 0px);
+  right: auto;
+  bottom: auto;
+  left: 0;
   width: 100%;
   max-width: none;
-  height: 100%;
+  height: calc(100% - env(titlebar-area-height, 0px));
   max-height: none;
   margin: 0;
   padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-}
-dialog.lk-ov[open] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: lk-fi 0.3s;
-}
-dialog.lk-ov::backdrop {
-  background: rgba(3, 8, 7, 0.82);
-  backdrop-filter: blur(8px);
-}
-.lk-ovb {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 18px;
-  width: min(980px, 94vw);
-  max-height: 94vh;
-  overflow: auto;
-  padding: 20px;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 20px;
-  background: var(--card);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  border-radius: 0;
+  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--main) 25%, var(--card)), var(--sidebar) 75%);
+  color: var(--text);
+  container-type: size;
 }
-@media (max-width: 760px) {
-  .lk-ovb {
-    grid-template-columns: minmax(0, 1fr);
+dialog.lk-grow[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+dialog.lk-grow::backdrop {
+  background: rgba(3, 8, 7, 0.72);
+  backdrop-filter: blur(6px);
+  animation: lk-dim 0.45s;
+}
+dialog.lk-grow.done::backdrop {
+  animation: lk-dim 0.45s reverse forwards;
+}
+@keyframes lk-dim {
+  from {
+    opacity: 0;
   }
 }
-.lk-ovh {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 12px;
+dialog.lk-grow.done > :not(.lk-final) {
+  display: none;
 }
-.lk-ovh h2 {
+.lk-sh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: clamp(10px, 2.4cqh, 24px) clamp(14px, 3cqw, 34px);
+}
+.lk-sh h2 {
   margin: 0;
-  font-size: 22px;
+  color: var(--gold-text);
+  font-size: clamp(16px, 3.4cqh, 32px);
 }
 .lk-step {
   color: var(--muted);
-  font-size: 13px;
+  font-size: clamp(12px, 2cqh, 18px);
 }
 button#lkDrawClose {
   margin-inline-start: auto;
@@ -6969,15 +7030,14 @@ button#lkDrawClose {
 }
 .lk-reelw {
   position: relative;
-  min-width: 0;
+  place-self: center;
+  width: 92cqw;
+  height: calc(var(--row) * 5);
 }
 .lk-reel {
-  position: relative;
-  height: 340px;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--main) 25%, var(--card)), var(--sidebar) 75%);
   -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
   mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
 }
@@ -6992,19 +7052,28 @@ button#lkDrawClose {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  height: 68px;
-  opacity: 0.55;
+  gap: 0.4em;
+  height: var(--row);
+  padding: 0 8cqw; /* room for the landed name's 1.12 scale inside the band */
+  opacity: 0.5;
   font:
-    800 26px Manrope,
+    800 clamp(18px, calc(var(--row) * 0.5), 84px) Manrope,
     Vazirmatn,
     Arial,
     sans-serif;
+  white-space: nowrap;
   direction: ltr;
 }
+.lk-it bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lk-it .lk-ico {
-  width: 24px;
-  height: 24px;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 0.2em;
 }
 .lk-it.hit {
   opacity: 1;
@@ -7014,15 +7083,18 @@ button#lkDrawClose {
 .lk-it.hit.L {
   color: var(--danger);
 }
+.lk-it.hit.L bdi {
+  text-decoration: line-through 0.08em;
+}
 .lk-it.hit.W {
-  color: var(--gold-text);
+  color: var(--gold-text); /* no glow: the name's box (cut short with …) would clip it; the band glows */
 }
 .lk-band {
   position: absolute;
-  top: 136px;
-  right: 10px;
-  left: 10px;
-  height: 68px;
+  top: calc(var(--row) * 2);
+  right: 1.5cqw;
+  left: 1.5cqw;
+  height: var(--row);
   border: 2px solid color-mix(in srgb, var(--teal) 55%, transparent);
   border-radius: 14px;
   box-shadow:
@@ -7052,20 +7124,12 @@ button#lkDrawClose {
   }
 }
 .lk-btag {
-  position: absolute;
-  top: 150px;
-  right: 22px;
-  padding: 5px 12px;
+  flex: none;
+  padding: 0.35em 0.9em;
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 800;
-  opacity: 0;
-  transform: scale(0.6);
-  transition: 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-.lk-btag.on {
-  opacity: 1;
-  transform: none;
+  font-size: clamp(11px, 0.3em, 20px);
+  unicode-bidi: plaintext; /* its words in the page's language, in the reel's left-to-right row */
+  animation: lk-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 .lk-btag.W {
   background: var(--gold);
@@ -7075,9 +7139,72 @@ button#lkDrawClose {
   background: color-mix(in srgb, var(--danger) 20%, transparent);
   color: var(--danger);
 }
+/* Under the reel: the results so far, the bar to the next name (back to back) or Next name (pause). */
+.lk-sfoot {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 3cqw clamp(14px, 3.5cqh, 34px);
+}
+.lk-sres {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.lk-sres div {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.35em 0.85em;
+  border-radius: 999px;
+  font:
+    800 clamp(13px, 2.4cqh, 22px) Manrope,
+    Vazirmatn,
+    sans-serif;
+  direction: ltr;
+  animation: lk-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.lk-sres .L {
+  border: 1px solid var(--danger-line);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger-text);
+}
+.lk-sres .W {
+  border: 1.5px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+  color: var(--gold-text);
+}
+.lk-sres .L bdi {
+  text-decoration: line-through 0.08em;
+}
+.lk-sres .b {
+  font-size: 0.6em;
+  opacity: 0.85;
+}
+.lk-final {
+  display: none;
+}
+dialog.lk-grow.done .lk-final {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4cqw;
+  color: var(--gold-text);
+  font:
+    800 clamp(14px, min(calc(18cqh / var(--n, 1)), 7cqw), 110px) / 1.15 Manrope,
+    Vazirmatn,
+    sans-serif;
+  text-align: center;
+  text-shadow: 0 0 0.5em color-mix(in srgb, var(--gold) 45%, transparent);
+  white-space: pre-wrap;
+}
 .lk-nextbar {
+  width: min(420px, 70cqw);
   height: 4px;
-  margin-top: 12px;
+  margin-top: 6px;
   overflow: hidden;
   border-radius: 4px;
   background: var(--card2);
@@ -7095,20 +7222,11 @@ button#lkDrawClose {
   font-size: 12.5px;
   text-align: center;
 }
-.lk-center {
-  text-align: center;
-}
 button#lkNext {
   min-width: 220px;
-  margin-top: 4px;
 }
-.lk-ovs h4 {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.lk-ovs .lk-out + h4 {
-  margin-top: 16px;
+#lkWin {
+  margin-top: 14px;
 }
 .lk-chats {
   display: grid;
@@ -7163,25 +7281,27 @@ button#lkNext {
   margin-right: 6px;
   color: var(--gold-text);
 }
-.lk-again {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-button#lkAgain {
-  padding: 8px 14px;
-  font-size: 13px;
-}
-/* Reduce animations (Windows' or the panel's): nothing keeps pulsing. */
-:root[data-still] :is(.lk-hub.spin, .lk-band.W),
+/* Reduce animations (Windows' or the panel's): nothing keeps pulsing or pops in; the draw doesn't grow or roll
+   (js/luck.js calm()), it fades. */
+:root[data-still] :is(.lk-hub.spin, .lk-band.W, .lk-btag, .lk-sres div, .lk-out div, .lk-chat),
 :root[data-still] .lk-pane:not([hidden]) {
   animation: none;
+}
+:root[data-still] .lk-it.hit {
+  transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .lk-hub.spin,
   .lk-band.W,
+  .lk-btag,
+  .lk-sres div,
+  .lk-out div,
+  .lk-chat,
   .lk-pane:not([hidden]) {
     animation: none;
+  }
+  .lk-it.hit {
+    transform: none;
   }
 }
 

@@ -727,7 +727,9 @@
               </div>
             </div>
 
-            <!-- Giveaway: its options; Start / Close entries / Draw and the results; who joined, live from chat. -->
+            <!-- Giveaway: its options; Start / Close entries / Draw, the draw area (#lkRoll: what to do next, then the
+             winners; Draw grows it into #lkDraw), the results and the winners' next chat messages; who joined, live from
+             chat, marked after a draw. -->
             <div class="lk-pane lk-gw" data-tab="gw" hidden>
               <div class="lk-card">
                 <h2 data-i18n="luckGwTitle"></h2>
@@ -747,6 +749,20 @@
                 <div id="lkTimer" class="seg lk-seg" role="radiogroup" data-aria="luckTimer"></div>
                 <div class="lk-l" data-i18n="luckSpinTime"></div>
                 <div id="lkSpinTime" class="seg lk-seg" role="radiogroup" data-aria="luckSpinTime"></div>
+                <!-- Or the streamer's own seconds (2 to 180, Persian digits too): typed, it's the one; a choice above empties it. -->
+                <label class="lk-own"
+                  ><span data-i18n="luckOwn"></span
+                  ><input
+                    id="lkSpinOwn"
+                    class="lk-t"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="3"
+                    dir="ltr"
+                    data-placeholder="luckOwnPh"
+                    aria-describedby="lkSpinHint" /><span data-i18n="luckSecondsWord"></span
+                ></label>
+                <div id="lkSpinHint" class="lk-mini lk-hint" aria-live="polite"></div>
                 <div class="lk-two">
                   <div>
                     <div class="lk-l" data-i18n="luckWinners"></div>
@@ -784,6 +800,10 @@
                   <button id="lkGdraw" class="lk-btn g" data-i18n="luckDraw"></button>
                 </div>
                 <div id="lkGout" class="lk-out"></div>
+                <div id="lkWin" hidden>
+                  <div class="lk-l"><span data-i18n="luckWinnerChats"></span> <span class="lk-mini" data-i18n="luckWinnerChatsHint"></span></div>
+                  <div id="lkChats" class="lk-chats"></div>
+                </div>
               </div>
               <div class="lk-card">
                 <div class="lk-ehead">
@@ -2557,38 +2577,28 @@
         <button id="cryptoLookDone" class="primary" data-i18n="cryptoDone"></button>
       </div>
     </dialog>
-    <!-- The giveaway's draw (js/luck.js drawGiveaway): over the whole window. A reel of names stops on each one in turn,
-       red for eliminated, gold for a winner; the results and who's still in on the side; each winner's next chat
-       messages in a box of their own; then Draw again. -->
-    <dialog id="lkDraw" class="lk-ov" aria-labelledby="lkDrawTitle">
-      <div class="lk-ovb">
-        <div class="lk-ovh">
-          <h2 id="lkDrawTitle" data-i18n="luckDraw"></h2>
-          <span id="lkStep" class="lk-step"></span>
-          <button id="lkDrawClose" class="lk-btn o lk-x" data-i18n="luckClose"></button>
-        </div>
-        <div class="lk-reelw">
-          <div class="lk-reel"><div id="lkStrip" class="lk-strip"></div></div>
-          <div id="lkBand" class="lk-band"></div>
-          <span id="lkBtag" class="lk-btag"></span>
-          <div class="lk-nextbar"><i id="lkNbar"></i></div>
-          <div id="lkNextl" class="lk-nextl"></div>
-          <div class="lk-center">
-            <button id="lkNext" class="lk-btn g" hidden><span data-i18n="luckNext"></span><span class="lk-key">(Space)</span></button>
-          </div>
-          <div id="lkWin" hidden>
-            <div class="lk-l"><span data-i18n="luckWinnerChats"></span> <span class="lk-mini" data-i18n="luckWinnerChatsHint"></span></div>
-            <div id="lkChats" class="lk-chats"></div>
-            <div id="lkAgainRow" class="lk-again" hidden><button id="lkAgain" class="lk-btn o" data-i18n="luckDrawAgain"></button></div>
-          </div>
-        </div>
-        <div class="lk-ovs">
-          <h4 data-i18n="luckResults"></h4>
-          <div id="lkOout" class="lk-out lk-top0"></div>
-          <h4 data-i18n="luckInDraw"></h4>
-          <div id="lkLeft" class="lk-mini"></div>
-        </div>
+    <!-- The giveaway's draw (js/luck.js drawGiveaway): the draw area (#lkRoll) grown to fill the window under its title
+       bar, the page dimmed behind it. A reel of large names stops on each one in turn, struck through for eliminated,
+       gold for a winner, with the results so far under it; then only the winners, as it shrinks back into #lkRoll.
+       autofocus: the dialog itself, so Space never presses Close. -->
+    <dialog id="lkDraw" class="lk-grow" aria-labelledby="lkDrawTitle" autofocus>
+      <div class="lk-sh">
+        <h2 id="lkDrawTitle" data-i18n="luckDraw"></h2>
+        <span id="lkStep" class="lk-step"></span>
+        <span class="lk-step"><span data-i18n="luckInDraw"></span>: <span id="lkLeft"></span></span>
+        <button id="lkDrawClose" class="lk-btn o" data-i18n="luckClose"></button>
       </div>
+      <div class="lk-reelw">
+        <div class="lk-reel"><div id="lkStrip" class="lk-strip"></div></div>
+        <div id="lkBand" class="lk-band"></div>
+      </div>
+      <div class="lk-sfoot">
+        <div id="lkOout" class="lk-sres"></div>
+        <div class="lk-nextbar"><i id="lkNbar"></i></div>
+        <div id="lkNextl" class="lk-nextl"></div>
+        <button id="lkNext" class="lk-btn g" hidden><span data-i18n="luckNext"></span><span class="lk-key">(Space)</span></button>
+      </div>
+      <div id="lkFinal" class="lk-final"></div>
     </dialog>
     <dialog id="teamMsg" class="profile-dialog team-msg" aria-labelledby="teamTitle"><div id="teamBody"></div></dialog>
 
