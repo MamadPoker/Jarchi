@@ -286,7 +286,9 @@ test("Song Battle's Post the link in chat: TheJarchi posts it in Kick chat while
   assert.deepEqual(await postChat(), { kick: 'sent', twitch: null });
   assert.equal(battles(), before + 2, 'nothing goes to the bot while it is off');
   assert.equal(said.length, 3);
-  assert.ok(said.every((t) => t.includes('https://battle.jarchi.app/mamadpoker')));
+  // Each message's link, parsed: the host and the path must be the battle page's, not just text somewhere in it.
+  const links = (t) => (t.match(/https:\/\/\S+/g) ?? []).map((l) => new URL(l));
+  assert.ok(said.every((t) => links(t).some((u) => u.host === 'battle.jarchi.app' && u.pathname === '/mamadpoker')));
 });
 
 test("the Bot page's text check: what the bot would refuse", () => {
