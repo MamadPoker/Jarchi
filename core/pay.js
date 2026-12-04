@@ -26,7 +26,7 @@ const EVERY_MS = 10 * 60 * 1000;
 const FILE = path.join(DATA_DIR, 'pay.json');
 // Jarchi Pay's errors the panel has words for (i18n errors.crypto_<code>); any other is crypto_failed.
 // bad: a page field that isn't right (field: which one, for the panel to mark); size / type: a picture's.
-const ERRORS = ['pending', 'cooldown', 'disabled', 'rate', 'token', 'none', 'bad', 'size', 'type'];
+const ERRORS = ['pending', 'cooldown', 'locked', 'disabled', 'rate', 'token', 'none', 'bad', 'size', 'type'];
 const failed = (status, code) => Object.assign(new Error(code), { status, code: `crypto_${code}` });
 const events = new EventEmitter(); // 'state' -> the panel; 'donation' (an alert's event) -> the alert queue
 
@@ -48,7 +48,7 @@ function drop() {
 }
 
 // One call to Jarchi Pay -> its JSON (null for "204 done"). body: JSON, or a Buffer (a picture) as it is. Throws
-// { status, code, field? } for the panel.
+// { status, code, field? } for the panel, and body: Jarchi Pay's answer (setPaused reads it; never sent to the panel).
 async function call(method, p, body) {
   if (!stats.accepted()) throw failed(403, 'privacy');
   const auth = p !== 'request' && p !== 'status';
@@ -70,7 +70,7 @@ async function call(method, p, body) {
   if (r.ok) return data;
   if (r.status === 401 && auth) drop();
   const err = failed(r.status >= 500 ? 502 : 400, r.status === 401 ? 'token' : ERRORS.includes(data.error) ? data.error : 'failed');
-  throw Object.assign(err, typeof data.field === 'string' && /^[\w.]{1,30}$/.test(data.field) && { field: data.field });
+  throw Object.assign(err, { body: data }, typeof data.field === 'string' && /^[\w.]{1,30}$/.test(data.field) && { field: data.field });
 }
 // A one-time link from Jarchi Pay, opened in the streamer's browser: only ever one on Jarchi Pay's own site.
 const link = (r) => {
@@ -90,7 +90,7 @@ async function ask() {
     if (token) {
       try {
         const [wallets, pause] = await Promise.all([call('GET', 'wallets'), call('GET', 'pause')]);
-        return set({ ...active(), wallets, pause });
+        return set({ ...active(), wallets, pause: gate(pause) });
       } catch (err) {
         if (token) return set({ ...active(), wallets: state.wallets ?? null, pause: state.pause ?? null, error: err.code }); // offline, disabled
       }
@@ -126,9 +126,22 @@ function donations(q) {
 }
 const walletLink = async () => link(await call('POST', 'wallets/link'));
 const cancelChange = async () => (await call('POST', 'wallets/cancel'), refresh());
-// Donations open or closed (the Crypto page's switch): Jarchi Pay's { paused, pausedAt }. Closed: the donate page takes
-// no donations and hides the wallet addresses. Both calls are safe to send again.
-const setPaused = async (on) => set({ ...state, pause: await call('POST', on ? 'pause' : 'resume') });
+// Donations open or closed (the Crypto page's switch): Jarchi Pay's { paused, pausedAt, locked, lockedAt, changes,
+// retryIn }. Closed: the donate page takes no donations and hides the wallet addresses. Opening and closing count in
+// any 24 h: the 3rd waits 5 minutes, the 4th 15, and the 5th (changes 4) closes donations and locks them until Jarchi's
+// team unlocks them. Too soon (cooldown) or locked (that 5th change too): the answer has the same fields, so the switch
+// shows the wait or the lock instead of an error. Both calls are safe to send again.
+async function setPaused(on) {
+  try {
+    return set({ ...state, pause: gate(await call('POST', on ? 'pause' : 'resume')) });
+  } catch (err) {
+    if (err.code !== 'crypto_cooldown' && err.code !== 'crypto_locked') throw err;
+    return set({ ...state, pause: gate(err.body) });
+  }
+}
+// retryAt: when the next change may be made, on this PC's clock (the panel's countdown; a state can be minutes old when
+// a panel opens).
+const gate = (p) => (p?.retryIn > 0 ? { ...p, retryAt: Date.now() + p.retryIn * 1000 } : p);
 
 // The donation page's look: { bio, socials, links, avatar, banner: { url, custom }, emoji }. bio: one line for both
 // languages ('' = Jarchi Pay's own); socials: an id each (Jarchi Pay makes the link on the platform's own site; website:

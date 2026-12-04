@@ -862,6 +862,11 @@
                 </button>
               </div>
               <p id="cryptoError" class="crypto-warn bad" role="alert" hidden></p>
+              <!-- Opening and closing too often (renderGate): the wait, a warning before the change that locks it, the lock. -->
+              <div id="cryptoGate" class="crypto-warn" hidden>
+                <span id="cryptoGateText"></span>
+                <button id="cryptoGateTicket" class="primary" data-i18n="cryptoLockTicket" hidden></button>
+              </div>
               <!-- Until both wallet addresses are set: they're set on Jarchi Pay's site (a one-time link), never here. -->
               <div id="cryptoWallet" class="box crypto-step" hidden>
                 <h2 data-i18n="cryptoWalletTitle"></h2>

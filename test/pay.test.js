@@ -47,6 +47,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (init.headers?.authorization !== `Bearer ${TOKEN}` || !jp.live) return json({ error: 'token' }, 401);
   if (at === 'GET /api/app/wallets') return json(WALLETS);
   if (at === 'GET /api/app/pause') return json(jp.pause);
+  if (/^POST \/api\/app\/(pause|resume)$/.test(at) && jp.gate) return json(jp.gate, jp.gate.locked ? 423 : 429); // too soon, or locked
   if (at === 'POST /api/app/pause') return json((jp.pause = { paused: true, pausedAt: 42 }));
   if (at === 'POST /api/app/resume') return json((jp.pause = OPEN));
   if (at === 'POST /api/app/wallets/cancel') return json({ error: 'none' }, 404);
@@ -119,6 +120,17 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
       ['POST /api/app/resume', undefined],
     ],
   );
+  // Opened and closed too often: too soon is the wait (when, on this PC's clock), locked is the lock (the 5th change
+  // itself answers 423), each Jarchi Pay's state for the switch, not an error.
+  jp.gate = { error: 'cooldown', paused: false, pausedAt: null, locked: false, lockedAt: null, changes: 3, retryIn: 300 };
+  const t0 = Date.now(),
+    { pause: wait } = await pay.setPaused(true);
+  assert.equal(wait.changes, 3);
+  assert.ok(wait.retryAt >= t0 + 300000 && wait.retryAt <= Date.now() + 300000);
+  jp.gate = { error: 'locked', paused: true, pausedAt: 50, locked: true, lockedAt: 50, changes: 5, retryIn: null };
+  assert.deepEqual((await pay.setPaused(false)).pause, jp.gate);
+  jp.gate = null;
+  assert.deepEqual((await pay.refresh()).pause, OPEN); // unlocked by the team
   jp.down = true; // offline: still active, says why
   assert.deepEqual(await pay.refresh(), {
     state: 'active',
