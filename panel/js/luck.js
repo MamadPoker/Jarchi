@@ -11,7 +11,6 @@ const LK_CHANCES = [0.25, 0.5, 1, 2]; // core/luck.js's: very low, low, normal, 
 // Each slice takes the next of Jarchi's colors; text on the light ones is dark.
 const LK_COLORS = ['#1d817c', '#e8bd55', '#2a5c58', '#c9973a', '#4fd1bf', '#7a5a1c', '#16504c', '#f1d17d'];
 const LK_LIGHT = ['#e8bd55', '#4fd1bf', '#f1d17d', '#c9973a'];
-const LK_ENTRANTS = 300; // ponytail: the list shows the newest 300 (the count is all of them); page it if a giveaway gets bigger
 const TAU = Math.PI * 2;
 const lkId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const lkKey = (e) => `${e.platform}:${e.login}`;
@@ -486,28 +485,55 @@ function renderLuckTimes() {
 }
 
 // ---------- Giveaway ----------
-let lkRun = null; // the draw on screen: { stop, wake } (stop: its window closed; wake: go on to the next name)
+let lkRun = null, // the draw on screen: { stop, wake, gen } (stop: Close, the rest at once; wake: go on to the next name)
+  lkGen = 0, // counts giveaways: one started during a draw (in the other window) leaves that draw nothing to mark
+  lkWon = []; // the last draw's winners, kept in the draw area until the next draw or giveaway
+const lkMarks = new Map(); // the last draw's results in the Entrants list: 'platform:login' -> 'W' (won) or 'L' (out)
 const lkIco = (p) => el('span', { className: 'lk-ico' }, el('img', { src: `/assets/platform-logos/${p}.svg`, alt: S.platforms[p], title: S.platforms[p] }));
 const lkEntrant = (e) =>
   el(
     'div',
-    {},
+    { className: lkMarks.get(lkKey(e)) ?? '' },
     lkIco(e.platform),
     el('bdi', { textContent: e.name }),
     e.sub && luck.gw.subLuck ? el('span', { className: 'lk-x2', textContent: S.panel.luckSubX2 }) : '',
   );
+// Everyone who joined, the newest on top.
+// ponytail: a row each, all of them; virtualize the list if a giveaway ever has tens of thousands.
 function renderEntrants() {
-  $('#lkEnt').replaceChildren(...lkLive.entrants.slice(-LK_ENTRANTS).reverse().map(lkEntrant));
+  $('#lkEnt').replaceChildren(...lkLive.entrants.toReversed().map(lkEntrant));
   $('#lkCount').textContent = fd(lkLive.entrants.length);
 }
+// The giveaway as the server says (its socket, or this window's Start / Close entries). A new one (Start, here or in
+// the other window) drops the last draw's results: winners, marks and the winners' chat boxes.
+function gotGiveaway(st) {
+  if (st.status === 'open' && lkLive.status !== 'open') {
+    lkGen++;
+    lkWon = [];
+    lkMarks.clear();
+    lkWatch.clear();
+    $('#lkGout').replaceChildren();
+    $('#lkChats').replaceChildren();
+    $('#lkWin').hidden = true;
+  }
+  lkLive = st;
+}
+// The winners' names, gold: in the draw area after a draw, and on the draw as it shrinks back into it.
+const lkNames = (won) => ['🏆 ', ...won.flatMap((w, i) => [i ? ' · ' : '', el('bdi', { textContent: w.name })])];
 function renderGw() {
-  const st = lkLive.status;
+  const st = lkLive.status,
+    won = !lkRun && st === 'closed' && lkWon.length > 0;
   $('#lkGst').className = `lk-pill ${st}`;
   $('#lkGst').textContent = S.panel[{ idle: 'luckIdle', open: 'luckOpen', closed: 'luckClosed' }[st]];
   $('#lkGopen').disabled = st === 'open' || !!lkRun;
   $('#lkGclose').disabled = st !== 'open';
   $('#lkGdraw').disabled = !lkLive.entrants.length || st === 'idle' || !!lkRun;
-  $('#lkRnm').textContent = st === 'open' ? tpl(S.panel.luckRollOpen, { word: luck.gw.keyword }) : S.panel[st === 'closed' ? 'luckRollClosed' : 'luckRollIdle'];
+  $('#lkRoll').classList.toggle('won', won);
+  $('#lkRoll').style.setProperty('--n', String(lkWon.length || 1));
+  if (won) $('#lkRnm').replaceChildren(...lkNames(lkWon));
+  else
+    $('#lkRnm').textContent =
+      st === 'open' ? tpl(S.panel.luckRollOpen, { word: luck.gw.keyword }) : S.panel[st === 'closed' ? 'luckRollClosed' : 'luckRollIdle'];
   renderGwTime();
 }
 function renderGwTime() {
@@ -533,36 +559,42 @@ function renderGwOptions() {
 async function startGiveaway() {
   await lkFlush(); // the entry word just typed
   try {
-    lkLive = await api('POST', '/api/luck/giveaway/start');
+    gotGiveaway(await api('POST', '/api/luck/giveaway/start'));
   } catch (err) {
     return toast(err.message, true);
   }
-  $('#lkGout').replaceChildren();
   renderEntrants();
   renderGw();
 }
 
-// The draw: the server picks (core/luck.js plan); here each name in turn on the reel, then the results.
-const LK_ROW = 68; // one name on the reel
+// The draw: the server picks (core/luck.js plan); here the draw area grows to fill the window, each name in turn on its
+// reel, the winners on show a few seconds, and it shrinks back with them. Taken once: Draw pressed again before the
+// server answers adds nothing (lkRun is set first), and the rest of the window can't be used until it's back.
+const LK_HOLD = 3000; // the winners on show, full size, before the draw area goes back
 async function drawGiveaway() {
-  if (lkRun) return;
+  if (lkRun || !luck) return; // !luck: the options (spin time, flow) not loaded yet, in a window just opened
+  const run = (lkRun = { stop: false, wake: null, gen: lkGen }),
+    ours = () => run.gen === lkGen; // false once another giveaway started: its lists aren't this draw's
+  renderGw();
   await lkFlush();
   let r;
   try {
     r = await api('POST', '/api/luck/giveaway/draw');
   } catch (err) {
+    lkRun = null;
+    renderGw();
     return toast(err.message, true);
   }
-  const run = (lkRun = { stop: false, wake: null }),
-    g = luck.gw,
-    dlg = $('#lkDraw');
+  const g = luck.gw;
+  lkWon = [];
+  lkMarks.clear();
   lkWatch.clear();
-  renderGw();
-  $('#lkNext').hidden = $('#lkWin').hidden = $('#lkAgainRow').hidden = true;
+  $('#lkGout').replaceChildren();
   $('#lkChats').replaceChildren();
   $('#lkOout').replaceChildren();
-  $('#lkGout').replaceChildren();
-  if (!dlg.open) dlg.showModal();
+  $('#lkWin').hidden = $('#lkNext').hidden = true;
+  renderEntrants();
+  lkGrow();
   let pool = r.pool;
   for (let s = 0; s < r.seq.length; s++) {
     const { win, who } = r.seq[s];
@@ -571,74 +603,139 @@ async function drawGiveaway() {
     const names = pool.flatMap((p) => (g.subLuck && p.sub ? [p, p] : [p])); // what rolls past: subs twice, as they count
     await lkReel(run, names, who, win, win ? g.spin * 1000 : Math.max(2200, g.spin * 600));
     pool = pool.filter((p) => lkKey(p) !== lkKey(who));
-    if (win) lkWinner(who);
+    $('#lkOout').append(lkResult(who, win));
+    if (ours()) {
+      $('#lkGout').append(lkResult(who, win));
+      lkMarks.set(lkKey(who), win ? 'W' : 'L');
+      renderEntrants();
+      if (win) {
+        lkWon.push(who);
+        lkWinner(who);
+      }
+    }
     if (s < r.seq.length - 1) await (g.flow === 'pause' ? lkWaitNext(run) : lkPause(run, 1200));
   }
   $('#lkStep').textContent = S.panel.luckDone;
   $('#lkLeft').textContent = tpl(S.panel.luckPeople, { n: fd(pool.length) });
-  $('#lkAgainRow').hidden = false;
+  await lkHold(run, LK_HOLD);
+  const won = r.seq.filter((x) => x.win).map((x) => x.who);
+  $('#lkFinal').style.setProperty('--n', String(won.length));
+  $('#lkFinal').replaceChildren(...lkNames(won));
+  await lkShrink();
   lkRun = null;
   renderGw();
 }
-// One name: the reel rolls past others and slows to a stop on it, red (eliminated) or gold (a winner). Its window closed
-// meanwhile: straight to the end, silently.
+// End the draw now (Close, Esc, or its dialog closed anyway): the rest of the names land at once, and it goes back.
+function lkEnd() {
+  if (!lkRun) return;
+  lkRun.stop = true;
+  lkRun.wake?.();
+}
+const lkResult = (p, win) =>
+  el(
+    'div',
+    { className: win ? 'W' : 'L' },
+    lkIco(p.platform),
+    el('bdi', { textContent: p.name }),
+    el('span', { className: 'b', textContent: S.panel[win ? 'luckWinner' : 'luckOut'] }),
+  );
+// One name: the reel rolls past others and slows to a stop on it, in the middle of five rows: struck through
+// (eliminated) or gold (a winner). Where the reel is goes as a share of its strip's height, so a window resized
+// mid-roll changes nothing. It lands on time even with no frames drawn (a hidden window). Close, or Reduce animations:
+// straight to the name.
 function lkReel(run, names, pick, win, ms) {
   return new Promise((done) => {
     const strip = $('#lkStrip'),
       band = $('#lkBand'),
-      tag = $('#lkBtag'),
       kind = win ? 'W' : 'L',
       N = Math.max(46, Math.round(ms / 90) + 10),
       T = N - 5, // the one it stops on, with names after it still in view
-      y1 = -(T - 2) * LK_ROW,
+      K = T - 2, // rows it moves: it stops with that one in the middle
+      at = (rows) => (strip.style.transform = `translateY(${(-rows / N) * 100}%)`),
       t0 = performance.now();
     band.className = 'lk-band';
-    tag.className = 'lk-btag';
     strip.replaceChildren(
       ...Array.from({ length: N }, (_, i) => (i === T ? pick : names[Math.floor(Math.random() * names.length)])).map((p) =>
         el('div', { className: 'lk-it' }, lkIco(p.platform), el('bdi', { textContent: p.name })),
       ),
     );
-    let last = 0;
+    let last = 0,
+      landed = false,
+      late = 0;
     const stop = () => {
-      strip.style.transform = `translateY(${y1}px)`;
+      if (landed) return;
+      landed = true;
+      clearTimeout(late);
+      at(K);
       strip.children[T].classList.add('hit', kind);
+      strip.children[T].append(el('span', { className: `lk-btag ${kind}`, textContent: win ? `🏆 ${S.panel.luckWinner}` : `✕ ${S.panel.luckOut}` }));
       band.classList.add(kind);
-      tag.textContent = win ? `🏆 ${S.panel.luckWinner}` : `✕ ${S.panel.luckOut}`;
-      tag.classList.add('on', kind);
       if (!run.stop && win) {
         lkTick(1300, 0.25, 0.08);
         setTimeout(() => lkTick(1760, 0.4, 0.08), 130);
       } else if (!run.stop) lkTick(300, 0.18, 0.06);
-      const row = () =>
-        el(
-          'div',
-          { className: kind },
-          lkIco(pick.platform),
-          el('bdi', { textContent: pick.name }),
-          el('span', { className: 'b', textContent: S.panel[win ? 'luckWinner' : 'luckOut'] }),
-        );
-      $('#lkOout').append(row());
-      $('#lkGout').append(row());
       done();
     };
     const frame = (t) => {
+      if (landed) return;
       if (run.stop) return stop();
       const p = Math.min(1, (t - t0) / ms),
-        y = y1 * (1 - Math.pow(1 - p, 3.4));
-      strip.style.transform = `translateY(${y}px)`;
-      const at = Math.floor(-y / LK_ROW + 0.5);
-      if (at !== last) {
-        last = at;
+        rows = K * (1 - Math.pow(1 - p, 3.4));
+      at(rows);
+      if (Math.floor(rows + 0.5) !== last) {
+        last = Math.floor(rows + 0.5);
         lkTick(1500 + Math.random() * 300, 0.02, 0.035);
       }
       if (p < 1) requestAnimationFrame(frame);
       else stop();
     };
-    strip.style.transform = 'translateY(0)';
-    if (run.stop) stop();
-    else requestAnimationFrame(frame);
+    at(0);
+    if (run.stop || calm()) return stop();
+    late = setTimeout(stop, ms + 400);
+    requestAnimationFrame(frame);
   });
+}
+// The winners on show before the draw goes back; Close cuts it short.
+function lkHold(run, ms) {
+  return new Promise((go) => {
+    const end = () => {
+      clearTimeout(timer);
+      run.wake = null;
+      go();
+    };
+    const timer = setTimeout(end, run.stop ? 0 : ms);
+    run.wake = end;
+  });
+}
+// The draw area (#lkRoll) grows into the draw (#lkDraw, a modal: the rest of the window can't be used meanwhile), and
+// shrinks back into it at the end. Only the draw area's place is measured, at that moment; the full size is the
+// dialog's own (CSS), so a window resized meanwhile is followed. With Reduce animations, or with the draw area out of
+// sight, it fades instead. #lkRoll stays hidden while the draw is up: it has gone into it.
+const LK_GROW = 450;
+const lkBox = (r) => ({ top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: '16px' });
+function lkGrow() {
+  const dlg = $('#lkDraw'),
+    r = $('#lkRoll').getBoundingClientRect(),
+    still = calm() || !r.width;
+  dlg.getAnimations().forEach((a) => a.cancel());
+  dlg.classList.remove('done');
+  if (!dlg.open) dlg.showModal();
+  $('#lkRoll').style.visibility = 'hidden';
+  dlg.animate([{ ...(still ? { opacity: 0 } : lkBox(r)), offset: 0 }], { duration: still ? 200 : LK_GROW, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+}
+async function lkShrink() {
+  const dlg = $('#lkDraw'),
+    r = $('#lkRoll').getBoundingClientRect(),
+    still = calm() || !r.width;
+  if (dlg.open) {
+    dlg.classList.add('done'); // only the winners, as the draw area will keep them
+    const a = dlg.animate([still ? { opacity: 0 } : lkBox(r)], { duration: still ? 200 : LK_GROW, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' });
+    await Promise.race([a.finished.catch(() => {}), new Promise((go) => setTimeout(go, LK_GROW + 150))]); // no frames: on anyway
+    dlg.close();
+  }
+  dlg.getAnimations().forEach((a) => a.cancel());
+  dlg.classList.remove('done');
+  $('#lkRoll').style.visibility = '';
 }
 // After a name: wait for Next name (or Space), or a short bar and on.
 function lkWaitNext(run) {
@@ -993,20 +1090,19 @@ function wireLuck(socket) {
   $('#lkGopen').onclick = startGiveaway;
   $('#lkGclose').onclick = () =>
     api('POST', '/api/luck/giveaway/close').then(
-      (st) => ((lkLive = st), renderGw()),
+      (st) => (gotGiveaway(st), renderGw()),
       (err) => toast(err.message, true),
     );
-  $('#lkGdraw').onclick = $('#lkAgain').onclick = drawGiveaway;
+  $('#lkGdraw').onclick = drawGiveaway; // also to draw again, from the same entrants
   $('#lkNext').onclick = () => lkRun?.wake?.();
-  $('#lkDrawClose').onclick = () => $('#lkDraw').close();
-  $('#lkDraw').addEventListener('close', () => {
-    if (lkRun) lkRun.stop = true; // the rest of the names go straight to the results
-    lkRun?.wake?.();
-    lkWatch.clear();
-  });
+  $('#lkDrawClose').onclick = lkEnd;
+  // Esc: the same as Close (the draw goes back by itself once the names have landed). Closed anyway (a second Esc):
+  // the rest of the names go straight to the results.
+  $('#lkDraw').oncancel = (e) => (e.preventDefault(), lkEnd());
+  $('#lkDraw').addEventListener('close', lkEnd);
   socket.on('connect', () => socket.emit('luckJoin'));
   socket.on('giveaway', (st) => {
-    lkLive = st;
+    gotGiveaway(st);
     if (!luck) return;
     renderEntrants();
     renderGw();
@@ -1015,7 +1111,6 @@ function wireLuck(socket) {
     lkLive.entrants.push(e);
     if (!luck) return;
     $('#lkEnt').prepend(lkEntrant(e));
-    $('#lkEnt').children[LK_ENTRANTS]?.remove();
     $('#lkCount').textContent = fd(lkLive.entrants.length);
     renderGw();
   });
@@ -1032,9 +1127,8 @@ function wireLuck(socket) {
   addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || e.repeat || view !== 'luck' || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     if ($('#lkDraw').open) {
-      if ($('#lkNext').hidden) return;
-      e.preventDefault();
-      lkRun?.wake?.();
+      e.preventDefault(); // never Close, whatever has the focus
+      if (!$('#lkNext').hidden) lkRun?.wake?.();
       return;
     }
     if ($('dialog[open]') || lkTab === 'gw') return;

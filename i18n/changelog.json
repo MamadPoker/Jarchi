@@ -1,14 +1,16 @@
 [
   {
     "version": "unreleased",
-    "types": ["fix", "feature"],
+    "types": ["fix", "feature", "improve"],
     "en": [
       "ClipQ: Instagram links copied with Share in the Instagram app (instagram.com/share/…) and short instagr.am links now join the queue",
-      "Chat bot: TheJarchi can now post your Song Battle link in chat. When the bot is off, it's posted from your own account as before"
+      "Chat bot: TheJarchi can now post your Song Battle link in chat. When the bot is off, it's posted from your own account as before",
+      "Giveaway: the draw area grows to fill the window while names spin, and the Entrants card now lists everyone who joined"
     ],
     "fa": [
       "ClipQ: لینک‌های اینستاگرامی که با «اشتراک‌گذاری» تو اپ اینستاگرام کپی می‌شن (instagram.com/share/…) و لینک‌های کوتاه instagr.am حالا به صف اضافه می‌شن",
-      "ربات چت: حالا جارچی می‌تونه لینک سانگ بتل رو توی چت بفرسته. اگه ربات خاموش باشه، مثل قبل از اکانت خودت فرستاده می‌شه"
+      "ربات چت: حالا جارچی می‌تونه لینک سانگ بتل رو توی چت بفرسته. اگه ربات خاموش باشه، مثل قبل از اکانت خودت فرستاده می‌شه",
+      "گیواوی: موقع قرعه‌کشی، قسمت چرخش اسم‌ها بزرگ می‌شه و کل پنجره رو می‌گیره، و کارت شرکت‌کننده‌ها اسم همه رو نشون می‌ده"
     ]
   },
   {

@@ -22,9 +22,9 @@ Viewers join by typing a word in Kick or Twitch chat.
    - **How long names spin**: 3, 5 or 10 seconds.
    - **Winners** (1–5) and **Losers** (0–5, just for suspense). **Order**: losers first, then the winner, or random. **After each name**: pause until **Next name**, or back to back.
    - **Previous winners can't join**.
-2. **Start giveaway**: the entrants list fills live as viewers type the word (subs marked **SUB ×2**). **Close entries** by hand, or let the timer close them.
-3. **Draw**: the names spin and land one by one, losers marked **Eliminated**, winners **Winner**.
-4. **Winners' next messages in chat** show under the result, so you know they're watching. **Draw again** draws from the same entrants (without this round's winners while **Previous winners can't join** is on).
+2. **Start giveaway**: the **Entrants** list fills live as viewers type the word, everyone who joined with the newest on top (subs marked **SUB ×2**). **Close entries** by hand, or let the timer close them.
+3. **Draw**: the draw area grows to fill the window, the page dimmed behind it, and the names spin in large type and land one by one, losers struck through, winners in gold. **Close** (or Esc) lands the rest at once. With Windows' or Jarchi's **Reduce animations**, it doesn't grow or spin: it fades in and shows each name.
+4. A few seconds after the last winner, the draw area goes back to its place and keeps the winners there. Under **Entrants**, the losers are struck through and the winners are gold. **Winners' next messages in chat** show under the result, so you know they're watching. Press **Draw** again to draw from the same entrants (without this round's winners while **Previous winners can't join** is on).
 
 ## Coin flip
 
