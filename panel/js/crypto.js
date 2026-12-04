@@ -77,12 +77,12 @@ function renderCrypto() {
     p = pay.pause;
   $('#cryptoOpen').closest('label').hidden = !p;
   $('#cryptoOpen').checked = !p?.paused;
-  $('#cryptoOpen').disabled = false;
   $('#cryptoOpenText').textContent = !p?.paused
     ? S.panel.cryptoOpen
     : p.pausedAt
       ? tpl(S.panel.cryptoClosedSince, { time: dateTime(p.pausedAt) })
       : S.panel.cryptoClosed;
+  renderGate();
   $('#cryptoWallet').hidden = !w || !!(w.bep20 || w.trc20);
   $('#cryptoChange').hidden = !w?.pending;
   if (w?.pending) {
@@ -93,6 +93,24 @@ function renderCrypto() {
   renderDonations();
   showCryptoTab(cryptoTab);
 }
+// Opening and closing in any 24 h (Jarchi Pay counts them, core/pay.js setPaused): while a change must wait, the switch
+// is off with a countdown; at LOCK_AT the next change locks the gateway, said before; locked, why, and a ticket.
+const LOCK_AT = 4;
+function renderGate() {
+  const p = pay.pause,
+    left = Math.ceil(((p?.retryAt ?? 0) - Date.now()) / 1000),
+    text = p?.locked
+      ? S.panel.cryptoLocked
+      : left > 0
+        ? tpl(S.panel.cryptoWait, { time: fd(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`) })
+        : p?.changes >= LOCK_AT && S.panel.cryptoLockNext;
+  $('#cryptoOpen').disabled = !!p?.locked || left > 0;
+  $('#cryptoGate').hidden = !text;
+  $('#cryptoGate').classList.toggle('bad', !!p?.locked);
+  $('#cryptoGateText').textContent = text || '';
+  $('#cryptoGateTicket').hidden = !p?.locked;
+}
+setInterval(() => view === 'donations' && pay.pause?.retryAt > Date.now() - 2000 && renderGate(), 1000); // the countdown, and once more at 0
 // A waiting wallet change, a line per network: its new address, "adding" one where that network isn't used now, or
 // "removing" where the change leaves it out (null). Not used now or after: no line.
 function changeLines(w) {
@@ -307,16 +325,29 @@ function wireCrypto() {
       },
       (err) => (toast(err.message, true), loadCrypto()),
     );
-  // Open / Closed: closing asks first. Refused: the switch goes back to what Jarchi Pay says.
+  // Open / Closed: closing asks first, and so does the change that locks it (either way it closes them). Refused: the
+  // switch goes back to what Jarchi Pay says.
   $('#cryptoOpen').onchange = async (e) => {
-    const open = e.target.checked;
-    if (!open && !(await cryptoSure(S.panel.cryptoCloseSure, S.panel.cryptoCloseGo))) return renderCrypto();
+    const open = e.target.checked,
+      locks = pay.pause?.changes >= LOCK_AT;
+    if ((locks || !open) && !(await cryptoSure(...(locks ? [S.panel.cryptoLockSure, S.panel.cryptoLockGo] : [S.panel.cryptoCloseSure, S.panel.cryptoCloseGo]))))
+      return renderCrypto();
     e.target.disabled = true;
     api('POST', `/api/crypto/${open ? 'resume' : 'pause'}`).then(gotCrypto, (err) => {
       toast(err.message, true);
       renderCrypto();
       loadCrypto();
     });
+  };
+  // Locked: Support's new ticket, already written (Jarchi's team unlocks it on Jarchi Pay).
+  $('#cryptoGateTicket').onclick = () => {
+    select('support');
+    showSupport('new');
+    const f = $('#ticketForm');
+    f.category.value = 'crypto';
+    $('#ticketCats').onchange(); // its hint
+    f.subject.value = S.panel.cryptoLockSubject;
+    f.message.value = tpl(S.panel.cryptoLockMessage, { channel: pay.channel });
   };
   $('#cryptoSureNo').onclick = () => $('#cryptoSure').close();
   $('#cryptoSureYes').onclick = () => $('#cryptoSure').close('yes');
