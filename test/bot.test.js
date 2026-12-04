@@ -1,5 +1,5 @@
-// The chat bot's link (core/bot.js), against stand-ins for the relay's POST /bot/ticket and the bot's API: only the
-// owner's channel for now; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
+// The chat bot's link (core/bot.js), against stand-ins for the relay's POST /bot/ticket and the bot's API: open to
+// every streamer; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
 // bot can't be reached; the stream starting and ending (Kick's event, or the checks when it doesn't come). And the Bot
 // page's own text check (panel/js/bot.js botWhy), run here as it is.
@@ -67,15 +67,6 @@ const until = async (ok) => {
   assert.ok(ok());
 };
 const disk = () => fs.readFileSync(path.join(dir, 'bot.json'), 'utf8');
-
-test("another streamer's installed Jarchi: coming soon, and nothing reaches the bot", async () => {
-  const { bot, events } = start({ login: 'someone' });
-  assert.deepEqual(await bot.state(), { allowed: false });
-  await assert.rejects(bot.setOn(true), { code: 'bot_soon' });
-  events.emitEvent({ platform: 'kick', type: 'follow', user: 'Ali' });
-  await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(fake.asked, []);
-});
 
 test('the owner: register with a ticket, the key sealed, events mapped, a stopped key replaced', async () => {
   let { bot, events } = start();
@@ -173,6 +164,18 @@ test('a dev run keeps the key in memory only', async () => {
   assert.equal((await bot.state()).allowed, true);
   assert.ok(fake.key);
   assert.ok(!disk().includes('jbk_') && !disk().includes('"key"'));
+});
+
+test("any streamer's installed Jarchi: the Bot page, and a key for its own channel", async () => {
+  const { bot, events } = start({ login: 'Someone' });
+  const tickets = fake.tickets;
+  const st = await bot.setOn(true);
+  assert.equal(st.allowed, true);
+  assert.equal(st.channel, 'someone');
+  assert.equal(fake.tickets, tickets + 1);
+  events.emitEvent({ platform: 'kick', type: 'follow', user: 'Ali' });
+  await until(() => fake.events.at(-1)?.user === 'Ali');
+  await bot.setOn(false);
 });
 
 test('stream start: sent when Kick says the stream went live or ended, never because Jarchi was opened', async () => {

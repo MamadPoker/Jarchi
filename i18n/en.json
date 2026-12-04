@@ -1240,7 +1240,7 @@
         "viewers": "Shows how many people watch on Kick, Twitch or both, in OBS.",
         "queue": "Alerts waiting to play: pause, skip or clear them.",
         "events": "Every event that came in, by date.",
-        "bot": "A bot that thanks your viewers in chat (coming soon).",
+        "bot": "A bot that thanks your viewers in Kick chat.",
         "battle": "Viewers send songs, they go head to head on your stream, and chat votes.",
         "clips": "Clip links from your chat line up and play inside Jarchi.",
         "requests": "Viewers request songs to play on your stream (coming soon).",

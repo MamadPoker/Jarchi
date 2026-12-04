@@ -19,8 +19,6 @@ const kickAccount = require('../connectors/kick-account');
 // A test copy never reaches the real bot (like the relay, core/config.js TEST); a test's own fake one (JARCHI_BOT_URL) stays.
 const WANTED = (process.env.JARCHI_BOT_URL || 'https://bot.jarchi.app').replace(/\/+$/, '');
 const BOT = TEST && URL.canParse(WANTED) && new URL(WANTED).host === 'bot.jarchi.app' ? '' : WANTED;
-// ponytail: only the owner's channel (and dev runs) until the bot runs on its final machine; then drop OWNER.
-const OWNER = 'mamadpoker';
 const FILE = path.join(DATA_DIR, 'bot.json');
 const TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the bot's
 const RETRY_MS = 10 * 60 * 1000; // an event with no key registers at most this often, so a bot that's down isn't asked at every one
@@ -37,7 +35,6 @@ const me = () => {
   const { login } = kickAccount.status();
   return login ? kickAccount.slug(login) : '';
 };
-const allowed = () => !stats.INSTALLED || me() === OWNER;
 const keyFor = () => (key && saved.channel === me() ? key : null); // another Kick account connected since: a new key
 
 function keep(fields) {
@@ -47,7 +44,7 @@ function keep(fields) {
 
 // One call to the bot -> its JSON. Registers first when there's no key for this channel. Throws failed().
 async function call(method, p, body, again = true) {
-  if (!BOT || !allowed()) throw failed(403, 'soon');
+  if (!BOT) throw failed(403, 'soon');
   if (!me()) throw failed(400, 'kick');
   if (!stats.accepted()) throw failed(403, 'privacy');
   if (!keyFor()) await register();
@@ -124,7 +121,7 @@ function eventOf(ev) {
 
 // An event for the bot while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
 function send(e) {
-  if (!saved.on || error === 'blocked' || !BOT || !allowed()) return;
+  if (!saved.on || error === 'blocked' || !BOT) return;
   if (!keyFor() && !registering) {
     if (Date.now() - tried < RETRY_MS) return;
     tried = Date.now();
@@ -147,9 +144,9 @@ const CHECK_MS = 15000,
 let wasLive = null, // the last we know, null before the first answer
   watched = '', // whose stream it is ('' while not watching)
   heard = 0; // when Kick's event last came
-// Whose stream is watched now: '' while the switch is off (or the bot isn't open to this channel). A change starts over.
+// Whose stream is watched now: '' while the switch is off (or there's no bot: a test copy). A change starts over.
 function watching() {
-  const who = saved.on && BOT && allowed() ? me() : '';
+  const who = saved.on && BOT ? me() : '';
   if (who !== watched) [wasLive, watched] = [null, who];
   return who;
 }
@@ -171,10 +168,10 @@ async function checkStream() {
 setInterval(checkStream, CHECK_MS).unref();
 checkStream();
 
-// The Bot page: { allowed } only while it isn't open to this channel; else the switch, the notice, the bot's settings
+// The Bot page: { allowed: false } in a test copy (no bot to reach); else the switch, the notice, the bot's settings
 // ({ on, texts, defaults, placeholders, textMax }, null when it couldn't be asked) and error (why not).
 async function state() {
-  if (!BOT || !allowed()) return { allowed: false };
+  if (!BOT) return { allowed: false };
   let bot = null;
   try {
     bot = await noted(call('GET', '/v1/settings'));
@@ -183,7 +180,7 @@ async function state() {
 }
 // The main switch: on registers (state() asks the bot) when there's no key yet.
 async function setOn(on) {
-  if (!allowed()) throw failed(403, 'soon');
+  if (!BOT) throw failed(403, 'soon');
   keep({ on: on === true });
   return state();
 }
