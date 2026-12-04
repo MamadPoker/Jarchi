@@ -3,6 +3,7 @@
 const settings = require('../../core/settings');
 const battle = require('../../core/battle');
 const qr = require('../../core/qr');
+const bot = require('../../core/bot');
 const kickAccount = require('../../connectors/kick-account');
 const twitchAccount = require('../../connectors/twitch-account');
 const strings = { en: require('../../i18n/en.json'), fa: require('../../i18n/fa.json') };
@@ -36,9 +37,11 @@ module.exports = function register(app) {
   });
 
   // "Post in chat": the page link in the chat of each account connected on the Connections page, in the panel's
-  // language. -> { kick, twitch }: 'sent', null (not connected), or why not (scope: connect again for the permission).
+  // language. In Kick chat TheJarchi posts it instead, with its own text, while the chat bot is on and takes it
+  // (core/bot.js battleLink). -> { kick, twitch }: 'sent', null (not connected), or why not (scope: connect again for
+  // the permission).
   app.post('/api/battle/chat', async (req, res) => {
-    const { page } = battle.now();
+    const { page, channel } = battle.now();
     if (!page) return res.status(409).json({ error: 'battle_key' });
     const text = (strings[settings.get().lang] ?? strings.en).panel.battleChatText.replace('{link}', page);
     const post = (account) =>
@@ -48,7 +51,7 @@ module.exports = function register(app) {
             (err) => err.code ?? 'network',
           )
         : null;
-    const [kick, twitch] = await Promise.all([post(kickAccount), post(twitchAccount)]);
+    const [kick, twitch] = await Promise.all([bot.battleLink(channel).then((ok) => (ok ? 'sent' : post(kickAccount))), post(twitchAccount)]);
     res.json({ kick, twitch });
   });
 };

@@ -1,14 +1,16 @@
 // ---------- Bot (core/bot.js talks to TheJarchi, bot.jarchi.app) ----------
 // "Coming soon" only in a test copy (no bot to reach). Else: TheJarchi on / off (Jarchi sends it this channel's Kick
-// events only while on) and Send a test; the /mod notice until "I did it"; and the thank-you messages, each with its own
-// switch and its message as it will read in chat, sample names filled in. Edit: a text box with insert buttons, a live
-// preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot checks it again.
+// events only while on) and Send a test; the /mod notice until "I did it"; the thank-you messages and, under Jarchi
+// features, the Song Battle link, each with its own switch and its message as it will read in chat, sample names filled
+// in. Edit: a text box with insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would
+// refuse isn't sent; the bot checks it again.
 // The stream-start message isn't here: always on, sent only while TheJarchi is on (core/bot.js checkStream).
 let botSt = null; // core/bot.js state(): { allowed, on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
 let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
-const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid'];
+const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
 const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25 }; // what the page shows
-const BOT_CHECK = { user: 'someone', months: 12, count: 5, amount: 100, viewers: 20 }; // what the bot checks a text with
+// What the bot checks a text with. The battle link is left out: the bot checks the text around it, the link being its own.
+const BOT_CHECK = { user: 'someone', months: 12, count: 5, amount: 100, viewers: 20, link: '' };
 const BOT_LINK = /https?:|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\d+\.\d+\.\d+\.\d+/iu;
 
 const loadBot = () => api('GET', '/api/bot').then(gotBot, (err) => toast(err.message, true));
@@ -25,6 +27,9 @@ function botWhy(text, names, max) {
   if (!t) return 'empty';
   if ([...t].length > max) return 'too_long';
   for (const [, n] of t.matchAll(/\{([^{}]*)\}/g)) if (!names.includes(n)) return 'placeholder';
+  // The battle link's message keeps its {link}, once (the bot would add a missing one at the end; twice it refuses).
+  const links = t.split('{link}').length - 1;
+  if (names.includes('link') && links !== 1) return links ? 'placeholder' : 'nolink';
   if (/@(?!\{user\})/.test(t)) return 'mention'; // @{user} thanks the viewer; any other @ pings someone else
   const msg = tpl(t, BOT_CHECK);
   if (/^[/!]/.test(msg)) return 'command';
@@ -33,9 +38,16 @@ function botWhy(text, names, max) {
 }
 const botWhyText = (why) => (S.panel.botWhy[why] ?? S.errors.bot_failed).replace('{max}', String(botSt?.bot?.textMax ?? 200));
 
-// One chat line, as Kick shows it: TheJarchi's name, then the message (with the sample names).
+// One chat line, as Kick shows it: TheJarchi's name, then the message (with the sample names, and this channel's
+// battle page for the link).
 const botLine = (text) =>
-  el('p', { className: 'bot-line', dir: 'ltr' }, el('b', { textContent: 'TheJarchi' }), ': ', el('span', { dir: 'auto', textContent: tpl(text, BOT_SAMPLE) }));
+  el(
+    'p',
+    { className: 'bot-line', dir: 'ltr' },
+    el('b', { textContent: 'TheJarchi' }),
+    ': ',
+    el('span', { dir: 'auto', textContent: tpl(text, { ...BOT_SAMPLE, link: `https://battle.jarchi.app/${botSt.channel}` }) }),
+  );
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
 
 function renderBot() {
@@ -55,34 +67,35 @@ function renderBot() {
   $('#botMod').hidden = botSt.modded;
   $('#botModCopy')?.remove();
   $('#botModCmd').after(Object.assign(copyButton('/mod TheJarchi', $('#botModCmd')), { id: 'botModCopy' }));
-  $('#botThanks').hidden = !b;
+  $('#botThanks').hidden = $('#botLinks').hidden = !b;
   if (b) botList();
 }
 
+// The thank-yous, and the Song Battle link under Jarchi features (once the bot has that message).
 function botList() {
+  $('#botList').replaceChildren(...BOT_TYPES.map(botRow));
+  $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botRow('battle')] : []));
+}
+function botRow(type) {
   const b = botSt.bot;
-  $('#botList').replaceChildren(
-    ...BOT_TYPES.map((type) => {
-      const sw = el('input', { type: 'checkbox', checked: b.on[type], onchange: () => botSave({ on: { [type]: sw.checked } }) });
-      sw.setAttribute('aria-label', S.panel.botWhen[type]);
-      const li = el(
-        'li',
-        { className: `bot-row${b.on[type] ? '' : ' off'}` },
-        el('div', { className: 'bot-row-head' }, el('b', { textContent: S.panel.botWhen[type] }), el('span', { className: 'switch' }, sw, el('span'))),
-      );
-      const edit = () => {
-        botEdit = { type, text: botText(type) };
-        botList();
-        $('#botList textarea').focus();
-      };
-      li.append(
-        botEdit?.type === type
-          ? botEditor(type)
-          : el('div', { className: 'bot-row-line' }, botLine(botText(type)), el('button', { className: 'ghost', textContent: S.panel.botEdit, onclick: edit })),
-      );
-      return li;
-    }),
+  const sw = el('input', { type: 'checkbox', checked: b.on[type], onchange: () => botSave({ on: { [type]: sw.checked } }) });
+  sw.setAttribute('aria-label', S.panel.botWhen[type]);
+  const li = el(
+    'li',
+    { className: `bot-row${b.on[type] ? '' : ' off'}` },
+    el('div', { className: 'bot-row-head' }, el('b', { textContent: S.panel.botWhen[type] }), el('span', { className: 'switch' }, sw, el('span'))),
   );
+  const edit = () => {
+    botEdit = { type, text: botText(type) };
+    botList();
+    $('#botPage textarea').focus();
+  };
+  li.append(
+    botEdit?.type === type
+      ? botEditor(type)
+      : el('div', { className: 'bot-row-line' }, botLine(botText(type)), el('button', { className: 'ghost', textContent: S.panel.botEdit, onclick: edit })),
+  );
+  return li;
 }
 
 // Edit: the text box, insert buttons for what this message may use, the preview and what's wrong, Save / Cancel / Default.

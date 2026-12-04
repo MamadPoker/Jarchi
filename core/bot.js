@@ -1,6 +1,7 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
-// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, the stream starting or ending); the
-// bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
+// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, the stream starting or ending, the
+// Song Battle link to post); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never
+// leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -168,6 +169,21 @@ async function checkStream() {
 setInterval(checkStream, CHECK_MS).unref();
 checkStream();
 
+// Song Battle's "Post the link in chat" (server/routes/battle.js): TheJarchi posts it in the Kick chat. Only the
+// battle's code goes (its channel on Jarchi Battle): the bot makes the link itself. -> true when the bot took it; false
+// when the main switch is off, the bot can't be reached or doesn't post it (its switch for it off, too many waiting,
+// its hourly limit), and then the streamer's own account posts it. Never throws.
+/** @param {string} code */
+async function battleLink(code) {
+  if (!saved.on || error === 'blocked' || !BOT || !/^[a-z0-9_-]{1,30}$/.test(String(code))) return false;
+  try {
+    const r = await noted(call('POST', '/v1/events', { type: 'battle', code }));
+    return r?.ok === true && !r.skipped;
+  } catch {
+    return false;
+  }
+}
+
 // The Bot page: { allowed: false } in a test copy (no bot to reach); else the switch, the notice, the bot's settings
 // ({ on, texts, defaults, placeholders, textMax }, null when it couldn't be asked) and error (why not).
 async function state() {
@@ -188,7 +204,7 @@ function setModded() {
   keep({ modded: true });
   return state();
 }
-// The thank-you messages' switches and texts ({ on?: { <type>: bool }, texts?: { <type>: text | null } }), as the bot takes them.
+// The messages' switches and texts ({ on?: { <type>: bool }, texts?: { <type>: text | null } }), as the bot takes them.
 async function save(b) {
   await noted(call('PUT', '/v1/settings', { on: b?.on, texts: b?.texts }));
   return state();
@@ -200,4 +216,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink };
