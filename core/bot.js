@@ -1,6 +1,6 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
-// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host); the bot writes the message and
-// posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
+// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, the stream starting or ending); the
+// bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -122,16 +122,54 @@ function eventOf(ev) {
   return null;
 }
 
-// Real Kick events while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
-bus.on('event', (ev) => {
-  const e = !ev.test && ev.platform === 'kick' && ev.user && saved.on && error !== 'blocked' && eventOf(ev);
-  if (!e || !BOT || !allowed()) return;
+// An event for the bot while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
+function send(e) {
+  if (!saved.on || error === 'blocked' || !BOT || !allowed()) return;
   if (!keyFor() && !registering) {
     if (Date.now() - tried < RETRY_MS) return;
     tried = Date.now();
   }
   noted(call('POST', '/v1/events', e)).catch(() => {});
+}
+bus.on('event', (ev) => {
+  const e = !ev.test && ev.platform === 'kick' && ev.user && eventOf(ev);
+  if (e) send(e);
 });
+
+// Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
+// 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
+// it never comes, Kick is also asked every CHECK_MS: the first answer after Jarchi starts, the switch goes on or another
+// account connects is only where it starts from, so opening Jarchi mid-stream sends nothing, and an ask Kick doesn't
+// answer changes nothing, so a dropped connection doesn't look like a new stream either. Kick's website can still say
+// the old state a little after its event, so the asks wait TRUST_MS after one.
+const CHECK_MS = 15000,
+  TRUST_MS = 60000;
+let wasLive = null, // the last we know, null before the first answer
+  watched = '', // whose stream it is ('' while not watching)
+  heard = 0; // when Kick's event last came
+// Whose stream is watched now: '' while the switch is off (or the bot isn't open to this channel). A change starts over.
+function watching() {
+  const who = saved.on && BOT && allowed() ? me() : '';
+  if (who !== watched) [wasLive, watched] = [null, who];
+  return who;
+}
+const tell = (live) => send({ type: live ? 'live' : 'offline' });
+kickAccount.events.on('live', (live) => {
+  if (!watching()) return;
+  heard = Date.now();
+  if (live !== wasLive) tell(live);
+  wasLive = live;
+});
+async function checkStream() {
+  const who = watching();
+  if (!who) return;
+  const now = await kickAccount.live();
+  if (now === null || watched !== who || Date.now() - heard < TRUST_MS) return;
+  if (wasLive !== null && now !== wasLive) tell(now);
+  wasLive = now;
+}
+setInterval(checkStream, CHECK_MS).unref();
+checkStream();
 
 // The Bot page: { allowed } only while it isn't open to this channel; else the switch, the notice, the bot's settings
 // ({ on, texts, defaults, placeholders, textMax }, null when it couldn't be asked) and error (why not).
@@ -165,4 +203,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test };
+module.exports = { state, setOn, setModded, save, test, checkStream };

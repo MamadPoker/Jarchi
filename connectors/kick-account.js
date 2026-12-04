@@ -26,15 +26,18 @@ const hostOf = (u) => (URL.canParse(u) ? new URL(u).host : '');
 const WANTED = (process.env.KICK_RELAY_URL || JARCHI_RELAY).replace(/\/+$/, '');
 const RELAY = TEST && hostOf(WANTED) === hostOf(JARCHI_RELAY) ? '' : WANTED;
 const API = 'https://api.kick.com/public/v1';
-// Follows; and subs, renewals and gifted subs as a second source beside the public chat socket (kick-chat official()).
-const EVENTS = ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts'].map((name) => ({
-  name,
-  version: 1,
-}));
+// Follows; subs, renewals and gifted subs as a second source beside the public chat socket (kick-chat official()); and
+// the stream starting or ending, for the chat bot's Stream start (core/bot.js).
+const EVENTS = ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts', 'livestream.status.updated'].map(
+  (name) => ({
+    name,
+    version: 1,
+  }),
+);
 const LOGIN_MS = 10 * 60 * 1000; // the Kick login page waits this long for the streamer
 const QUIET_MS = 90 * 1000; // we ping every 30 s; no pong for this long means the socket is dead
 
-const account = new EventEmitter(); // 'status'
+const account = new EventEmitter(); // 'status'; 'live' (true / false): Kick's event, the stream started or ended
 let saved = store.load(FILE, SECRET); // { access, refresh, expires, userId, login }
 // state: off | waiting (Kick's login page is open) | connecting | connected.
 // error: why it's off or reconnecting (expired | denied | timeout | network | blocked (Kick refused this network: 403) |
@@ -266,6 +269,7 @@ function handle(type, d) {
   logIncoming('kick', type, d);
   if (type === 'channel.followed')
     return emitEvent({ platform: 'kick', type: 'follow', user: d.follower?.username, key: `kick:follow:${d.follower?.user_id}` });
+  if (type === 'livestream.status.updated') return account.emit('live', d.is_live === true); // the stream started or ended just now
   kickChat.official(type, d, { onAlert: (a) => emitEvent({ ...a, platform: 'kick' }) });
 }
 

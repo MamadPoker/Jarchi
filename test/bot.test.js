@@ -1,7 +1,8 @@
 // The chat bot's link (core/bot.js), against stand-ins for the relay's POST /bot/ticket and the bot's API: only the
 // owner's channel for now; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
-// bot can't be reached. And the Bot page's own text check (panel/js/bot.js botWhy), run here as it is.
+// bot can't be reached; the stream starting and ending (Kick's event, or the checks when it doesn't come). And the Bot
+// page's own text check (panel/js/bot.js botWhy), run here as it is.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -28,12 +29,15 @@ function start({ key = KEY, login = 'MamadPoker', installed = '1' } = {}) {
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 9, privacyAccepted: 1, installId: '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' }));
   fs.writeFileSync(path.join(dir, 'kick.json'), JSON.stringify({ access: 'acc', refresh: 'ref', expires: Date.now() + 3600e3, userId: 7, login }));
   Object.assign(process.env, { JARCHI_DATA_DIR: dir, JARCHI_SECRET_KEY: key, KICK_RELAY_URL: RELAY, JARCHI_BOT_URL: BOT, JARCHI_INSTALLED: installed });
-  return { bot: require('../core/bot'), events: require('../core/events') };
+  const kick = require('../connectors/kick-account');
+  kick.live = async () => fake.live; // Kick, asked whether the channel is live
+  return { bot: require('../core/bot'), events: require('../core/events'), kick };
 }
 
 // The relay hands out tickets, the bot a key for each (the newest one only works) and takes events.
 // down: no answer at all; tunnel: Cloudflare's own page (the tunnel isn't connected); hold: an answer that never comes.
-const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [] };
+// live: what Kick says about the stream (null: no answer).
+const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url),
     at = `${init.method ?? 'GET'} ${u.origin}${u.pathname}`,
@@ -169,6 +173,80 @@ test('a dev run keeps the key in memory only', async () => {
   assert.equal((await bot.state()).allowed, true);
   assert.ok(fake.key);
   assert.ok(!disk().includes('jbk_') && !disk().includes('"key"'));
+});
+
+test('stream start: sent when Kick says the stream went live or ended, never because Jarchi was opened', async () => {
+  const sent = () => fake.events.filter((e) => e.type === 'live' || e.type === 'offline').map((e) => e.type);
+  const quiet = () => new Promise((r) => setTimeout(r, 20));
+  // Jarchi opened, a few checks, closed, again and again while already live: nothing.
+  fake.live = true;
+  let { bot, kick } = start();
+  await bot.setOn(true);
+  for (let i = 0; i < 3; i++) {
+    ({ bot, kick } = start());
+    await bot.checkStream();
+    await bot.checkStream();
+  }
+  // Kick doesn't answer for a while (the connection dropped), then says live again: the same stream, nothing.
+  fake.live = null;
+  await bot.checkStream();
+  fake.live = true;
+  await bot.checkStream();
+  await quiet();
+  assert.deepEqual(sent(), []);
+
+  // Kick's event: the stream ended. Its website still says live for a bit: nothing more.
+  kick.handle('livestream.status.updated', { broadcaster: { user_id: 7 }, is_live: false });
+  await until(() => sent().length === 1);
+  await bot.checkStream();
+  await quiet();
+  assert.deepEqual(sent(), ['offline']);
+
+  // Opened again while offline: nothing.
+  fake.live = false;
+  ({ bot, kick } = start());
+  await bot.checkStream();
+  await bot.checkStream();
+  await quiet();
+  assert.deepEqual(sent(), ['offline']);
+
+  // Kick's event: live. One message at once; the checks after it and the same event again add none.
+  kick.handle('livestream.status.updated', { broadcaster: { user_id: 7 }, is_live: true });
+  await until(() => sent().length === 2);
+  fake.live = true;
+  await bot.checkStream();
+  kick.handle('livestream.status.updated', { broadcaster: { user_id: 7 }, is_live: true });
+  kick.handle('livestream.status.updated', { broadcaster: { user_id: 8 }, is_live: false }); // another channel's
+  await quiet();
+  assert.deepEqual(sent(), ['offline', 'live']);
+  assert.deepEqual(fake.events.at(-1), { type: 'live' }, 'nothing but the type: the bot asks Kick for the rest');
+
+  // No event at all (the relay or Kick missed it): the checks see the stream end and start again, once each.
+  ({ bot, kick } = start());
+  await bot.checkStream();
+  fake.live = false;
+  await bot.checkStream();
+  await until(() => sent().length === 3);
+  fake.live = true;
+  await bot.checkStream();
+  await bot.checkStream();
+  await until(() => sent().length === 4);
+  await quiet();
+  assert.deepEqual(sent(), ['offline', 'live', 'offline', 'live']);
+
+  // The main switch off: the stream ends and starts again, events or not, nothing. Turned on mid-stream: nothing either.
+  await bot.setOn(false);
+  for (const live of [false, true]) {
+    fake.live = live;
+    kick.handle('livestream.status.updated', { broadcaster: { user_id: 7 }, is_live: live });
+    await bot.checkStream();
+  }
+  ({ bot } = start());
+  await bot.setOn(true);
+  await bot.checkStream();
+  await quiet();
+  assert.equal(sent().length, 4);
+  fake.live = null;
 });
 
 test("the Bot page's text check: what the bot would refuse", () => {

@@ -132,10 +132,12 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
     posted().map((c) => c.body),
     [
       {
-        events: ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts'].map((name) => ({
-          name,
-          version: 1,
-        })),
+        events: ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts', 'livestream.status.updated'].map(
+          (name) => ({
+            name,
+            version: 1,
+          }),
+        ),
         method: 'webhook',
       },
     ],
@@ -184,7 +186,7 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   assert.deepEqual([off.state, off.login], ['off', '']);
   assert.deepEqual(file(), {});
   const del = calls.find((c) => c.method === 'DELETE');
-  assert.equal(del.query, '?id=s1&id=s2&id=s3&id=s4');
+  assert.equal(del.query, '?id=s1&id=s2&id=s3&id=s4&id=s5');
   assert.equal(calls.at(-1).path, '/oauth/revoke');
   assert.match(calls.at(-1).query, /token=A2/);
   assert.ok(sockets[1].closed);
