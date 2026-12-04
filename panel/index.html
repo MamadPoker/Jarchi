@@ -355,7 +355,8 @@
 
           <!-- ===== Bot (js/bot.js; core/bot.js talks to TheJarchi, bot.jarchi.app). "Coming soon" only in a test copy (no bot
            to reach); else: the main switch and Send a test, the /mod notice until "I did it", the
-           thank-you messages (each with its switch, its message as a chat line, Edit), and what comes later. ===== -->
+           thank-you messages and, under Jarchi features, the Song Battle link (each with its switch, its message as a chat
+           line, Edit), and what comes later. ===== -->
           <section class="view bot soon" data-view="bot" hidden>
             <div id="botSoon" class="bot-soon">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -387,9 +388,10 @@
                 <p class="lk-sub" data-i18n="botThanksHint"></p>
                 <ol id="botList" class="bot-list"></ol>
               </div>
-              <div class="lk-card bot-later">
-                <h2><span data-i18n="botFeatures"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>
+              <div id="botLinks" class="lk-card">
+                <h2 data-i18n="botFeatures"></h2>
                 <p class="lk-sub" data-i18n="botFeaturesHint"></p>
+                <ol id="botLinkList" class="bot-list"></ol>
               </div>
               <div class="lk-card bot-later">
                 <h2><span data-i18n="botCommands"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>

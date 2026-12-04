@@ -1,9 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": ["fix"],
-    "en": ["ClipQ: Instagram links copied with Share in the Instagram app (instagram.com/share/…) and short instagr.am links now join the queue"],
-    "fa": ["ClipQ: لینک‌های اینستاگرامی که با «اشتراک‌گذاری» تو اپ اینستاگرام کپی می‌شن (instagram.com/share/…) و لینک‌های کوتاه instagr.am حالا به صف اضافه می‌شن"]
+    "types": ["fix", "feature"],
+    "en": [
+      "ClipQ: Instagram links copied with Share in the Instagram app (instagram.com/share/…) and short instagr.am links now join the queue",
+      "Chat bot: TheJarchi can now post your Song Battle link in chat. When the bot is off, it's posted from your own account as before"
+    ],
+    "fa": [
+      "ClipQ: لینک‌های اینستاگرامی که با «اشتراک‌گذاری» تو اپ اینستاگرام کپی می‌شن (instagram.com/share/…) و لینک‌های کوتاه instagr.am حالا به صف اضافه می‌شن",
+      "ربات چت: حالا جارچی می‌تونه لینک سانگ بتل رو توی چت بفرسته. اگه ربات خاموش باشه، مثل قبل از اکانت خودت فرستاده می‌شه"
+    ]
   },
   {
     "version": "1.0.13",

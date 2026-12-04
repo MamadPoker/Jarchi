@@ -1,8 +1,9 @@
 // The chat bot's link (core/bot.js), against stand-ins for the relay's POST /bot/ticket and the bot's API: open to
 // every streamer; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
-// bot can't be reached; the stream starting and ending (Kick's event, or the checks when it doesn't come). And the Bot
-// page's own text check (panel/js/bot.js botWhy), run here as it is.
+// bot can't be reached; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
+// link posted by TheJarchi or else the streamer's own account. And the Bot page's own text check (panel/js/bot.js
+// botWhy), run here as it is.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -36,8 +37,8 @@ function start({ key = KEY, login = 'MamadPoker', installed = '1' } = {}) {
 
 // The relay hands out tickets, the bot a key for each (the newest one only works) and takes events.
 // down: no answer at all; tunnel: Cloudflare's own page (the tunnel isn't connected); hold: an answer that never comes.
-// live: what Kick says about the stream (null: no answer).
-const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null };
+// live: what Kick says about the stream (null: no answer). skip: the bot takes events but doesn't post them (why).
+const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null, skip: '' };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url),
     at = `${init.method ?? 'GET'} ${u.origin}${u.pathname}`,
@@ -59,7 +60,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (at === `GET ${BOT}/v1/settings`) return json(SETTINGS);
   if (at === `PUT ${BOT}/v1/settings`)
     return JSON.stringify(JSON.parse(init.body)).includes('http') ? json({ error: 'bad_text', type: 'follow', why: 'link' }, 400) : json(SETTINGS);
-  if (at === `POST ${BOT}/v1/events`) return (fake.events.push(JSON.parse(init.body)), json({ ok: true }, 202));
+  if (at === `POST ${BOT}/v1/events`) return (fake.events.push(JSON.parse(init.body)), json({ ok: true, ...(fake.skip && { skipped: fake.skip }) }, 202));
   return json({ error: 'not_found' }, 404);
 };
 const until = async (ok) => {
@@ -252,6 +253,42 @@ test('stream start: sent when Kick says the stream went live or ended, never bec
   fake.live = null;
 });
 
+test("Song Battle's Post the link in chat: TheJarchi posts it in Kick chat while on, else the streamer's own account", async () => {
+  const { bot, kick } = start();
+  require('../core/battle').now = () => ({ page: 'https://battle.jarchi.app/mamadpoker', channel: 'mamadpoker' });
+  const said = [];
+  kick.say = async (text) => void said.push(text);
+  const routes = {};
+  require('../server/routes/battle')({ get() {}, patch() {}, delete() {}, post: (p, h) => (routes[p] = h) });
+  const postChat = async () => {
+    let out;
+    await routes['/api/battle/chat']({}, { json: (b) => (out = b) });
+    return out;
+  };
+  const battles = () => fake.events.filter((e) => e.type === 'battle').length;
+  const before = battles();
+
+  await bot.setOn(true);
+  assert.deepEqual(await postChat(), { kick: 'sent', twitch: null });
+  assert.deepEqual(fake.events.at(-1), { type: 'battle', code: 'mamadpoker' }, 'only the code: the bot makes the link');
+  assert.deepEqual(said, []);
+  assert.equal(await bot.battleLink('../x'), false); // a code the bot wouldn't take isn't sent
+  assert.equal(battles(), before + 1);
+
+  // TheJarchi doesn't post it (that message's switch off), can't be reached, or is off: the streamer's own account.
+  fake.skip = 'off';
+  assert.deepEqual(await postChat(), { kick: 'sent', twitch: null });
+  fake.skip = '';
+  fake.down = true;
+  assert.deepEqual(await postChat(), { kick: 'sent', twitch: null });
+  fake.down = false;
+  await bot.setOn(false);
+  assert.deepEqual(await postChat(), { kick: 'sent', twitch: null });
+  assert.equal(battles(), before + 2, 'nothing goes to the bot while it is off');
+  assert.equal(said.length, 3);
+  assert.ok(said.every((t) => t.includes('https://battle.jarchi.app/mamadpoker')));
+});
+
 test("the Bot page's text check: what the bot would refuse", () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', 'bot.js'), 'utf8');
   const code = src.slice(src.indexOf('const BOT_CHECK'), src.indexOf('const botWhyText'));
@@ -269,4 +306,14 @@ test("the Bot page's text check: what the bot would refuse", () => {
   assert.equal(why('www.x'), 'link');
   assert.equal(why('1.2.3.4'), 'link');
   assert.equal(why('ممنون {user} عزیز'), '');
+  assert.equal(why('Thanks {link}'), 'placeholder'); // only the battle link's message has {link}
+
+  // The Song Battle link's message: {link} once, and the text around it is checked without the link.
+  const battle = (t) => botWhy(t, ['link'], 200);
+  assert.equal(battle('🎶 Vote for the next song: {link}'), '');
+  assert.equal(battle('Vote for the next song!'), 'nolink');
+  assert.equal(battle('{link} {link}'), 'placeholder');
+  assert.equal(battle('Vote {user}: {link}'), 'placeholder');
+  assert.equal(battle('Vote at jarchi.app: {link}'), 'link');
+  assert.equal(battle('!vote {link}'), 'command');
 });

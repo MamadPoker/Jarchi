@@ -22,7 +22,7 @@ Then **Open for songs**.
 
 ## Share the link
 
-**Invite your viewers** shows your fixed link with **Copy** and its QR code, to show on stream. **Post the link in chat** posts it in your Kick and Twitch chat; Kick and Twitch need one more permission for that, so if Jarchi asks, disconnect and connect them again on **Connections**.
+**Invite your viewers** shows your fixed link with **Copy** and its QR code, to show on stream. **Post the link in chat** posts it in your Kick and Twitch chat; Kick and Twitch need one more permission for that, so if Jarchi asks, disconnect and connect them again on **Connections**. While the **Chat bot** is on, TheJarchi posts it in your Kick chat instead, with the **Song Battle link** text on the Chat bot page; if TheJarchi is off, can't be reached or has that message switched off, your own Kick account posts it as before. Twitch chat always gets it from your own account.
 
 Songs come in live under **Submitted songs**. A song with the same link or name as an earlier one is tagged **Similar**: you decide. **Remove** takes one out, and you can add your own. A battle starts with 2 songs or more: press **Start battle**. **Cancel battle** (click twice) ends it at any time.
 

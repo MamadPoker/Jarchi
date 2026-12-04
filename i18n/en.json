@@ -130,7 +130,8 @@
       "sub": "When someone subscribes",
       "gift_sub": "When someone gifts subs",
       "kicks": "When someone sends Kicks",
-      "raid": "When someone hosts (raids) your channel"
+      "raid": "When someone hosts (raids) your channel",
+      "battle": "Song Battle link"
     },
     "botEdit": "Edit",
     "botSave": "Save",
@@ -143,7 +144,8 @@
       "months": "Months",
       "count": "How many",
       "amount": "How many Kicks",
-      "viewers": "Viewers"
+      "viewers": "Viewers",
+      "link": "Battle link"
     },
     "botWhy": {
       "empty": "Write a message first.",
@@ -152,10 +154,11 @@
       "mention": "Use @ only right before the viewer's name: @{user}",
       "command": "A message can't start with / or !",
       "link": "No links, please.",
-      "blocked_word": "This message has a word TheJarchi can't say."
+      "blocked_word": "This message has a word TheJarchi can't say.",
+      "nolink": "Keep {link} in the message: it's where your Song Battle link goes."
     },
     "botFeatures": "Jarchi features",
-    "botFeaturesHint": "TheJarchi will post your Song Battle link, the giveaway's start and winner, when ClipQ opens and closes, and the wheel's result.",
+    "botFeaturesHint": "When you press Post the link in chat on the Song Battle page, TheJarchi posts it in your Kick chat. When TheJarchi is off, it's posted from your own account. The giveaway's start and winner, ClipQ opening and closing, and the wheel's result are coming soon.",
     "botCommands": "Commands and timers",
     "botCommandsHint": "Your own chat commands, and messages TheJarchi posts every few minutes.",
     "battleHeroTitle": "Song Battle",
@@ -1634,7 +1637,7 @@
         "steps": [
           ["Connect once", "On **Song Battle**, press **Connect** and sign in with Kick or Twitch on the page that opens in your browser. That's only the first time: Jarchi stays connected, and your battle link stays the same for every battle."],
           ["Set up a battle", "In **Battle settings**, choose a topic (or **A random topic**), how many songs (4 to 128), how many each viewer can send, **Links viewers can send** (YouTube, Spotify, SoundCloud) and **Voting**: **Chat votes**, or **I pick the winner**. More switches: viewers sign in with Kick or Twitch, show who sent each song, blur the covers, hide a song's name until it plays, and let your mods take bad songs off. Then press **Open for songs**. While songs come in you can still change the settings (more songs for late joiners, say); only the number of songs can't go under the songs already in."],
-          ["Share the link", "Under **Invite your viewers**: copy your fixed link, show its QR code on stream, or press **Post the link in chat** to post it in your Kick and Twitch chat (the first time, Jarchi may ask you to connect Kick or Twitch again on **Connections**, to allow it). Songs show up under **Submitted songs** as they come in; **Remove** takes one out. When you have enough, press **Start battle**."],
+          ["Share the link", "Under **Invite your viewers**: copy your fixed link, show its QR code on stream, or press **Post the link in chat** to post it in your Kick and Twitch chat (the first time, Jarchi may ask you to connect Kick or Twitch again on **Connections**, to allow it). While the **Chat bot** is on, TheJarchi posts it in your Kick chat for you, with the text on the Chat bot page. Songs show up under **Submitted songs** as they come in; **Remove** takes one out. When you have enough, press **Start battle**."],
           ["Vote with 1 and 2", "Each match puts two songs face to face, each in its own site's player, with play, 10 seconds back and forward, a seek bar and full screen (**Esc** leaves it); YouTube and SoundCloud songs also have volume and mute (Jarchi keeps your volume for next time). Press **Start vote** (10, 30, 60 or 90 seconds): viewers type **1** or **2** in Kick or Twitch chat (a Persian keyboard's digits count too), one vote each. Then **Confirm winner**, **Vote again**, or pick the other song with **This one wins**: the final call is yours. With **I pick the winner** there's no vote: you're the judge."],
           ["A tie: the lucky coin", "If the vote ends in a tie, a coin shows in the middle and Jarchi waits for you. Press it to open the lucky coin, then **Flip the coin**: the songs pause and it spins in front of everyone. Heads, song 1 wins; tails, song 2. You can also **Vote again**, or pick a song with **This one wins**."],
           ["The bracket", "The **Bracket** tab shows every round, the winners and the match on now, and the dots at the top show each match. **Next match** goes on. After the final, press **Reveal the champion**: the champion comes with confetti, next to who sent what, and stays until you press **New battle**."],
