@@ -1,9 +1,9 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["fix"],
+    "en": ["ClipQ: Instagram links copied with Share in the Instagram app (instagram.com/share/…) and short instagr.am links now join the queue"],
+    "fa": ["ClipQ: لینک‌های اینستاگرامی که با «اشتراک‌گذاری» تو اپ اینستاگرام کپی می‌شن (instagram.com/share/…) و لینک‌های کوتاه instagr.am حالا به صف اضافه می‌شن"]
   },
   {
     "version": "1.0.13",
