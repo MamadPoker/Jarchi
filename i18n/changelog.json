@@ -1,9 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["security", "security"],
+    "en": [
+      "Security fix: Jarchi now proves it's your Jarchi to Jarchi Pay with a secret key that only Jarchi Pay ever gets, so nobody else can take your crypto donations connection",
+      "Security fix: Song Battle gets the same, with a secret key of its own that only Jarchi Battle ever gets, so nobody else can take your Song Battle connection"
+    ],
+    "fa": [
+      "یه مشکل امنیتی درست شد: جارچی حالا با یه کلید مخفی که فقط جارچی پی می‌گیره ثابت می‌کنه جارچیِ خودتونه، پس هیچ‌کس دیگه‌ای نمی‌تونه اتصال دونیت کریپتوی شما رو بگیره",
+      "یه مشکل امنیتی درست شد: سانگ بتل هم همین‌طور، با یه کلید مخفی جدا که فقط جارچی بتل می‌گیره، پس هیچ‌کس دیگه‌ای نمی‌تونه اتصال سانگ بتل شما رو بگیره"
+    ]
   },
   {
     "version": "1.0.14",

@@ -8,7 +8,9 @@
 // The token is this install's key to its streamer's donations: sealed in data/pay.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain and never sent to the panel. A dev run has no key, so it
 // keeps a new token only while it runs. Jarchi Pay learns this install's id, and nothing at all before the Privacy
-// Policy is accepted (the policy covers that id).
+// Policy is accepted (the policy covers that id). With the id goes this install's secret (settings.installSecret), sent
+// to Jarchi Pay alone: the id also goes to the relay and Jarchi Battle, so Jarchi Pay takes no request, status or token
+// for this install without the secret once it has seen it.
 // refresh(): at start, every 10 minutes and when the Crypto page opens. No token: the request's status. A token: the
 // wallets and whether donations are open (a 401 = the token was stopped: deactivated, or a newer one for that channel) -> back to the status.
 const path = require('node:path');
@@ -95,7 +97,7 @@ async function ask() {
         if (token) return set({ ...active(), wallets: state.wallets ?? null, pause: state.pause ?? null, error: err.code }); // offline, disabled
       }
     }
-    const s = await call('POST', 'status', { installId: settings.installId() });
+    const s = await call('POST', 'status', { installId: settings.installId(), installSecret: settings.installSecret() });
     if (s.token) {
       keep(s.token, s.channel);
       return ask();
@@ -116,7 +118,9 @@ const refresh = () => (busy ??= ask().finally(() => (busy = null)));
 // accept: the streamer ticked "I accept" under the terms (the panel's request dialog).
 const request = async (accept) => {
   if (accept !== true) throw failed(400, 'failed');
-  return link(await call('POST', 'request', { installId: settings.installId(), termsVersion: TERMS, acceptTerms: true }));
+  return link(
+    await call('POST', 'request', { installId: settings.installId(), installSecret: settings.installSecret(), termsVersion: TERMS, acceptTerms: true }),
+  );
 };
 // The page's list: newest first, a page at a time (cursor), with the totals since today / week (ms, the panel's time zone).
 function donations(q) {

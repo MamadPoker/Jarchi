@@ -107,15 +107,23 @@ test('Song Battle: connect once, a battle with its live song list, start, cancel
   // Accepted, but Connect not pressed: still nothing asked.
   settingsFile({ privacyAccepted: 1 });
   battle = start();
-  const installId = require('../core/settings').installId();
+  const installId = require('../core/settings').installId(),
+    installSecret = require('../core/settings').battleSecret();
+  assert.match(installSecret, /^[\w-]{43}$/);
+  assert.notEqual(installSecret, require('../core/settings').installSecret(), "its own, not Jarchi Pay's");
   assert.deepEqual(await battle.refresh(), { state: 'none', battle: null, setup: battle.now().setup });
   assert.equal(jb.asked.length, 0);
 
   // Connect: Jarchi Battle's one-time link, for the browser. While the streamer signs in: pending.
   assert.deepEqual(await battle.request(), { url: `${JB}/connect/abc` });
-  assert.deepEqual(jb.asked.at(-1), { at: 'POST /api/app/request', query: '', auth: null, body: { installId } });
+  assert.deepEqual(jb.asked.at(-1), { at: 'POST /api/app/request', query: '', auth: null, body: { installId, installSecret } });
   jb.status = { status: 'pending', expiresAt: Date.now() + 900000 };
   assert.equal((await battle.refresh()).state, 'pending');
+  assert.deepEqual(
+    jb.asked.at(-1),
+    { at: 'POST /api/app/status', query: '', auth: null, body: { installId, installSecret } },
+    'the status with the secret too',
+  );
 
   // Signed in: the key comes once, sealed on disk, never to the panel; no battle yet.
   jb.status = { status: 'connected', channel: 'mamad', platform: 'kick', key: APP_KEY };
