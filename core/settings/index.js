@@ -62,6 +62,7 @@ const KEEP = [
   'version',
   'installId',
   'installSecret',
+  'battleSecret',
   'supportToken',
   'obsSize',
   'connect',
@@ -461,17 +462,20 @@ function installId() {
   }
   return saved.installId;
 }
-// Jarchi Pay's (core/pay.js): this install's own secret, sent with the install id and only ever to Jarchi Pay, which
-// binds it to the install the first time and from then on takes no call for that install without it (the install id
-// alone goes to the relay and Jarchi Battle too). Plain beside the install id, not sealed, and kept through Reset
-// everything: lost while the install id stays (another PC's key, a dev run), Jarchi Pay would refuse this install.
-function installSecret() {
-  if (!saved.installSecret) {
-    saved.installSecret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+// Jarchi Pay's (core/pay.js: installSecret) and Jarchi Battle's (core/battle.js: battleSecret): this install's own secret
+// for each, sent with the install id and only ever to that one, which binds it to the install the first time and from
+// then on takes no call for that install without it (the install id alone goes to the relay and the others too). One
+// each, so neither can pass for this install with the other. Plain beside the install id, not sealed, and kept through
+// Reset everything: lost while the install id stays (another PC's key, a dev run), that one would refuse this install.
+function secret(k) {
+  if (!saved[k]) {
+    saved[k] = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     persist();
   }
-  return saved.installSecret;
+  return saved[k];
 }
+const installSecret = () => secret('installSecret');
+const battleSecret = () => secret('battleSecret');
 const privacyAcceptedAt = () => saved.privacyAcceptedAt ?? null;
 // The Support page's (core/support.js): this install's ticket token for the relay, random, made the first time it's
 // needed (make) and kept through Reset everything (its tickets stay readable); null before that, and while it's sealed
@@ -528,6 +532,7 @@ function reset(type) {
       version: VERSION,
       installId: saved.installId,
       installSecret: saved.installSecret,
+      battleSecret: saved.battleSecret,
       supportToken: saved.supportToken,
       obsSize: saved.obsSize,
       connect: saved.connect,
@@ -561,6 +566,7 @@ module.exports = {
   sniff,
   installId,
   installSecret,
+  battleSecret,
   privacyAcceptedAt,
   supportToken,
   obsSize,

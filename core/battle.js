@@ -7,9 +7,12 @@
 //   songs, its song feed, the streamer's own song, taking a song out, start, the live state (live), finish and cancel.
 // The key is sealed in data/battle.json like the Kick and Twitch logins (core/store.js), and never sent to the panel.
 // Nothing goes to Jarchi Battle before the Privacy Policy is accepted (it learns this install's id) or before the
-// streamer presses Connect. Until a battle is live the panel asks while its page is open (the state every 2.5 s while a
-// link waits, the song feed every 3 s while a battle collects), so a forgotten battle costs Jarchi Battle nothing; a live
-// one is saved there only when something on the battle screen changes.
+// streamer presses Connect. With the id goes this install's secret for Jarchi Battle (settings.battleSecret, not Jarchi
+// Pay's), sent to Jarchi Battle alone: the id also goes to the relay and Jarchi Pay, so Jarchi Battle takes no request
+// or status for this install without the secret, and hands its key to no one else, once it has seen it.
+// Until a battle is live the panel asks while its page is open (the state every 2.5 s while a link waits, the song feed
+// every 3 s while a battle collects), so a forgotten battle costs Jarchi Battle nothing; a live one is saved there only
+// when something on the battle screen changes.
 // Once a battle is live, its matches are run here: the bracket, chat's votes, the vote's timer, the winners; the panel's
 // battle screen follows (events 'state'), and so does the battle page (PUT live, vote counts only, never who voted).
 const path = require('node:path');
@@ -148,7 +151,7 @@ async function ask() {
     if (!saved.key && link) {
       if (link.expiresAt <= Date.now()) link = null;
       else {
-        const s = await call('POST', 'status', { installId: settings.installId() });
+        const s = await call('POST', 'status', { installId: settings.installId(), installSecret: settings.battleSecret() });
         if (s.status !== 'pending') link = null;
         if (s.key) keep({ key: s.key, channel: s.channel, platform: s.platform });
         else if (s.status === 'connected') lost = true;
@@ -169,7 +172,7 @@ const refresh = () => (busy ??= ask().finally(() => (busy = null)));
 
 // Connect: a one-time link on Jarchi Battle's own site, for the panel to open in the browser.
 async function request() {
-  const r = await call('POST', 'request', { installId: settings.installId() });
+  const r = await call('POST', 'request', { installId: settings.installId(), installSecret: settings.battleSecret() });
   if (!URL.canParse(r?.url) || new URL(r.url).origin !== new URL(BATTLE).origin) throw failed(502, 'failed');
   link = { url: r.url, expiresAt: Number(r.expiresAt) || Date.now() + 15 * 60000 };
   lost = false;

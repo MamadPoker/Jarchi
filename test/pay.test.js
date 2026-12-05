@@ -352,21 +352,23 @@ test('every Jarchi Pay call can time out, a picture upload too', async () => {
   for (const s of jp.signals) assert.ok(s instanceof AbortSignal && !s.aborted, 'a timeout signal on each call');
 });
 
-// Jarchi Pay refuses an install for good once its secret is lost, so the secret lives and goes with the install id:
-// beside it in settings.json, through a restart, an undo and Reset everything, and never in the panel's settings.
-test("the install secret is made once and kept beside the install id; never in the panel's settings", () => {
+// Jarchi Pay and Jarchi Battle refuse an install for good once its secret is lost, so each secret lives and goes with
+// the install id: beside it in settings.json, through a restart, an undo and Reset everything, and never in the panel's
+// settings. Pay's (installSecret) and Battle's (battleSecret) are two, so neither can pass for this install with the other.
+test("the install secrets are made once and kept beside the install id; never in the panel's settings", () => {
   settingsFile({ privacyAccepted: 1 });
   start(KEY);
   let settings = require('../core/settings');
   settings.update({ proxyMode: 'manual' });
-  const id = settings.installId(),
-    secret = settings.installSecret();
-  assert.equal(settings.undo().proxyMode, 'off', 'making it is no step of its own');
-  assert.equal(settings.installSecret(), secret);
-  assert.ok(!JSON.stringify(settings.get()).includes(secret));
+  const both = () => [settings.installId(), settings.installSecret(), settings.battleSecret()],
+    kept = both();
+  assert.equal(settings.undo().proxyMode, 'off', 'making them is no step of its own');
+  assert.deepEqual(both(), kept);
+  assert.notEqual(kept[1], kept[2], 'one each');
+  for (const s of kept.slice(1)) assert.ok(!JSON.stringify(settings.get()).includes(s));
   start(KEY);
   settings = require('../core/settings');
-  assert.deepEqual([settings.installId(), settings.installSecret()], [id, secret], 'from disk');
+  assert.deepEqual(both(), kept, 'from disk');
   settings.reset();
-  assert.deepEqual([settings.installId(), settings.installSecret()], [id, secret], 'Reset everything keeps both');
+  assert.deepEqual(both(), kept, 'Reset everything keeps them');
 });
