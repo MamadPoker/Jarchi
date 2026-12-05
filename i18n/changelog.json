@@ -1,9 +1,19 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.15",
     "types": ["security"],
-    "en": ["Security: your crypto donations and Song Battle connections are now better protected"],
-    "fa": ["امنیت: اتصال دونیت کریپتو و سانگ بتل شما حالا امن‌تره"]
+    "en": [
+      "Security: your crypto donations and Song Battle connections are now better protected"
+    ],
+    "fa": [
+      "امنیت: اتصال دونیت کریپتو و سانگ بتل شما حالا امن‌تره"
+    ]
   },
   {
     "version": "1.0.14",
