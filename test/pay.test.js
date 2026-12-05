@@ -75,12 +75,15 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
   // The request: only with the terms ticked; Jarchi Pay's link, for the browser.
   settingsFile({ privacyAccepted: 1 });
   pay = start(KEY);
-  const installId = require('../core/settings').installId();
+  const installId = require('../core/settings').installId(),
+    installSecret = require('../core/settings').installSecret();
+  assert.match(installSecret, /^[\w-]{43}$/);
   await assert.rejects(pay.request(), { code: 'crypto_failed' });
   assert.deepEqual(await pay.request(true), { url: `${PAY}/connect/abc` });
-  assert.deepEqual(jp.asked.at(-1), { at: 'POST /api/app/request', auth: null, body: { installId, termsVersion: '1', acceptTerms: true } });
+  assert.deepEqual(jp.asked.at(-1), { at: 'POST /api/app/request', auth: null, body: { installId, installSecret, termsVersion: '1', acceptTerms: true } });
   jp.status = { status: 'pending', requestedAt: 5 };
   assert.deepEqual(await pay.refresh(), { state: 'pending' });
+  assert.deepEqual(jp.asked.at(-1), { at: 'POST /api/app/status', auth: null, body: { installId, installSecret } }, 'the status with the secret too');
   jp.status = { status: 'rejected', reason: 'Too new', retryAt: 99 };
   assert.deepEqual(await pay.refresh(), { state: 'rejected', retryAt: 99, reason: 'Too new' });
 
@@ -347,4 +350,23 @@ test('every Jarchi Pay call can time out, a picture upload too', async () => {
   );
   assert.equal(jp.signals.length, jp.asked.length);
   for (const s of jp.signals) assert.ok(s instanceof AbortSignal && !s.aborted, 'a timeout signal on each call');
+});
+
+// Jarchi Pay refuses an install for good once its secret is lost, so the secret lives and goes with the install id:
+// beside it in settings.json, through a restart, an undo and Reset everything, and never in the panel's settings.
+test("the install secret is made once and kept beside the install id; never in the panel's settings", () => {
+  settingsFile({ privacyAccepted: 1 });
+  start(KEY);
+  let settings = require('../core/settings');
+  settings.update({ proxyMode: 'manual' });
+  const id = settings.installId(),
+    secret = settings.installSecret();
+  assert.equal(settings.undo().proxyMode, 'off', 'making it is no step of its own');
+  assert.equal(settings.installSecret(), secret);
+  assert.ok(!JSON.stringify(settings.get()).includes(secret));
+  start(KEY);
+  settings = require('../core/settings');
+  assert.deepEqual([settings.installId(), settings.installSecret()], [id, secret], 'from disk');
+  settings.reset();
+  assert.deepEqual([settings.installId(), settings.installSecret()], [id, secret], 'Reset everything keeps both');
 });
