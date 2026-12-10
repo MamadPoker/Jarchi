@@ -19,11 +19,15 @@ const KEY = 'k'.repeat(96);
 const ctx = { waitUntil() {} };
 const LOOK = { font: 'Manrope', namePos: 'above', bubbles: true, radius: 11, enterAnim: 'float' };
 const CSS = '.style-x-test .msg::after { content: "✦"; }\n.style-x-test .body { background: var(--bg); }';
-// A design as it's added on the relay (wrangler d1 execute, relay/README.md).
-const addDesign = (db, id, data = { look: LOOK, css: CSS }) =>
-  db
-    .prepare('INSERT INTO designs (id, name_en, name_fa, data, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(id, 'Test', 'آزمایشی', JSON.stringify(data), '2026-11-11T10:00:00.000Z');
+// A design as it's added on the relay (wrangler d1 execute, relay/README.md); no widget: a chat one.
+const addDesign = (db, id, data = { look: LOOK, css: CSS }, widget = undefined) =>
+  widget
+    ? db
+        .prepare('INSERT INTO designs (id, name_en, name_fa, widget, data, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, 'Test', 'آزمایشی', widget, JSON.stringify(data), '2026-11-11T10:00:00.000Z')
+    : db
+        .prepare('INSERT INTO designs (id, name_en, name_fa, data, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(id, 'Test', 'آزمایشی', JSON.stringify(data), '2026-11-11T10:00:00.000Z');
 const relay =
   (worker, env) =>
   (p, { method = 'GET', headers = {}, body } = {}) =>
@@ -95,7 +99,7 @@ test('relay designs: a code shown once, one install for good, pinged installs on
   // Mine only: the list and the whole design.
   assert.deepEqual(await body(await X()), [{ id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' } }]);
   assert.deepEqual(await body(await Y()), []);
-  assert.deepEqual(await body(await X('/x-test')), { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, look: LOOK, css: CSS });
+  assert.deepEqual(await body(await X('/x-test')), { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, widget: 'chat', look: LOOK, css: CSS });
   assert.deepEqual(await body(await Y('/x-test'), 404), { error: 'not_found' });
   assert.deepEqual(await body(await call('/designs'), 400), { error: 'bad_request' });
   assert.deepEqual(await body(await X('/redeem'), 405), { error: 'method' });
@@ -132,9 +136,68 @@ test('relay designs: a code shown once, one install for good, pinged installs on
   assert.equal((await call(`/admin/codes/${made.id}`, { method: 'DELETE' })).status, 401);
 
   // Designs for the admin: id, names, createdAt; never the look or CSS.
-  assert.deepEqual(await body(await adminAt('/admin/designs')), [{ id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, createdAt: '2026-11-11T10:00:00.000Z' }]);
+  assert.deepEqual(await body(await adminAt('/admin/designs')), [
+    { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, widget: 'chat', createdAt: '2026-11-11T10:00:00.000Z' },
+  ]);
   assert.deepEqual(await body(await adminAt('/admin/designs', { method: 'POST', body: {} }), 405), { error: 'method' });
   assert.equal((await call('/admin/designs')).status, 401);
+});
+
+test('relay designs: a viewer count design only for a Jarchi that takes it; an older one never gets it', async () => {
+  const { default: worker } = await import('../relay/worker.mjs');
+  const { db, DB } = d1(),
+    call = relay(worker, { DB, ADMIN_KEY: KEY });
+  addDesign(db, 'x-test');
+  addDesign(db, 'x-count', { look: { base: 'gold' }, css: CSS }, 'viewers');
+  const code = async (design) =>
+    (await (await call('/admin/codes', { method: 'POST', headers: { authorization: `Bearer ${KEY}` }, body: { design } })).json()).code;
+  const x = '4'.repeat(8) + '-1111-4111-8111-111111111111';
+  assert.equal((await call('/ping', { method: 'POST', body: ping(x) })).status, 200);
+  // An older Jarchi sends no X-Jarchi-Designs; this one takes chat and viewers designs.
+  const as =
+    (headers) =>
+    (p = '', o = {}) =>
+      call(`/designs${p}`, { ...o, headers: { 'x-jarchi-install': x, ...headers } });
+  const old = as({}),
+    now = as({ 'x-jarchi-designs': 'chat,viewers' });
+  const answer = async (r) => [r.status, await r.json()];
+  const count = await code('x-count');
+
+  // Redeemed by the older Jarchi: update, and the code stays free; then by this one.
+  assert.deepEqual(await answer(await old('/redeem', { method: 'POST', body: { code: count } })), [409, { error: 'update' }]);
+  assert.equal(db.prepare("SELECT install_id FROM design_codes WHERE design_id = 'x-count'").get().install_id, null);
+  assert.deepEqual(await answer(await old('/redeem', { method: 'POST', body: { code: await code('x-test') } })), [
+    200,
+    { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' } },
+  ]);
+  assert.deepEqual(await answer(await now('/redeem', { method: 'POST', body: { code: count } })), [
+    200,
+    { id: 'x-count', name: { en: 'Test', fa: 'آزمایشی' } },
+  ]);
+  assert.deepEqual(await answer(await old('/redeem', { method: 'POST', body: { code: 'ABCD-EFGH' } })), [404, { error: 'bad_code' }]);
+
+  // The same install, both designs its own: an older Jarchi only ever sees the chat one.
+  assert.deepEqual(
+    (await (await old()).json()).map((d) => d.id),
+    ['x-test'],
+  );
+  assert.equal((await old('/x-count')).status, 404);
+  assert.deepEqual(
+    (await (await now()).json()).map((d) => d.id),
+    ['x-count', 'x-test'],
+  );
+  assert.deepEqual(await answer(await now('/x-count')), [
+    200,
+    { id: 'x-count', name: { en: 'Test', fa: 'آزمایشی' }, widget: 'viewers', look: { base: 'gold' }, css: CSS },
+  ]);
+  const listed = await (await call('/admin/designs', { headers: { authorization: `Bearer ${KEY}` } })).json();
+  assert.deepEqual(
+    listed.map((d) => [d.id, d.widget]),
+    [
+      ['x-count', 'viewers'],
+      ['x-test', 'chat'],
+    ],
+  );
 });
 
 test('Jarchi: a code unlocks a design, kept and a chat style; unsafe CSS never taken', async (t) => {
