@@ -74,7 +74,7 @@ test('relay designs: a code shown once, one install for good, pinged installs on
   assert.match(made.code, /^[A-HJ-KMNP-Z2-9]{4}-[A-HJ-KMNP-Z2-9]{4}$/);
   assert.deepEqual(
     { ...made, code: undefined, createdAt: undefined },
-    { code: undefined, id: made.id, design: 'x-test', note: 'For Ali', createdAt: undefined, install: null, redeemedAt: null, revokedAt: null },
+    { code: undefined, id: made.id, design: 'x-test', note: 'For Ali', createdAt: undefined, install: null, redeemedAt: null, revokedAt: null, forInstall: null },
   );
   const stored = db.prepare('SELECT * FROM design_codes').all();
   assert.equal(stored.length, 1);
@@ -141,6 +141,49 @@ test('relay designs: a code shown once, one install for good, pinged installs on
   ]);
   assert.deepEqual(await body(await adminAt('/admin/designs', { method: 'POST', body: {} }), 405), { error: 'method' });
   assert.equal((await call('/admin/designs')).status, 401);
+});
+
+test('relay designs: a code sent in a design message is for that install only; one sent before still works anywhere', async () => {
+  const { default: worker } = await import('../relay/worker.mjs');
+  const { db, DB } = d1(),
+    call = relay(worker, { DB, ADMIN_KEY: KEY });
+  const key = { authorization: `Bearer ${KEY}`, 'cf-connecting-ip': '10.0.0.1' };
+  addDesign(db, 'x-test');
+  const [x, y, z] = ['5', '6', '7'].map((n) => `${n.repeat(8)}-1111-4111-8111-111111111111`);
+  for (const id of [x, y, z]) assert.equal((await call('/ping', { method: 'POST', body: ping(id) })).status, 200);
+  const code = async () => (await (await call('/admin/codes', { method: 'POST', headers: key, body: { design: 'x-test' } })).json()).code;
+  const send = async (c, install) => {
+    const m = { title: { en: 'For you', fa: 'برای تو' }, body: { en: 'A design', fa: 'یک طرح' }, style: 'design', target: { install }, code: c };
+    assert.equal((await call('/admin/messages', { method: 'POST', headers: key, body: m })).status, 200);
+  };
+  const redeem = async (install, c) => (await call('/designs/redeem', { method: 'POST', headers: { 'x-jarchi-install': install }, body: { code: c } })).status;
+
+  // Sent to x: never y's (like a wrong code), x's.
+  const a = await code();
+  await send(a, x);
+  assert.equal(await redeem(y, a), 404);
+  assert.equal(await redeem(x, a), 200);
+  // Sent again to another install while nobody has it: the last one sent wins. Redeemed already: it stays where it is.
+  const b = await code();
+  await send(b, x);
+  await send(b, y);
+  assert.equal(await redeem(x, b), 404);
+  assert.equal(await redeem(y, b), 200);
+  await send(a, z);
+  assert.equal(await redeem(z, a), 404, "x's already: another message doesn't move it");
+  const rows = await (await call('/admin/codes', { headers: key })).json();
+  assert.deepEqual(
+    rows.map((r) => [r.install, r.forInstall]).sort(),
+    [
+      [x, x],
+      [y, y],
+    ].sort(),
+  );
+  // A code sent before for_install existed (NULL, like one already sent and not yet redeemed): any install, as before.
+  const c = await code();
+  await send(c, x);
+  db.prepare('UPDATE design_codes SET for_install = NULL WHERE install_id IS NULL').run();
+  assert.equal(await redeem(z, c), 200);
 });
 
 test('relay designs: a viewer count design only for a Jarchi that takes it; an older one never gets it', async () => {

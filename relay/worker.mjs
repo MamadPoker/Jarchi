@@ -998,16 +998,18 @@ async function teamAdmin(req, url, env) {
   if (m[1] === undefined) {
     if (method === 'GET') return json((await env.DB.prepare(`${VIEWS} GROUP BY m.id ORDER BY m.id DESC`).all()).results.map(teamAdminOf));
     if (method !== 'POST') return fail('method', 405);
-    const cols = messageIn(await req.json().catch(() => null));
+    const b = await req.json().catch(() => null),
+      cols = messageIn(b);
     if (!cols) return fail('bad_request');
-    return teamMessage(
-      env,
-      (
-        await env.DB.prepare(NEW_TEAM_MESSAGE)
-          .bind(...cols, iso(Date.now()))
-          .first()
-      ).id,
-    );
+    const { id } = await env.DB.prepare(NEW_TEAM_MESSAGE)
+      .bind(...cols, iso(Date.now()))
+      .first();
+    // A design message's code is for its install only from now on (the last one sent wins while nobody has redeemed it).
+    if (b.style === 'design')
+      await env.DB.prepare('UPDATE design_codes SET for_install = ?2 WHERE code_hash = ?1 AND install_id IS NULL')
+        .bind(hex(await sha256(codeOf(cols[11]))), b.target.install)
+        .run();
+    return teamMessage(env, id);
   }
   const id = Number(m[1]);
   if (method === 'PATCH') {
@@ -1062,7 +1064,10 @@ async function teamMessages(req, url, env) {
 
 // ---------- Exclusive designs ----------
 // Chat or viewer count looks only some streamers get: a code from Jarchi's team unlocks one design for the one install
-// that redeems it, for good (the same code on any other install: bad_code). A design is for one widget (chat | viewers,
+// that redeems it, for good (the same code on any other install: bad_code). Once the admin sends a code in a design
+// message (POST /admin/messages), only the install it went to can redeem it (design_codes.for_install,
+// migrations/0008_design_code_install.sql); one sent before that column goes to whichever install redeems it first, as it
+// always did. A design is for one widget (chat | viewers,
 // migrations/0006_design_widget.sql): its look's values and its CSS, no scripts (Jarchi checks it again before it uses
 // it). Its files live only here (table designs, added with wrangler d1 execute, see README.md: never in Jarchi's public
 // repo); a code only as its SHA-256 (migrations/0003_chat_designs.sql). An install says who it is with
@@ -1076,7 +1081,8 @@ async function teamMessages(req, url, env) {
 //   GET  /designs/<id>     one of those, whole: { id, name, widget, look, css }
 // Admin (see "Admin API" above):
 //   GET  /admin/codes      every code, newest first: { id (its hash's first 12 digits), design, note, createdAt, install,
-//                          redeemedAt, revokedAt } (the code itself is never kept)
+//                          redeemedAt, revokedAt, forInstall (the install its design message went to, else null) }
+//                          (the code itself is never kept)
 //   POST /admin/codes      { design: "<its id>", note?: "<who it's for>" | null } -> the same, with the code: this once
 //   DELETE /admin/codes/<id>  revoked (the first time kept; migrations/0004_design_code_revoked.sql) -> the same: redeem
 //                          refuses it like a wrong code from now on; an install that redeemed it keeps its design
@@ -1107,6 +1113,7 @@ const codeRowOf = (r) => ({
   install: r.install_id,
   redeemedAt: r.redeemed_at,
   revokedAt: r.revoked_at,
+  forInstall: r.for_install,
 });
 const MINE_DESIGN = 'EXISTS (SELECT 1 FROM design_codes c WHERE c.design_id = d.id AND c.install_id = ?1)';
 // The widgets an install takes designs for, as a JSON list for json_each (always chat), and a design's widget among them.
@@ -1121,7 +1128,7 @@ ON CONFLICT (${key}) DO UPDATE SET
 RETURNING tries`;
 // The code's design, now this install's: free until now, or this install's already (asked again), not revoked, and for a
 // widget the install takes (?4). Else no row.
-const REDEEMABLE = 'code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND revoked_at IS NULL';
+const REDEEMABLE = 'code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND (for_install IS NULL OR for_install = ?1) AND revoked_at IS NULL';
 const REDEEM = `UPDATE design_codes SET install_id = ?1, redeemed_at = COALESCE(redeemed_at, ?3) WHERE ${REDEEMABLE}
 AND (SELECT d.widget FROM designs d WHERE d.id = design_id) IN (SELECT value FROM json_each(?4)) RETURNING design_id`;
 
@@ -1198,7 +1205,7 @@ async function codesAdmin(req, url, env) {
     .run();
   return json({
     code,
-    ...codeRowOf({ code_hash: hash, design_id: b.design, note: kept, created_at: row[3], install_id: null, redeemed_at: null, revoked_at: null }),
+    ...codeRowOf({ code_hash: hash, design_id: b.design, note: kept, created_at: row[3], install_id: null, redeemed_at: null, revoked_at: null, for_install: null }),
   });
 }
 
