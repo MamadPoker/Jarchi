@@ -390,6 +390,12 @@ body:not(.preview):not(.thumb) .chat.layout-vertical {
 .name-above .colon {
   display: none;
 }
+/* The combo counter comes after the message: under it, in its column, not in the picture's (empty) first column */
+.name-above .combo {
+  grid-column: 2;
+  justify-self: start;
+  margin: 0.15em 0 0;
+}
 
 /* A reply (the Replies setting): who it answers, above the message. Smaller than the message and faded, in its color, so
    it reads on light and dark styles alike; the quote box is a grey tint with a bar on its start side (right in RTL). */
