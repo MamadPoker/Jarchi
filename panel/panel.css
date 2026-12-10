@@ -2888,13 +2888,12 @@ main {
   font-size: 20px;
 }
 /* ---------- Bot (js/bot.js): the status bar, the /mod notice, the thank-you messages ---------- */
-.view.bot:not(.soon) {
+.view.bot {
   max-width: 820px;
 }
-.bot-soon {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
+.bot-loading {
+  margin: 0;
+  color: var(--muted);
 }
 .bot-page {
   display: grid;

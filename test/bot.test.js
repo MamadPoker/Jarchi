@@ -25,11 +25,11 @@ const SETTINGS = {
 };
 
 // Jarchi started afresh on this data folder: the installed app (its key) or a dev run, with this Kick login.
-function start({ key = KEY, login = 'MamadPoker', installed = '1' } = {}) {
+function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } = {}) {
   for (const k of Object.keys(require.cache)) if (!k.includes('node_modules')) delete require.cache[k];
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 9, privacyAccepted: 1, installId: '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' }));
   fs.writeFileSync(path.join(dir, 'kick.json'), JSON.stringify({ access: 'acc', refresh: 'ref', expires: Date.now() + 3600e3, userId: 7, login }));
-  Object.assign(process.env, { JARCHI_DATA_DIR: dir, JARCHI_SECRET_KEY: key, KICK_RELAY_URL: RELAY, JARCHI_BOT_URL: BOT, JARCHI_INSTALLED: installed });
+  Object.assign(process.env, { JARCHI_DATA_DIR: dir, JARCHI_SECRET_KEY: key, KICK_RELAY_URL: RELAY, JARCHI_BOT_URL: bot, JARCHI_INSTALLED: installed });
   const kick = require('../connectors/kick-account');
   kick.live = async () => fake.live; // Kick, asked whether the channel is live
   return { bot: require('../core/bot'), events: require('../core/events'), kick };
@@ -72,7 +72,6 @@ const disk = () => fs.readFileSync(path.join(dir, 'bot.json'), 'utf8');
 test('the owner: register with a ticket, the key sealed, events mapped, a stopped key replaced', async () => {
   let { bot, events } = start();
   const st = await bot.setOn(true);
-  assert.equal(st.allowed, true);
   assert.equal(st.on, true);
   assert.equal(st.error, '');
   assert.deepEqual(st.bot, SETTINGS);
@@ -162,7 +161,7 @@ test('no relay ticket is spent while the bot is down', async () => {
 test('a dev run keeps the key in memory only', async () => {
   fs.rmSync(path.join(dir, 'bot.json'));
   const { bot } = start({ key: '', installed: '' });
-  assert.equal((await bot.state()).allowed, true);
+  await bot.state();
   assert.ok(fake.key);
   assert.ok(!disk().includes('jbk_') && !disk().includes('"key"'));
 });
@@ -171,7 +170,6 @@ test("any streamer's installed Jarchi: the Bot page, and a key for its own chann
   const { bot, events } = start({ login: 'Someone' });
   const tickets = fake.tickets;
   const st = await bot.setOn(true);
-  assert.equal(st.allowed, true);
   assert.equal(st.channel, 'someone');
   assert.equal(fake.tickets, tickets + 1);
   events.emitEvent({ platform: 'kick', type: 'follow', user: 'Ali' });
@@ -289,6 +287,16 @@ test("Song Battle's Post the link in chat: TheJarchi posts it in Kick chat while
   // Each message's link, parsed: the host and the path must be the battle page's, not just text somewhere in it.
   const links = (t) => (t.match(/https:\/\/\S+/g) ?? []).map((l) => new URL(l));
   assert.ok(said.every((t) => links(t).some((u) => u.host === 'battle.jarchi.app' && u.pathname === '/mamadpoker')));
+});
+
+test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {
+  const { bot } = start({ bot: '' }); // the real bot's address, which a test copy never asks
+  const asked = fake.asked.length;
+  const st = await bot.state();
+  assert.equal(st.bot, null);
+  assert.equal(st.error, 'offline');
+  await assert.rejects(bot.setOn(true), { code: 'bot_offline' });
+  assert.equal(fake.asked.length, asked);
 });
 
 test("the Bot page's text check: what the bot would refuse", () => {

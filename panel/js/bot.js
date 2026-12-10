@@ -1,11 +1,12 @@
 // ---------- Bot (core/bot.js talks to TheJarchi, bot.jarchi.app) ----------
-// "Coming soon" only in a test copy (no bot to reach). Else: TheJarchi on / off (Jarchi sends it this channel's Kick
-// events only while on) and Send a test; the /mod notice until "I did it"; the thank-you messages and, under Jarchi
-// features, the Song Battle link, each with its own switch and its message as it will read in chat, sample names filled
-// in. Edit: a text box with insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would
-// refuse isn't sent; the bot checks it again.
+// "Connecting to TheJarchi…" until Jarchi answers (it waits on the bot, up to its timeout; a test copy has no bot, so
+// "Can't reach TheJarchi" at once). Then: TheJarchi on / off (Jarchi sends it this channel's Kick events only while on)
+// and Send a test; the /mod notice until "I did it"; the thank-you messages and, under Jarchi features, the Song Battle
+// link, each with its own switch and its message as it will read in chat, sample names filled in. Edit: a text box with
+// insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot
+// checks it again.
 // The stream-start message isn't here: always on, sent only while TheJarchi is on (core/bot.js checkStream).
-let botSt = null; // core/bot.js state(): { allowed, on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
+let botSt = null; // core/bot.js state(): { on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
 let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
 const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25 }; // what the page shows
@@ -52,11 +53,8 @@ const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
 
 function renderBot() {
   if (!botSt) return;
-  const open = botSt.allowed;
-  $('.view.bot').classList.toggle('soon', !open);
-  $('#botSoon').hidden = open;
-  $('#botPage').hidden = !open;
-  if (!open) return;
+  $('#botLoading').hidden = true;
+  $('#botPage').hidden = false;
   const b = botSt.bot;
   $('#botDot').classList.toggle('on', botSt.on);
   $('#botState').textContent = S.panel[botSt.on ? 'botIsOn' : 'botIsOff'];
