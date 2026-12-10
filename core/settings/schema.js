@@ -831,7 +831,8 @@ function addChatDesign(id, look) {
 // ---------- Viewers ----------
 // One look for its three OBS links (/widgets/viewers/kick, /twitch, /total). Each style is a complete set of look values,
 // as with goals: picking one starts from its look. The rest is kept when the style changes. icon: Jarchi gold's (the
-// people icon, a logo, or "switch": the people icon and the logo taking turns). offline: hide it, or "Offline".
+// people icon, a logo, or "switch": the people icon and the logo taking turns). barIcon: Angled bar's (the platform's
+// logo, Total's two taking turns, or the people icon). offline: hide it, or "Offline".
 const VIEWER_STYLES = {
   gold: { font: 'Inter', numberColor: '#d6a83e', bgColor: '#0f1416', accentColor: '#d6a83e' },
   chart: { font: 'Inter', numberColor: '#ffffff', bgColor: '#0f1416', accentColor: '#2dd4bf' },
@@ -840,10 +841,11 @@ const VIEWER_STYLES = {
 };
 const VIEWER_LOOK = Object.keys(VIEWER_STYLES.gold);
 const VIEWER_COLORS = ['numberColor', 'bgColor', 'accentColor']; // Jarchi gold: always its own (Jarchi's brand colors)
-const VIEWERS_DEFAULTS = { style: 'gold', icon: 'people', chartMinutes: 10, offline: 'text', anim: 'roll', size: 1 };
+const VIEWERS_DEFAULTS = { style: 'gold', icon: 'people', barIcon: 'logo', chartMinutes: 10, offline: 'text', anim: 'roll', size: 1 };
 const VIEWER_RULES = {
   style: (v) => v in VIEWER_STYLES,
   icon: oneOf('people', 'kick', 'twitch', 'switch'),
+  barIcon: oneOf('logo', 'people'),
   chartMinutes: oneOf(10, 15),
   offline: oneOf('hide', 'text'),
   anim: oneOf('roll', 'flip', 'fade', 'pop'),

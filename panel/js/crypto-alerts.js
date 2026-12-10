@@ -392,7 +392,13 @@ function renderViewers() {
   fill(ed, v);
   $$('.viewers-tile').forEach((t) => t.classList.toggle('selected', t.dataset.style === v.style));
   // Jarchi gold: Jarchi's own colors, no pickers. Angled bar has no border or line.
-  const show = { icon: v.style === 'gold', colors: v.style !== 'gold', chart: v.style === 'chart', accent: v.style !== 'angled' };
+  const show = {
+    icon: v.style === 'gold',
+    barIcon: v.style === 'angled',
+    colors: v.style !== 'gold',
+    chart: v.style === 'chart',
+    accent: v.style !== 'angled',
+  };
   $$('[data-only]', ed).forEach((e) => (e.hidden = !show[e.dataset.only]));
   $('#viewersHidden').hidden = v.offline !== 'hide';
   const on = { kick: !!kick.login, twitch: !!twitch.login };

@@ -90,6 +90,8 @@ test("Kick's and Twitch's stream: viewers while live, 0 offline, null without an
 
 test('viewers settings: a style starts from its own look, the rest stays; Jarchi gold keeps its colors; wrong values are refused', () => {
   assert.equal(settings.get().viewers.style, 'gold');
+  assert.equal(settings.get().viewers.barIcon, 'logo', "Angled bar: the platform's logo at first");
+  assert.equal(settings.update({ viewers: { barIcon: 'people' } }).viewers.barIcon, 'people');
   let v = settings.update({ viewers: { numberColor: '#123456', font: 'Bangers', anim: 'flip', chartMinutes: 15 } }).viewers;
   assert.deepEqual([v.numberColor, v.font, v.anim, v.chartMinutes], ['#d6a83e', 'Bangers', 'flip', 15], "Jarchi gold: Jarchi's colors, its font can change");
   settings.update({ viewers: { style: 'chart' } });
@@ -97,7 +99,7 @@ test('viewers settings: a style starts from its own look, the rest stays; Jarchi
   assert.equal(v.numberColor, '#123456', 'other styles: the color picked');
   v = settings.update({ viewers: { style: 'comic' } }).viewers;
   assert.deepEqual([v.style, v.numberColor, v.font, v.anim, v.chartMinutes], ['comic', '#111111', 'Bangers', 'flip', 15]);
-  for (const bad of [{ style: 'nope' }, { chartMinutes: 12 }, { anim: 'spin' }, { size: 2 }, { numberColor: 'red' }, { live: true }]) {
+  for (const bad of [{ style: 'nope' }, { chartMinutes: 12 }, { barIcon: 'kick' }, { anim: 'spin' }, { size: 2 }, { numberColor: 'red' }, { live: true }]) {
     assert.throws(() => settings.update({ viewers: bad }), /bad_request/, JSON.stringify(bad));
   }
   assert.equal(settings.undo().viewers.style, 'chart', 'Ctrl+Z: the style before');

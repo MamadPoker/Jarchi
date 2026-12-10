@@ -275,27 +275,40 @@ body {
   display: none;
 }
 
-/* Angled bar: a square block in the platform's color with its logo (Total: gold, the people icon), then a dark bar
-   with an angled right edge holding the number. */
+/* Angled bar: a square block in the platform's color with its logo (Total: Kick's and Twitch's take turns, the block's
+   color with them), or the people icon (Total: on gold), then a dark bar with an angled right edge holding the number. */
 .style-angled .block {
-  display: flex;
+  display: grid;
   flex: none;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   width: 1.34em;
   height: 1.34em;
   background: #d6a83e;
   color: #1b1404;
+  perspective: 3em;
+  transition: background-color 0.45s ease;
 }
-.style-angled.src-kick .block {
+.style-angled.src-kick .block,
+.style-angled .block[data-on='kick'] {
   background: #53fc18;
 }
-.style-angled.src-twitch .block {
+.style-angled.src-twitch .block,
+.style-angled .block[data-on='twitch'] {
   background: #9146ff;
 }
 .style-angled .block svg {
+  grid-area: 1 / 1; /* stacked */
   width: 0.72em;
   height: 0.72em;
+  opacity: 0;
+  transform: rotateY(90deg);
+  transition:
+    transform 0.45s ease,
+    opacity 0.45s ease;
+}
+.style-angled .block svg.on {
+  opacity: 1;
+  transform: none;
 }
 .style-angled .block .kick {
   fill: #000;
