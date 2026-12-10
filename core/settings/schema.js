@@ -848,7 +848,7 @@ const VIEWER_RULES = {
   icon: oneOf('people', 'kick', 'twitch', 'switch'),
   barIcon: oneOf('logo', 'people'),
   stickers: oneOf('on', 'off'),
-  chartMinutes: oneOf(10, 15),
+  chartMinutes: oneOf(5, 10, 15),
   offline: oneOf('hide', 'text'),
   anim: oneOf('roll', 'flip', 'fade', 'pop'),
   size: num(0.5, 1),

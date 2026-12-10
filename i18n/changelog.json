@@ -1,14 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": ["fix", "fix", "fix", "feature", "feature", "feature"],
+    "types": ["fix", "fix", "fix", "feature", "feature", "feature", "feature"],
     "en": [
       "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture",
       "Chat bot: the Bot page no longer flashes \"Coming soon\" when you open it. It shows that it's connecting to TheJarchi, and tells you if it can't reach it",
       "Chat: in styles with the name above the message, the emote combo counter (x6) now sits right under the message instead of out of place",
       "History feed: the new Pop out button opens it in its own window, with the same tabs and Replay buttons, and new events show up at the top as they come",
       "Viewer count: the Angled bar now shows your platform's logo, and on Total the Kick and Twitch logos take turns. Pick People in Icon to keep the people icon",
-      "Viewer count: the Comic bubble now has tilted Kick and Twitch stickers on its corner, both on Total. Pick Eye only in Platform stickers to hide them"
+      "Viewer count: the Comic bubble now has tilted Kick and Twitch stickers on its corner, both on Total. Pick Eye only in Platform stickers to hide them",
+      "Viewer count: the Live chart draws Kick in green and Twitch in purple, both lines on Total, with their names at the top right. It can also show just the last 5 minutes"
     ],
     "fa": [
       "ClipQ: حالا ریلزهای اینستاگرام به‌جای صفحه‌ی سیاه درست پخش می‌شن، و کپشن و عکس هر ریلز توی صف نشون داده می‌شه",
@@ -16,7 +17,8 @@
       "چت: تو استایل‌هایی که اسم بالای پیامه، شمارنده‌ی کمبوی ایموت (x6) حالا درست زیر پیام نشون داده می‌شه، نه یه جای پرت",
       "تاریخچه: با دکمه‌ی جدید «پنجره‌ی جدا» تاریخچه تو یه پنجره‌ی جدا باز می‌شه، با همون تب‌ها و دکمه‌های «پخش دوباره»، و رویدادهای جدید همون لحظه بالاش میان",
       "تعداد بیننده: نوار اریب حالا لوگوی پلتفرمتون رو نشون می‌ده، و تو «مجموع» لوگوی Kick و Twitch به نوبت عوض می‌شن. اگه آیکون آدم‌ها رو می‌خواید، تو «آیکون» گزینه‌ی «آدم‌ها» رو بزنید",
-      "تعداد بیننده: حباب کمیک حالا روی گوشه‌اش استیکرهای کج Kick و Twitch داره، و تو «مجموع» هر دو. برای برداشتنشون، تو «استیکر پلتفرم» گزینه‌ی «فقط چشم» رو بزنید"
+      "تعداد بیننده: حباب کمیک حالا روی گوشه‌اش استیکرهای کج Kick و Twitch داره، و تو «مجموع» هر دو. برای برداشتنشون، تو «استیکر پلتفرم» گزینه‌ی «فقط چشم» رو بزنید",
+      "تعداد بیننده: نمودار زنده حالا خط Kick رو سبز و Twitch رو بنفش می‌کشه، تو «مجموع» هر دو خط با هم، و اسمشون بالا سمت راست. حالا می‌تونه فقط ۵ دقیقه‌ی اخیر رو هم نشون بده"
     ]
   },
   {

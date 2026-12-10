@@ -15,12 +15,16 @@ const ICONS = {
   twitch:
     '<svg class="twitch" viewBox="0 0 2400 2800"><polygon class="i" points="2200,1300 1800,1700 1400,1700 1050,2050 1050,1700 600,1700 600,200 2200,200"/><path class="f" d="M500,0L0,500v1800h600v500l500-500h400l900-900V0H500z M2200,1300l-400,400h-400l-350,350v-350H600V200h1600V1300z"/><rect class="e" x="1700" y="550" width="200" height="600"/><rect class="e" x="1150" y="550" width="200" height="600"/></svg>',
 };
-const CHART = '<svg class="chart" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area"/><path class="line"/></svg>';
+// Live chart: an area and a line per platform (the lines over both areas).
+const chart = (ps) =>
+  `<svg class="chart" viewBox="0 0 100 30" preserveAspectRatio="none">${ps.map((p) => `<path class="area ${p}"/>`).join('')}${ps.map((p) => `<path class="line ${p}"/>`).join('')}</svg>`;
+const NAMES = { kick: 'Kick', twitch: 'Twitch' };
 const SWITCH_MS = 4000; // the "Switch" icon: the next one this often
-const SAMPLE = 1234; // thumbnails, and where Test starts while not live
-// A made-up last 15 minutes ending at n, one point per 30 s.
-const sampleHistory = (n, t = Date.now()) =>
-  Array.from({ length: 31 }, (_, i) => [t - (30 - i) * 30000, Math.max(0, n - (30 - i) * 7 + Math.round(35 * Math.sin((30 - i) / 1.6)))]);
+const SAMPLE = [800, 434]; // Kick's and Twitch's: thumbnails, and where Test starts while not live
+// A made-up last 15 minutes ending at Kick's and Twitch's numbers, one point per 30 s: [time, Kick's, Twitch's].
+const wave = (v, j, slope, size, f) => (v === null ? null : Math.max(0, v - j * slope + Math.round(size * Math.sin(j / f))));
+const sampleHistory = ([k, w], t = Date.now()) =>
+  Array.from({ length: 31 }, (_, i) => [t - (30 - i) * 30000, wave(k, 30 - i, 5, 25, 1.6), wave(w, 30 - i, 2, 15, 1.1)]);
 
 let strings = {},
   cfg,
@@ -42,7 +46,7 @@ const svg = (markup) => {
 
 if (params.has('thumb')) {
   document.body.classList.add('thumb');
-  fake = { live: true, viewers: SAMPLE, history: sampleHistory(SAMPLE), until: Infinity };
+  fake = { now: SAMPLE, history: sampleHistory(SAMPLE), until: Infinity };
   addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data?.cfg) return;
     cfg = e.data.cfg;
@@ -73,29 +77,31 @@ if (params.has('thumb')) {
   if (params.has('preview')) addEventListener('message', (e) => e.origin === location.origin && e.data?.test && test());
 }
 
-// This page's count: one platform's, or both added up (live while either is).
-const total = (s) => {
-  const on = [s.kick, s.twitch].filter((p) => p?.live);
-  return { live: on.length > 0, viewers: on.reduce((n, p) => n + p.viewers, 0) };
-};
-const valueAt = (e) => (source === 'kick' ? e[1] : source === 'twitch' ? e[2] : e[1] === null && e[2] === null ? null : (e[1] ?? 0) + (e[2] ?? 0));
-// What's shown: { live, viewers, history: [[time, count or null (not live)]] }. The real numbers, or made-up ones: a
-// thumbnail's, or the Test's (for a minute after the last click).
+// This page's count from Kick's and Twitch's (null: not live): one platform's, or both added up (live while either is).
+const count = (k, w) => (source === 'kick' ? k : source === 'twitch' ? w : k === null && w === null ? null : (k ?? 0) + (w ?? 0));
+// What's shown: { now: [Kick's, Twitch's], history: [[time, Kick's, Twitch's]] }, null where not live. The real
+// numbers, or made-up ones: a thumbnail's, or the Test's (for a minute after the last click).
 function data() {
   if (fake && Date.now() < fake.until) return fake;
-  const now = (source === 'total' ? total(real) : real[source]) ?? { live: false, viewers: 0 };
-  return { ...now, history: real.history.map((e) => [e[0], valueAt(e)]) };
+  const n = (p) => (p?.live ? p.viewers : null);
+  return { now: [n(real.kick), n(real.twitch)], history: real.history };
 }
 
-// Test (the panel's preview): the count goes up (sometimes down) a little, from the real one while live.
+// Test (the panel's preview): the count goes up (sometimes down) a little, from the real one while live: one of this
+// page's platforms (Total: either live one).
 function test() {
   const d = data(),
-    from = d.live ? d.viewers : SAMPLE;
-  const step = Math.ceil(Math.random() * Math.max(5, from * 0.06)) * (Math.random() < 0.75 ? 1 : -1);
-  const n = Math.max(0, from + step) === from ? from + 1 : Math.max(0, from + step);
-  const history = d.live && d.history.length ? d.history : sampleHistory(from);
+    live = count(...d.now) !== null,
+    from = live ? d.now : SAMPLE;
+  const mine = LOGOS[source].map((p) => LOGOS.total.indexOf(p)).filter((i) => from[i] !== null);
+  const i = mine[Math.floor(Math.random() * mine.length)],
+    v = from[i];
+  const step = Math.ceil(Math.random() * Math.max(5, v * 0.06)) * (Math.random() < 0.75 ? 1 : -1);
+  const next = [...from];
+  next[i] = Math.max(0, v + step) === v ? v + 1 : Math.max(0, v + step);
+  const history = live && d.history.length ? d.history : sampleHistory(from);
   const now = Date.now(); // the chart's newest point is now, the one before it from 30 s back, as if asked again
-  fake = { live: true, viewers: n, history: [...history.filter((p) => p[0] < now - 25000), [now, n]], until: now + 60000 };
+  fake = { now: next, history: [...history.filter((p) => p[0] < now - 25000), [now, ...next]], until: now + 60000 };
   update();
 }
 
@@ -112,7 +118,19 @@ function draw() {
   const stickers = cfg.style === 'comic' && cfg.stickers !== 'off' && LOGOS[source].map((p) => h('span', { className: `sticker sticker-${p}` }, svg(ICONS[p])));
   const parts = {
     gold: () => [h('div', { className: 'card' }, h('div', { className: 'icon' }, ...icons.map((i) => svg(ICONS[i]))), num)],
-    chart: () => [h('div', { className: 'card' }, num, svg(CHART))],
+    chart: () => [
+      h(
+        'div',
+        { className: 'card' },
+        h(
+          'div',
+          { className: 'top' },
+          num,
+          h('div', { className: 'keys' }, ...LOGOS[source].map((p) => h('span', { className: `key ${p}`, textContent: NAMES[p] }))),
+        ),
+        svg(chart(LOGOS[source])),
+      ),
+    ],
     angled: () => [h('div', { className: 'block icon' }, ...barIcons.map((i) => svg(ICONS[i]))), h('div', { className: 'bar' }, num)],
     comic: () => [h('div', { className: 'bubble' }, svg(ICONS.eye), num, ...(stickers ? [h('div', { className: 'stickers' }, ...stickers)] : []))],
   }[cfg.style]();
@@ -127,10 +145,11 @@ function draw() {
 // Show the latest count (or Offline / nothing while not live).
 function update() {
   if (!cfg) return;
-  const d = data();
-  root.classList.toggle('offline', !d.live);
-  root.hidden = !d.live && cfg.offline === 'hide' && !params.has('thumb');
-  setNumber(d.live ? d.viewers.toLocaleString('en-US') : (strings.viewersText?.offline ?? 'Offline'));
+  const d = data(),
+    n = count(...d.now);
+  root.classList.toggle('offline', n === null);
+  root.hidden = n === null && cfg.offline === 'hide' && !params.has('thumb');
+  setNumber(n === null ? (strings.viewersText?.offline ?? 'Offline') : n.toLocaleString('en-US'));
   if (cfg.style === 'chart') drawChart(d);
   fit();
 }
@@ -170,33 +189,37 @@ function setNumber(next) {
   );
 }
 
-// Live chart: the count over the last 10 or 15 minutes, scaled to its lowest and highest there; a gap where it wasn't live.
+// Live chart: a line per platform of this page (Total: Kick's and Twitch's) over the last 5, 10 or 15 minutes, on one
+// scale from their lowest to their highest there; a gap where one wasn't live.
 function drawChart(d) {
   const span = cfg.chartMinutes * 60000,
     end = Date.now(),
     start = end - span;
-  const pts = d.history.filter((p) => p[0] >= start);
-  if (d.live) pts.push([end, d.viewers]); // the line reaches now
-  const vals = pts.map((p) => p[1]).filter((v) => v !== null);
+  const pts = [...d.history.filter((e) => e[0] >= start), [end, ...d.now]]; // the lines reach now
+  const cols = LOGOS[source].map((p) => LOGOS.total.indexOf(p) + 1); // [time, Kick's, Twitch's]
+  const vals = pts.flatMap((e) => cols.map((c) => e[c])).filter((v) => v !== null);
   const lo = Math.min(...vals),
     hi = Math.max(...vals);
   const x = (t) => (((t - start) / span) * 100).toFixed(2),
     y = (v) => (hi === lo ? 15 : 27 - ((v - lo) / (hi - lo)) * 24).toFixed(2);
-  let line = '',
-    area = '',
-    run = [];
-  const flush = () => {
-    if (run.length > 1) {
-      const path = run.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])} ${y(p[1])}`).join('');
-      line += path;
-      area += `${path}L${x(run[run.length - 1][0])} 30L${x(run[0][0])} 30Z`;
-    }
-    run = [];
-  };
-  for (const p of pts) p[1] === null ? flush() : run.push(p);
-  flush();
-  root.querySelector('.chart .line').setAttribute('d', line);
-  root.querySelector('.chart .area').setAttribute('d', area);
+  for (const c of cols) {
+    let line = '',
+      area = '',
+      run = [];
+    const flush = () => {
+      if (run.length > 1) {
+        const path = run.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])} ${y(p[1])}`).join('');
+        line += path;
+        area += `${path}L${x(run[run.length - 1][0])} 30L${x(run[0][0])} 30Z`;
+      }
+      run = [];
+    };
+    for (const e of pts) e[c] === null ? flush() : run.push([e[0], e[c]]);
+    flush();
+    const p = LOGOS.total[c - 1];
+    root.querySelector(`.chart .line.${p}`).setAttribute('d', line);
+    root.querySelector(`.chart .area.${p}`).setAttribute('d', area);
+  }
 }
 
 // The widget fills the Browser Source: drawn at its own size, then scaled the same both ways to the source, times Size

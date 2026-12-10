@@ -16,7 +16,7 @@ In OBS: **Sources → + → Browser**, paste the link from **OBS links** on the 
 
 ## Look
 
-- **Styles**: **Jarchi gold**, **Live chart** (a line of the last minutes, up to 15), **Angled bar** and **Comic**. Picking a style (again) brings back its own font and colors.
+- **Styles**: **Jarchi gold**, **Live chart** (a line per platform over the last 5, 10 or 15 minutes: Kick's green, Twitch's purple, both on Total, with their names at the top right), **Angled bar** and **Comic**. Picking a style (again) brings back its own font and colors.
 - **Icon** (Jarchi gold): People, the Kick or Twitch logo, or **Switch**: the people icon and the platform's logo take turns every few seconds (Total: both logos).
 - **Icon** (Angled bar): the platform's logo (Total: Kick's and Twitch's take turns), or People.
 - **Platform stickers** (Comic): tilted Kick and Twitch stickers on the bubble's corner, next to the eye (Total: both), or **Eye only**.

@@ -243,7 +243,8 @@ body {
   left: 7%;
 } /* the Glitch is taller than wide */
 
-/* Live chart: the number, a small line of the last minutes under it (hidden while offline). */
+/* Live chart: the number with the platforms' names at its top right, then a line per platform of the last minutes
+   (Kick's green, Twitch's purple; Total: both). Names and lines are hidden while offline. */
 .style-chart .card {
   display: grid;
   gap: 0.12em;
@@ -255,6 +256,42 @@ body {
 .style-chart .num {
   text-align: start;
 }
+.style-chart .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.36em;
+  justify-self: stretch;
+}
+.keys {
+  display: grid;
+  gap: 0.3em;
+  padding-top: 0.2em;
+  font-size: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--c);
+}
+.key::before {
+  content: '';
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chart .kick,
+.key.kick {
+  --c: #53fc18;
+}
+.chart .twitch,
+.key.twitch {
+  --c: #9146ff;
+}
 .chart {
   display: block;
   width: 4.4em;
@@ -263,15 +300,16 @@ body {
 }
 .chart .line {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--c);
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
 .chart .area {
-  fill: var(--accent);
-  opacity: 0.18;
+  fill: var(--c);
+  opacity: 0.16;
 }
-.offline .chart {
+.offline .chart,
+.offline .keys {
   display: none;
 }
 
