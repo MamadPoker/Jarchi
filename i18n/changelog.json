@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.16",
     "types": ["fix", "fix", "fix", "feature", "feature", "feature", "feature"],
     "en": [
       "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture",
