@@ -91,6 +91,9 @@
     "iconKick": "Kick logo",
     "iconTwitch": "Twitch logo",
     "iconSwitch": "Switch",
+    "viewersStickers": "Platform stickers",
+    "stickersOn": "On",
+    "stickersOff": "Eye only",
     "chartMinutes": "Chart",
     "chart10": "Last 10 min",
     "chart15": "Last 15 min",
@@ -1430,7 +1433,7 @@
       "celebrateSound": "The celebration's sound: the theme's, your own file, or none.",
       "volume": "How loud the celebration sound plays."
     },
-    "viewers": {"links":"One link per count: Kick's, Twitch's, or Total (both added up). Each needs that account connected on the Connections page.","style":"A ready-made look to start from. Picking a style (again) brings back its own font and colors.","icon":"Jarchi gold's icon: People, the Kick or Twitch logo, or **Switch**: the people icon and the platform's logo take turns every few seconds (Total: both logos).","barIcon":"Angled bar's icon: **Platform logo** (Total: Kick's and Twitch's take turns every few seconds) or **People**.","chartMinutes":"Live chart: how far back its line goes.","offline":"While you're not live (or that account isn't connected): **Show \"Offline\"** in its place, or **Hide** the widget.","anim":"How the number changes. **Roll**, **Flip** and **Fade** move only the digits that changed; **Pop** bounces the whole number.","size":"How much of the Browser Source box it fills. At 100% it fills the box; to move it or make it bigger, drag and resize the box in OBS.","font":"The typeface of the number.","numberColor":"Color of the number (and Jarchi gold's people icon, Comic's eye).","bgColor":"The card's, bar's or bubble's fill.","accentColor":"Jarchi gold's border, Live chart's line, Comic's border and shadow."},
+    "viewers": {"links":"One link per count: Kick's, Twitch's, or Total (both added up). Each needs that account connected on the Connections page.","style":"A ready-made look to start from. Picking a style (again) brings back its own font and colors.","icon":"Jarchi gold's icon: People, the Kick or Twitch logo, or **Switch**: the people icon and the platform's logo take turns every few seconds (Total: both logos).","barIcon":"Angled bar's icon: **Platform logo** (Total: Kick's and Twitch's take turns every few seconds) or **People**.","stickers":"Comic: tilted platform stickers on the bubble's corner, next to the eye (Kick's link: Kick's, Twitch's link: Twitch's, Total: both), or **Eye only**.","chartMinutes":"Live chart: how far back its line goes.","offline":"While you're not live (or that account isn't connected): **Show \"Offline\"** in its place, or **Hide** the widget.","anim":"How the number changes. **Roll**, **Flip** and **Fade** move only the digits that changed; **Pop** bounces the whole number.","size":"How much of the Browser Source box it fills. At 100% it fills the box; to move it or make it bigger, drag and resize the box in OBS.","font":"The typeface of the number.","numberColor":"Color of the number (and Jarchi gold's people icon, Comic's eye).","bgColor":"The card's, bar's or bubble's fill.","accentColor":"Jarchi gold's border, Live chart's line, Comic's border and shadow."},
     "chat": {
       "kickChannel": "Your channel name, as in `kick.com/name`. Brings the chat and real Kick alerts. No login.",
       "twitchChannel": "Your channel name, as in `twitch.tv/name`. Brings the chat and real Twitch alerts. No login.",

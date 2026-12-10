@@ -376,3 +376,47 @@ body {
   font-weight: 400;
   letter-spacing: 0.04em;
 }
+/* Platform stickers: die-cut (a white edge in the comic outline, the hard shadow), tilted on the bubble's top-right
+   corner; Total's two overlap. The page's padding: room for them. */
+.style-comic.has-stickers {
+  padding: 0.42em 0.46em 0.42em 0;
+}
+.style-comic .stickers {
+  position: absolute;
+  top: -0.38em;
+  right: -0.42em;
+  display: flex;
+}
+.style-comic .sticker {
+  display: grid;
+  place-items: center;
+  width: 0.56em;
+  height: 0.56em;
+  border: 0.045em solid #fff;
+  border-radius: 0.14em;
+  box-shadow:
+    0 0 0 0.04em var(--accent),
+    0.06em 0.06em 0 0.04em var(--accent);
+}
+.style-comic .sticker svg {
+  width: 0.3em;
+  height: 0.3em;
+}
+.style-comic .sticker-kick {
+  background: #53fc18;
+  transform: rotate(-10deg);
+}
+.style-comic .sticker-kick .kick {
+  fill: #000;
+}
+.style-comic .sticker-twitch {
+  background: #9146ff;
+  transform: rotate(12deg);
+}
+.style-comic .sticker + .sticker {
+  margin: 0.1em 0 0 -0.14em;
+}
+.style-comic .sticker-twitch .twitch .f,
+.style-comic .sticker-twitch .twitch .i {
+  fill: #fff;
+}
