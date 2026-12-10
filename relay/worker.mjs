@@ -10,7 +10,8 @@
 // through: never stored (no Room storage, no D1, no KV), never logged (nothing here writes to the console; Workers
 // Logs are off in wrangler.toml), never cached (no-store), and a Room never sees one.
 //   POST /ping      Jarchi's usage ping (core/stats.js, only once its Privacy Policy is accepted): one row per install
-//                   in the D1 database DB (schema.sql). No IP address or anything else about the request is kept.
+//                   in the D1 database DB (schema.sql). No IP address or anything else about the request is kept
+//                   (a new install's address only as a keyed hash, for an hour: see NEW_IP_MAX).
 //                   ?messages=1 (Jarchi 1.0.9 on): it answers with the install's team messages, so one request does both.
 //   /support/...    Jarchi's Support page: an install's tickets (see "Support tickets" below), screenshots in KV SHOTS.
 //   /messages...    the team's messages for an install (see "Team messages" below).
@@ -207,11 +208,14 @@ async function socket(req, env) {
 // denied | other when failed, else null; proxy: off | auto | manual; vpn: true / false / null), at most PING_BYTES;
 // anything else is refused. Each install gets PING_MAX pings in
 // PING_WINDOW_MS (Jarchi sends one every 3 minutes, 5 before 1.0.9, plus start and quit), and at most NEW_MAX installs are new in the
-// last NEW_WINDOW_MS, so made-up ids can't flood the database. Times are ISO 8601 in UTC.
+// last NEW_WINDOW_MS, so made-up ids can't flood the database. One address gets NEW_IP_MAX tries at a new install in
+// NEW_WINDOW_MS (install_ip_tries, migrations/0007_install_ip_tries.sql), so it can't use up NEW_MAX alone; a Jarchi
+// refused then is taken a ping later, once the window is over. Times are ISO 8601 in UTC.
 const PING_BYTES = 2048,
   PING_MAX = 10,
   PING_WINDOW_MS = 10 * 60 * 1000;
 const NEW_MAX = 100,
+  NEW_IP_MAX = 5,
   NEW_WINDOW_MS = 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
@@ -315,6 +319,17 @@ async function ping(req, url, env) {
     bit = (v) => (v === null || v === undefined ? null : Number(v)),
     d = p.diag;
   const seen = await env.DB.prepare('SELECT last_seen FROM installs WHERE id = ?1').bind(p.id).first();
+  if (!seen) {
+    await env.DB.prepare('DELETE FROM install_ip_tries WHERE window_start <= ?1')
+      .bind(now - NEW_WINDOW_MS)
+      .run();
+    const { tries } = /** @type {{ tries: number }} */ (
+      await env.DB.prepare(TRY('install_ip_tries', 'source'))
+        .bind(await sourceOf(req, env), now, NEW_WINDOW_MS)
+        .first()
+    );
+    if (tries > NEW_IP_MAX) return text('Too many new installs', 429);
+  }
   const { meta } = await env.DB.prepare(UPSERT)
     .bind(
       p.id,
@@ -396,6 +411,9 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'c
 const iso = (ms) => new Date(ms).toISOString();
 const sha256 = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Where a request came from, never kept as the address: a hash of it keyed with ADMIN_KEY (admin_fails, install_ip_tries).
+/** @param {Env} env */
+const sourceOf = async (req, env) => hex(await sha256(`${env.ADMIN_KEY}\n${req.headers.get('cf-connecting-ip') ?? ''}`));
 
 // Both hashed (same length) and every byte compared, so the time taken says nothing about the key.
 async function sameKey(a, b) {
@@ -416,7 +434,7 @@ ON CONFLICT (source) DO UPDATE SET
 /** @param {Env} env */
 async function admin(req, url, env) {
   const now = Date.now();
-  const source = hex(await sha256(`${env.ADMIN_KEY}\n${req.headers.get('cf-connecting-ip') ?? ''}`));
+  const source = await sourceOf(req, env);
   const seen = /** @type {{ blocked_until: number } | null} */ (
     await env.DB.prepare('SELECT blocked_until FROM admin_fails WHERE source = ?1').bind(source).first()
   );
