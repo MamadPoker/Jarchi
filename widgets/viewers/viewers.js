@@ -108,12 +108,15 @@ function draw() {
   const num = h('span', { className: 'num' });
   const icons = cfg.icon === 'switch' ? ['people', ...LOGOS[source]] : [cfg.icon];
   const barIcons = cfg.barIcon === 'people' ? ['people'] : LOGOS[source]; // Total's two logos take turns
+  // Comic's platform stickers on the bubble's corner (Total: both), unless "Eye only".
+  const stickers = cfg.style === 'comic' && cfg.stickers !== 'off' && LOGOS[source].map((p) => h('span', { className: `sticker sticker-${p}` }, svg(ICONS[p])));
   const parts = {
     gold: () => [h('div', { className: 'card' }, h('div', { className: 'icon' }, ...icons.map((i) => svg(ICONS[i]))), num)],
     chart: () => [h('div', { className: 'card' }, num, svg(CHART))],
     angled: () => [h('div', { className: 'block icon' }, ...barIcons.map((i) => svg(ICONS[i]))), h('div', { className: 'bar' }, num)],
-    comic: () => [h('div', { className: 'bubble' }, svg(ICONS.eye), num)],
+    comic: () => [h('div', { className: 'bubble' }, svg(ICONS.eye), num, ...(stickers ? [h('div', { className: 'stickers' }, ...stickers)] : []))],
   }[cfg.style]();
+  root.classList.toggle('has-stickers', !!stickers);
   root.replaceChildren(...parts);
   const first = root.querySelector('.icon > svg');
   if (first) show(first);

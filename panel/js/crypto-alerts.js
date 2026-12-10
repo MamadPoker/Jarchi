@@ -395,6 +395,7 @@ function renderViewers() {
   const show = {
     icon: v.style === 'gold',
     barIcon: v.style === 'angled',
+    stickers: v.style === 'comic',
     colors: v.style !== 'gold',
     chart: v.style === 'chart',
     accent: v.style !== 'angled',
