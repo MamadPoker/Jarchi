@@ -141,7 +141,13 @@ test('relay /support and /admin/tickets: tokens, forms, screenshots, unread, sta
   await refused(await post(bug, [Buffer.from('not a picture at all')]), 400, 'bad_image');
   await refused(await post(bug, [Buffer.concat([png.subarray(0, 8), Buffer.alloc(2 * 1024 * 1024)])]), 413, 'image_too_large');
   await refused(await post(bug, [png, png, png, png]), 400, 'too_many_images');
-  await refused(await post({ ...bug, message: 'x'.repeat(7e6) }), 413, 'too_large');
+  // As bytes: Node's own FormData body throws (uncaught) when the relay stops reading it halfway, which Workers don't.
+  const huge = new Response(form({ ...bug, message: 'x'.repeat(7e6) }));
+  await refused(
+    await call('/support/tickets', { method: 'POST', headers: { ...me, 'content-type': huge.headers.get('content-type') }, body: await huge.arrayBuffer() }),
+    413,
+    'too_large',
+  );
   await refused(
     await call('/support/tickets', { method: 'POST', headers: { ...me, 'content-type': 'application/json' }, body: JSON.stringify(bug) }),
     415,

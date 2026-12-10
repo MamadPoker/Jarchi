@@ -36,6 +36,7 @@ const KICK_ID = 'https://id.kick.com';
 const KICK_API = 'https://api.kick.com/public/v1';
 const SCOPES = 'user:read events:subscribe chat:write'; // chat:write: Jarchi's Song Battle page posts its link in chat
 const STALE_MS = 10 * 60 * 1000; // an older event (Kick trying again much later) is dropped: a late alert is no alert
+const BODY_BYTES = 64 * 1024; // the most any JSON body or Kick event here needs (forms: FORM_BYTES)
 
 const text = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 /** @param {Env} env */
@@ -55,6 +56,13 @@ export default {
         .run()
         .catch(() => {}),
     );
+    // Every route reads at most BODY_BYTES of a body (a form, Support's screenshots: FORM_BYTES; a ping caps its own
+    // lower), so none can be made to hold a huge one: past that, too_large, the rest never read.
+    if (req.body) {
+      const body = await capped(req, /^multipart\/form-data\b/i.test(req.headers.get('content-type') ?? '') ? FORM_BYTES : BODY_BYTES);
+      if (body === null) return fail('too_large', 413);
+      req = new Request(req, { body });
+    }
     const url = new URL(req.url);
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(req, url, env);
     if (url.pathname.startsWith('/support/')) return support(req, url, env);

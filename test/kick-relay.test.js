@@ -85,6 +85,15 @@ test('Kick relay: redirects, tokens, signed webhooks, sockets, rooms', async () 
   await go('/token', { method: 'POST', body: JSON.stringify({ refresh_token: 'R' }) });
   assert.deepEqual(Object.fromEntries(calls.at(-1).init.body), { grant_type: 'refresh_token', refresh_token: 'R', client_id: 'cid', client_secret: 'shh' });
 
+  // Any body over 64 KB (on every route, a form's own cap aside): too_large, never passed on.
+  const asked = calls.length,
+    big = JSON.stringify({ refresh_token: 'R'.repeat(64 * 1024) });
+  for (const p of ['/token', '/webhook', '/designs/redeem', '/admin/messages']) {
+    r = await go(p, { method: 'POST', body: big });
+    assert.deepEqual([r.status, await r.json()], [413, { error: 'too_large' }], p);
+  }
+  assert.equal(calls.length, asked, 'Kick never asked');
+
   // /webhook: signed by Kick -> that channel's Room gets it; a wrong signature or body -> refused; an old one -> dropped.
   const hook = async (body, { time = new Date().toISOString(), sig } = {}) =>
     go('/webhook', {
