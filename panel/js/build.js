@@ -283,7 +283,7 @@ function build() {
   // Counts and chat status change on their own (events, connections), so follow them live.
   const socket = io();
   socket.on('connect', () => window.obsstudio || POP || socket.emit('panelJoin')); // the panel: the team's messages come to it (never in OBS or a pop-out)
-  socket.on('chatStyles', reloadChatStyles); // an exclusive design unlocked or downloaded again (core/designs.js)
+  socket.on('designs', () => (reloadChatStyles(), reloadViewerStyles())); // an exclusive design unlocked or downloaded again (core/designs.js)
   socket.on('teamMessages', (list) => {
     teamMsgs = list;
     renderTeam();
@@ -485,20 +485,7 @@ function build() {
     inp.addEventListener('change', () => patchViewers({ [inp.dataset.f]: inp.dataset.f === 'chartMinutes' ? Number(inp.value) : valueOf(inp) })),
   );
   $$('input[type=range]', viewersEd).forEach((inp) => inp.addEventListener('input', () => showRange(inp)));
-  for (const [id, name] of Object.entries(S.viewerStyles)) {
-    const frame = el('iframe', { src: '/widgets/viewers/total?thumb', title: name, tabIndex: -1, onload: drawViewerThumbs });
-    frame.dataset.style = id;
-    frame.setAttribute('aria-hidden', 'true');
-    const tile = el(
-      'button',
-      { className: 'style-tile viewers-tile', onclick: () => patchViewers({ style: id }) },
-      el('div', { className: 'preview' }, frame),
-      el('span', { className: 'tile-name', textContent: name }),
-    );
-    tile.dataset.style = id;
-    $('#viewersStyleGrid').append(tile);
-    fit.observe(tile.querySelector('.preview'));
-  }
+  buildViewerTiles();
   $$('[name=viewersSource]').forEach((r) => {
     r.checked = r.value === viewerSource();
     r.onchange = () => (remember.set('jarchi.viewersSource', r.value), select('viewers'));

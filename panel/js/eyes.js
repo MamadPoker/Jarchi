@@ -88,12 +88,13 @@ function wireEyes() {
     if (!typed) return code.focus();
     $('#redeemGo').disabled = true;
     try {
-      const { name } = await api('POST', '/api/designs/redeem', { code: typed });
-      say(`✓ ${tpl(S.panel.redeemDone, { name: name[S.lang] ?? name.en })}`);
+      const { name, widget } = await api('POST', '/api/designs/redeem', { code: typed });
+      say(`✓ ${tpl(S.panel[widget === 'viewers' ? 'redeemDoneViewers' : 'redeemDone'], { name: name[S.lang] ?? name.en })}`);
       code.value = '';
       if (codeMsg && plainCode(codeMsg.code) === plainCode(typed)) teamDone(codeMsg); // its message: used, closed for good
       codeMsg = null;
       reloadChatStyles();
+      reloadViewerStyles();
     } catch (err) {
       say(err.message, true);
     } finally {

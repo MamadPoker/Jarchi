@@ -2,6 +2,8 @@
 // count fills (fit()), like the goal. Live (OBS): settings and the counts (core/viewers.js, every 30 s) arrive over
 // Socket.IO. ?preview: the panel's live preview, which also takes { test: true } (a made-up change of the count, to see
 // its animation). ?thumb: no socket; the panel posts { cfg } to draw a style thumbnail with sample numbers.
+// An exclusive design (x-<name>, core/designs.js) is drawn as the style it's over (cfg.base), both classes on, with its
+// CSS after the page's own so it wins: checked by Jarchi, never a script, set as text (nothing in it is ever HTML).
 const params = new URLSearchParams(location.search);
 const source = location.pathname.split('/').filter(Boolean)[2] || 'total';
 const root = document.getElementById('viewers');
@@ -21,13 +23,28 @@ const chart = (ps) =>
 const NAMES = { kick: 'Kick', twitch: 'Twitch' };
 const SWITCH_MS = 4000; // the "Switch" icon: the next one this often
 const SAMPLE = [800, 434]; // Kick's and Twitch's: thumbnails, and where Test starts while not live
+const designCss = document.head.appendChild(document.createElement('style'));
+const designs = new Map(); // id -> its CSS (a promise; '' when it can't be had)
+const designOf = (id) => {
+  if (!id.startsWith('x-')) return Promise.resolve('');
+  if (!designs.has(id))
+    designs.set(
+      id,
+      fetch(`/widgets/viewers/designs/${id}.css`).then(
+        (r) => (r.ok ? r.text() : ''),
+        () => '',
+      ),
+    );
+  return designs.get(id);
+};
 // A made-up last 15 minutes ending at Kick's and Twitch's numbers, one point per 30 s: [time, Kick's, Twitch's].
 const wave = (v, j, slope, size, f) => (v === null ? null : Math.max(0, v - j * slope + Math.round(size * Math.sin(j / f))));
 const sampleHistory = ([k, w], t = Date.now()) =>
   Array.from({ length: 31 }, (_, i) => [t - (30 - i) * 30000, wave(k, 30 - i, 5, 25, 1.6), wave(w, 30 - i, 2, 15, 1.1)]);
 
 let strings = {},
-  cfg,
+  asked, // the settings to draw
+  cfg, // the settings drawn (asked, once a design's CSS is in)
   look = '',
   real = { kick: null, twitch: null, history: [] },
   fake = null,
@@ -49,7 +66,7 @@ if (params.has('thumb')) {
   fake = { now: SAMPLE, history: sampleHistory(SAMPLE), until: Infinity };
   addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data?.cfg) return;
-    cfg = e.data.cfg;
+    asked = e.data.cfg;
     draw();
   });
 } else {
@@ -67,7 +84,7 @@ if (params.has('thumb')) {
     const now = JSON.stringify(next);
     if (now === look) return;
     look = now;
-    cfg = next;
+    asked = next;
     draw();
   });
   socket.on('viewers', (st) => {
@@ -105,17 +122,22 @@ function test() {
   update();
 }
 
-// Build the widget for the current style, then fill in the count.
-function draw() {
-  if (!cfg) return;
-  root.className = `viewers style-${cfg.style} src-${source} anim-${cfg.anim}`;
+// Build the widget for the current style (once a design's CSS is in), then fill in the count.
+async function draw() {
+  const want = asked;
+  const css = await designOf(want.style);
+  if (asked !== want) return; // newer settings came meanwhile: their draw
+  cfg = want;
+  designCss.textContent = css;
+  const base = cfg.base ?? cfg.style;
+  root.className = `viewers style-${base} style-${cfg.style} src-${source} anim-${cfg.anim}`;
   const vars = { '--num': cfg.numberColor, '--bg': cfg.bgColor, '--accent': cfg.accentColor, '--font': `"${cfg.font}", "Segoe UI", system-ui, sans-serif` };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   const num = h('span', { className: 'num' });
-  const icons = cfg.icon === 'switch' ? ['people', ...LOGOS[source]] : [cfg.icon];
+  const icons = cfg.icon === 'switch' ? ['people', ...LOGOS[source]] : cfg.icon === 'logo' ? LOGOS[source] : [cfg.icon];
   const barIcons = cfg.barIcon === 'people' ? ['people'] : LOGOS[source]; // Total's two logos take turns
   // Comic's platform stickers on the bubble's corner (Total: both), unless "Eye only".
-  const stickers = cfg.style === 'comic' && cfg.stickers !== 'off' && LOGOS[source].map((p) => h('span', { className: `sticker sticker-${p}` }, svg(ICONS[p])));
+  const stickers = base === 'comic' && cfg.stickers !== 'off' && LOGOS[source].map((p) => h('span', { className: `sticker sticker-${p}` }, svg(ICONS[p])));
   const parts = {
     gold: () => [h('div', { className: 'card' }, h('div', { className: 'icon' }, ...icons.map((i) => svg(ICONS[i]))), num)],
     chart: () => [
@@ -133,7 +155,7 @@ function draw() {
     ],
     angled: () => [h('div', { className: 'block icon' }, ...barIcons.map((i) => svg(ICONS[i]))), h('div', { className: 'bar' }, num)],
     comic: () => [h('div', { className: 'bubble' }, svg(ICONS.eye), num, ...(stickers ? [h('div', { className: 'stickers' }, ...stickers)] : []))],
-  }[cfg.style]();
+  }[base]();
   root.classList.toggle('has-stickers', !!stickers);
   root.replaceChildren(...parts);
   const first = root.querySelector('.icon > svg');
@@ -150,7 +172,7 @@ function update() {
   root.classList.toggle('offline', n === null);
   root.hidden = n === null && cfg.offline === 'hide' && !params.has('thumb');
   setNumber(n === null ? (strings.viewersText?.offline ?? 'Offline') : n.toLocaleString('en-US'));
-  if (cfg.style === 'chart') drawChart(d);
+  if ((cfg.base ?? cfg.style) === 'chart') drawChart(d);
   fit();
 }
 

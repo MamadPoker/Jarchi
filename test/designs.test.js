@@ -200,7 +200,7 @@ test('relay designs: a viewer count design only for a Jarchi that takes it; an o
   );
 });
 
-test('Jarchi: a code unlocks a design, kept and a chat style; unsafe CSS never taken', async (t) => {
+test('Jarchi: a code unlocks a design, kept and a chat or viewer count style; unsafe CSS never taken', async (t) => {
   const { default: worker } = await import('../relay/worker.mjs');
   const { db, DB } = d1(),
     env = { DB, ADMIN_KEY: KEY },
@@ -239,10 +239,10 @@ test('Jarchi: a code unlocks a design, kept and a chat style; unsafe CSS never t
   assert.deepEqual(await api('POST', '/api/designs/redeem', { code: first }), [
     200,
     'application/json; charset=utf-8',
-    { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' } },
+    { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, widget: 'chat' },
   ]);
   const kept = JSON.parse(fs.readFileSync(path.join(dataDir, 'designs', 'x-test.json'), 'utf8'));
-  assert.deepEqual(kept, { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, look: LOOK, css: CSS });
+  assert.deepEqual(kept, { id: 'x-test', name: { en: 'Test', fa: 'آزمایشی' }, widget: 'chat', look: LOOK, css: CSS });
 
   // A chat style now: its look, its name for the panel, its CSS for the widget; the chat can use it.
   const [, , styles] = await api('GET', '/api/chat/styles');
@@ -254,6 +254,26 @@ test('Jarchi: a code unlocks a design, kept and a chat style; unsafe CSS never t
   assert.deepEqual(await api('GET', '/widgets/chat/designs/x-test.css'), [200, 'text/css; charset=utf-8', CSS]);
   assert.equal((await api('GET', '/widgets/chat/designs/x-nope.css'))[0], 404);
   assert.equal((await api('PATCH', '/api/settings', { chat: { style: 'x-test' } }))[2].chat.style, 'x-test');
+
+  // A viewer count design (Jarchi tells the relay it takes them): a viewers style drawn over Jarchi gold, never a chat one.
+  const VLOOK = { base: 'gold', font: 'Manrope', numberColor: '#e2bf72', bgColor: '#0b1820', accentColor: '#c9a45c', icon: 'logo' };
+  addDesign(db, 'x-count', { look: VLOOK, css: CSS }, 'viewers');
+  assert.deepEqual((await api('POST', '/api/designs/redeem', { code: await code('x-count') }))[2], {
+    id: 'x-count',
+    name: { en: 'Test', fa: 'آزمایشی' },
+    widget: 'viewers',
+  });
+  const [, , viewers] = await api('GET', '/api/viewers');
+  assert.deepEqual([viewers.styles['x-count'], viewers.exclusive], [{ ...VLOOK }, { 'x-count': { en: 'Test', fa: 'آزمایشی' } }]);
+  assert.deepEqual(Object.keys((await api('GET', '/api/chat/styles'))[2].exclusive), ['x-test']);
+  assert.deepEqual(await api('GET', '/widgets/viewers/designs/x-count.css'), [200, 'text/css; charset=utf-8', CSS]);
+  // Picked: it starts from its look (its icon too) and keeps its own colors, like Jarchi gold; the icon is still the user's.
+  await api('PATCH', '/api/settings', { viewers: { icon: 'switch' } });
+  const picked = (await api('PATCH', '/api/settings', { viewers: { style: 'x-count' } }))[2].viewers;
+  assert.deepEqual([picked.style, picked.base, picked.icon, picked.font, picked.numberColor], ['x-count', 'gold', 'logo', 'Manrope', '#e2bf72']);
+  const mine = (await api('PATCH', '/api/settings', { viewers: { icon: 'people', numberColor: '#ffffff' } }))[2].viewers;
+  assert.deepEqual([mine.icon, mine.numberColor], ['people', '#e2bf72']);
+  assert.equal((await api('PATCH', '/api/settings', { viewers: { style: 'gold' } }))[2].viewers.icon, 'people');
 
   // CSS that could load or run anything, and looks with what isn't a design's, are never taken.
   for (const bad of [
@@ -274,13 +294,18 @@ test('Jarchi: a code unlocks a design, kept and a chat style; unsafe CSS never t
   ]) {
     assert.equal(designs.cssOk(good), true, good);
   }
-  for (const [id, data] of [
+  for (const [id, data, widget] of [
     ['x-css', { look: LOOK, css: '@import url(https://x.test/a.css);' }],
     ['x-look', { look: { fontSize: 99 }, css: CSS }],
+    ['x-no-base', { look: { font: 'Inter' }, css: CSS }, 'viewers'],
+    ['x-on-design', { look: { base: 'x-count' }, css: CSS }, 'viewers'],
+    ['x-style', { look: { base: 'gold', style: 'chart' }, css: CSS }, 'viewers'],
+    ['x-bad-icon', { look: { base: 'gold', icon: 'eye' }, css: CSS }, 'viewers'],
   ]) {
-    addDesign(db, id, data);
+    addDesign(db, id, data, widget);
     assert.deepEqual((await api('POST', '/api/designs/redeem', { code: await code(id) }))[2], { error: 'designs_failed' }, id);
     assert.ok(!fs.existsSync(path.join(dataDir, 'designs', `${id}.json`)));
   }
   assert.deepEqual(Object.keys((await api('GET', '/api/chat/styles'))[2].exclusive), ['x-test']);
+  assert.deepEqual(Object.keys((await api('GET', '/api/viewers'))[2].exclusive), ['x-count']);
 });

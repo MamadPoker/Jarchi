@@ -9,10 +9,10 @@ module.exports = function register(app, { changed }) {
   // is Chat 2 (chat3, chat4 likewise), else Chat 1. "+" adds the next one, remove deletes { chat } (never Chat 1).
   const chatOf = (body) => (settings.CHATS.includes(body?.chat) ? body.chat : 'chat');
   app.get('/api/chat/status', (req, res) => res.json(chat.status()));
-  app.get('/api/chat/styles', (req, res) => res.json({ styles: settings.CHAT_DESIGNS, fonts: settings.CHAT_FONTS, exclusive: designs.names() }));
-  // Exclusive chat designs (core/designs.js): a code from the panel's hidden 👀; a design's CSS for the chat widget.
+  app.get('/api/chat/styles', (req, res) => res.json({ styles: settings.CHAT_DESIGNS, fonts: settings.CHAT_FONTS, exclusive: designs.names('chat') }));
+  // Exclusive designs (core/designs.js): a code from the panel's hidden 👀; a design's CSS for its widget (chat, viewers).
   app.post('/api/designs/redeem', async (req, res) => res.json(await designs.redeem(req.body?.code)));
-  app.get('/widgets/chat/designs/:file', (req, res, next) => {
+  app.get(['/widgets/chat/designs/:file', '/widgets/viewers/designs/:file'], (req, res, next) => {
     const css = /^(x-[a-z0-9-]{1,30})\.css$/.test(req.params.file) && designs.css(req.params.file.slice(0, -4));
     if (!css) return next();
     res.set({ 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' }).send(css);

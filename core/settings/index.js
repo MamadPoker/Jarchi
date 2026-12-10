@@ -38,6 +38,7 @@ const {
   VIEWER_COLORS,
   VIEWERS_DEFAULTS,
   VIEWER_RULES,
+  addViewersDesign,
   PROFILE,
   PROFILE_RULES,
   CRYPTO_DESIGNS,
@@ -176,11 +177,13 @@ function cryptoDuration(look) {
   return own?.duration ?? (c.design === 'custom' && !['coin', 'hologram'].includes(look) ? c.custom.duration : c.duration);
 }
 
-// The viewers widget = its style's look + its defaults + the user's changes. Jarchi gold keeps Jarchi's own colors.
+// The viewers widget = its defaults + its style's look + the user's changes. Jarchi gold keeps Jarchi's own colors, and
+// so does an exclusive design drawn over it (its base): its own.
 function viewers() {
   const o = saved.viewers ?? {};
   const style = o.style in VIEWER_STYLES ? o.style : VIEWERS_DEFAULTS.style;
-  return { ...VIEWER_STYLES[style], ...VIEWERS_DEFAULTS, ...o, style, ...(style === 'gold' && pick(VIEWER_STYLES.gold, VIEWER_COLORS)) };
+  const look = VIEWER_STYLES[style];
+  return { ...VIEWERS_DEFAULTS, ...look, ...o, style, ...((look.base ?? style) === 'gold' && pick(look, VIEWER_COLORS)) };
 }
 
 // An alert = its defaults + the user's changes to fields it has (so e.g. raid's old tiers stay ignored),
@@ -264,7 +267,7 @@ function update(patch, undoable = true) {
   if (cryptoPatch) Object.assign((saved.crypto ??= {}), cryptoPatch);
   if (view) {
     const o = (saved.viewers ??= {});
-    if ('style' in view) for (const k of VIEWER_LOOK) delete o[k]; // a new style starts from its own look
+    if ('style' in view) for (const k of [...VIEWER_LOOK, ...Object.keys(VIEWER_STYLES[view.style])]) delete o[k]; // a new style starts from its own look
     Object.assign(o, view);
   }
   for (const [type, fields] of alerts) Object.assign(overrides(type), fields);
@@ -594,4 +597,5 @@ module.exports = {
   KICK_GIFTS,
   VIEWER_STYLES,
   addChatDesign,
+  addViewersDesign,
 };
