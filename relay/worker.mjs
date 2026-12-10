@@ -14,7 +14,7 @@
 //                   ?messages=1 (Jarchi 1.0.9 on): it answers with the install's team messages, so one request does both.
 //   /support/...    Jarchi's Support page: an install's tickets (see "Support tickets" below), screenshots in KV SHOTS.
 //   /messages...    the team's messages for an install (see "Team messages" below).
-//   /designs...     an install's exclusive chat designs, unlocked with a code (see "Exclusive chat designs" below).
+//   /designs...     an install's exclusive designs (chat, viewer count), unlocked with a code (see "Exclusive designs" below).
 //   /admin/...      Jarchi's admin app: counts, the installs, downloads, tickets, team messages (see "Admin API" below).
 //                   Needs ADMIN_KEY.
 //   POST /bot/ticket  a signed ticket for Jarchi's chat bot saying whose channel a Kick token is (see "Bot tickets").
@@ -369,10 +369,10 @@ async function ping(req, url, env) {
 //   POST   /admin/messages       a new one (see "Team messages" below)
 //   PATCH  /admin/messages/<id>  { active: false | true }
 //   DELETE /admin/messages/<id>  it and its views
-//   GET    /admin/codes          every design code, newest first (see "Exclusive chat designs" below)
+//   GET    /admin/codes          every design code, newest first (see "Exclusive designs" below)
 //   POST   /admin/codes          a new one for a design: the code itself, this once
 //   DELETE /admin/codes/<id>     revokes it: never redeemed again (an install that has it keeps its design)
-//   GET    /admin/designs        every design: id, name, createdAt (never its look or CSS)
+//   GET    /admin/designs        every design: id, name, widget, createdAt (never its look or CSS)
 // "Online" = open and seen in ONLINE_MS (Jarchi pings every 3 minutes, 5 before 1.0.9); "live" = online and live on Kick or Twitch.
 const FAIL_MAX = 10,
   FAIL_MS = 60 * 60 * 1000;
@@ -874,8 +874,8 @@ async function deleteTicket(env, id) {
 // A new message (POST /admin/messages, JSON): { title: { en, fa }, body: { en, fa }, style: info | update | warning | gift | design,
 // target: "all" | "dev" | { version: "1.0.4" } | { install: "<install id>" }, link?: { label: { en, fa }, url:
 // "https://..." } | null, code?: "<one line, CODE_MAX at most>" | null (e.g. a gift's activation code, the same in both
-// languages; migrations/0002_team_message_code.sql), expiresAt?: ISO 8601 UTC | null }. design: an exclusive chat design's code
-// (see "Exclusive chat designs" below) for one install: target { install } and a code, both required, so only that install
+// languages; migrations/0002_team_message_code.sql), expiresAt?: ISO 8601 UTC | null }. design: an exclusive design's code
+// (see "Exclusive designs" below) for one install: target { install } and a code, both required, so only that install
 // ever gets it. A Jarchi older than DESIGN_FROM gets it as a gift (its code and Copy), the style it knows. Plain text only: < > and control characters (but a body's
 // line ends) are refused, so no HTML is ever stored or sent; trimmed, line ends \n, a title or label on one line.
 // ponytail: every message in one admin answer, no paging; page it like /admin/installs if there are ever hundreds.
@@ -1032,25 +1032,29 @@ async function teamMessages(req, url, env) {
   return meta.changes ? json({ [m[2]]: Number(m[1]) }) : fail('not_found', 404);
 }
 
-// ---------- Exclusive chat designs ----------
-// Chat looks only some streamers get: a code from Jarchi's team unlocks one design for the one install that redeems it,
-// for good (the same code on any other install: bad_code). A design is its chat look's values and its CSS, no scripts
-// (Jarchi checks it again before it uses it). Its files live only here (table designs, added with wrangler d1 execute,
-// see README.md: never in Jarchi's public repo); a code only as its SHA-256 (migrations/0003_chat_designs.sql). An
-// install says who it is with "X-Jarchi-Install: <its install id>" and must have pinged (an accepted Privacy Policy).
+// ---------- Exclusive designs ----------
+// Chat or viewer count looks only some streamers get: a code from Jarchi's team unlocks one design for the one install
+// that redeems it, for good (the same code on any other install: bad_code). A design is for one widget (chat | viewers,
+// migrations/0006_design_widget.sql): its look's values and its CSS, no scripts (Jarchi checks it again before it uses
+// it). Its files live only here (table designs, added with wrangler d1 execute, see README.md: never in Jarchi's public
+// repo); a code only as its SHA-256 (migrations/0003_chat_designs.sql). An install says who it is with
+// "X-Jarchi-Install: <its install id>" and must have pinged (an accepted Privacy Policy). It says which widgets it takes
+// designs for with "X-Jarchi-Designs: chat,viewers"; one that doesn't (older Jarchi) takes chat designs only, so it
+// never gets a viewer count design (it would take it for a chat style).
 //   POST /designs/redeem   { code } -> { id, name: { en, fa } }: that design is now this install's. REDEEM_MAX tries an
-//                          hour per install, right or wrong (rate).
-//   GET  /designs          mine: [{ id, name }]
-//   GET  /designs/<id>     one of mine, whole: { id, name, look, css }
+//                          hour per install, right or wrong (rate). A design for a widget this Jarchi doesn't take:
+//                          update (the code stays free, for after the update).
+//   GET  /designs          mine, for the widgets it takes: [{ id, name }]
+//   GET  /designs/<id>     one of those, whole: { id, name, widget, look, css }
 // Admin (see "Admin API" above):
 //   GET  /admin/codes      every code, newest first: { id (its hash's first 12 digits), design, note, createdAt, install,
 //                          redeemedAt, revokedAt } (the code itself is never kept)
 //   POST /admin/codes      { design: "<its id>", note?: "<who it's for>" | null } -> the same, with the code: this once
 //   DELETE /admin/codes/<id>  revoked (the first time kept; migrations/0004_design_code_revoked.sql) -> the same: redeem
 //                          refuses it like a wrong code from now on; an install that redeemed it keeps its design
-//   GET  /admin/designs    every design, newest first: [{ id, name, createdAt }]
+//   GET  /admin/designs    every design, newest first: [{ id, name, widget, createdAt }]
 // A code: 8 of CODE_CHARS, shown as XXXX-XXXX; - and spaces don't count, nor does upper or lower case. Errors are JSON
-// { error }: bad_request, unknown_install, bad_code, rate, not_found, method.
+// { error }: bad_request, unknown_install, bad_code, update, rate, not_found, method.
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 31, no 0 O 1 I L
 const REDEEM_MAX = 10,
   NOTE_MAX = 80;
@@ -1077,6 +1081,9 @@ const codeRowOf = (r) => ({
   revokedAt: r.revoked_at,
 });
 const MINE_DESIGN = 'EXISTS (SELECT 1 FROM design_codes c WHERE c.design_id = d.id AND c.install_id = ?1)';
+// The widgets an install takes designs for, as a JSON list for json_each (always chat), and a design's widget among them.
+const widgetsOf = (req) => JSON.stringify(['chat', ...(req.headers.get('x-jarchi-designs') ?? '').split(',').map((w) => w.trim())]);
+const TAKES = (n) => `d.widget IN (SELECT value FROM json_each(?${n}))`;
 // A try counted in its key's window (a new one once ?3 ms have passed); the count after it. redeem_tries is per install,
 // bot_ticket_tries per install and per Kick user.
 const TRY = (table, key) => `INSERT INTO ${table} (${key}, window_start, tries) VALUES (?1, ?2, 1)
@@ -1084,15 +1091,17 @@ ON CONFLICT (${key}) DO UPDATE SET
   tries = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE tries + 1 END,
   window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END
 RETURNING tries`;
-// The code's design, now this install's: free until now, or this install's already (asked again), and not revoked. Else
-// no row.
-const REDEEM = `UPDATE design_codes SET install_id = ?1, redeemed_at = COALESCE(redeemed_at, ?3)
-WHERE code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND revoked_at IS NULL RETURNING design_id`;
+// The code's design, now this install's: free until now, or this install's already (asked again), not revoked, and for a
+// widget the install takes (?4). Else no row.
+const REDEEMABLE = 'code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND revoked_at IS NULL';
+const REDEEM = `UPDATE design_codes SET install_id = ?1, redeemed_at = COALESCE(redeemed_at, ?3) WHERE ${REDEEMABLE}
+AND (SELECT d.widget FROM designs d WHERE d.id = design_id) IN (SELECT value FROM json_each(?4)) RETURNING design_id`;
 
 /** @param {Env} env */
 async function designs(req, url, env) {
   const m = DESIGN_PATH.exec(url.pathname),
-    install = req.headers.get('x-jarchi-install') ?? '';
+    install = req.headers.get('x-jarchi-install') ?? '',
+    widgets = widgetsOf(req);
   if (!m) return fail('not_found', 404);
   if (req.method !== (m[1] === 'redeem' ? 'POST' : 'GET')) return fail('method', 405);
   if (!UUID.test(install)) return fail('bad_request');
@@ -1103,23 +1112,30 @@ async function designs(req, url, env) {
     if (tries > REDEEM_MAX) return fail('rate', 429);
     const code = codeOf((await req.json().catch(() => null))?.code);
     if (!codeOk(code)) return fail('bad_code', 404);
-    const got = await env.DB.prepare(REDEEM)
-      .bind(install, hex(await sha256(code)), iso(now))
-      .first();
+    const hash = hex(await sha256(code));
+    const got = await env.DB.prepare(REDEEM).bind(install, hash, iso(now), widgets).first();
     const d = got && (await env.DB.prepare('SELECT * FROM designs WHERE id = ?1').bind(got.design_id).first());
-    return d ? json({ id: d.id, name: nameOf(d) }) : fail('bad_code', 404);
+    if (d) return json({ id: d.id, name: nameOf(d) });
+    const free = await env.DB.prepare(`SELECT 1 FROM design_codes WHERE ${REDEEMABLE}`).bind(install, hash).first();
+    return free ? fail('update', 409) : fail('bad_code', 404); // a right code for a widget this Jarchi doesn't take
   }
   if (!m[1])
     return json(
-      (await env.DB.prepare(`SELECT d.* FROM designs d WHERE ${MINE_DESIGN} ORDER BY d.id`).bind(install).all()).results.map((d) => ({
+      (
+        await env.DB.prepare(`SELECT d.* FROM designs d WHERE ${MINE_DESIGN} AND ${TAKES(2)} ORDER BY d.id`)
+          .bind(install, widgets)
+          .all()
+      ).results.map((d) => ({
         id: d.id,
         name: nameOf(d),
       })),
     );
-  const d = await env.DB.prepare(`SELECT d.* FROM designs d WHERE d.id = ?2 AND ${MINE_DESIGN}`).bind(install, m[1]).first();
+  const d = await env.DB.prepare(`SELECT d.* FROM designs d WHERE d.id = ?2 AND ${MINE_DESIGN} AND ${TAKES(3)}`)
+    .bind(install, m[1], widgets)
+    .first();
   if (!d) return fail('not_found', 404);
   const { look, css } = JSON.parse(/** @type {string} */ (d.data));
-  return json({ id: d.id, name: nameOf(d), look, css });
+  return json({ id: d.id, name: nameOf(d), widget: d.widget, look, css });
 }
 
 /** @param {Env} env */
@@ -1161,9 +1177,10 @@ async function codesAdmin(req, url, env) {
 /** @param {Env} env */
 const designsAdmin = async (env) =>
   json(
-    (await env.DB.prepare('SELECT id, name_en, name_fa, created_at FROM designs ORDER BY created_at DESC, id').all()).results.map((d) => ({
+    (await env.DB.prepare('SELECT id, name_en, name_fa, widget, created_at FROM designs ORDER BY created_at DESC, id').all()).results.map((d) => ({
       id: d.id,
       name: nameOf(d),
+      widget: d.widget,
       createdAt: d.created_at,
     })),
   );
