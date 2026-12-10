@@ -7319,7 +7319,7 @@ button#lkNext {
 :root[data-pop] main {
   padding: 0 22px 40px;
 }
-:root[data-pop] :is(.view.luck, .view.battle, .view.clips, .view.livechat) {
+:root[data-pop] :is(.view.luck, .view.battle, .view.clips, .view.livechat, .view[data-view='events']) {
   max-width: none;
 }
 :root[data-pop] .lk-pane {

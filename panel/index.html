@@ -21,7 +21,7 @@
         if (ls.getItem('jarchi.art') !== '0') de.dataset.art = '';
         if (ls.getItem('jarchi.still') === '1') de.dataset.still = '';
         const pop = new URLSearchParams(location.search).get('pop');
-        if (['luck', 'battle', 'clips', 'livechat'].includes(pop)) de.dataset.pop = pop; // the Luck, Song Battle, ClipQ or live chat's own window
+        if (['luck', 'battle', 'clips', 'livechat', 'events'].includes(pop)) de.dataset.pop = pop; // the Luck, Song Battle, ClipQ, live chat or History's own window
         if (accent) for (const k in accent) de.style.setProperty(k, accent[k]);
         else if (de.dataset.palette === 'system') de.dataset.palette = 'jarchi';
       } catch {}
@@ -343,8 +343,19 @@
             </div>
           </section>
 
-          <!-- ===== History feed: every saved event, newest first, 20 a page (renderHistory) ===== -->
+          <!-- ===== History feed: every saved event, newest first, 20 a page (renderHistory). Pop out: this page alone in its own
+           window (/?pop=events), where this head is the title bar; new events come to the top there too. ===== -->
           <section class="view narrow" data-view="events" hidden>
+            <div class="page-head bt-head">
+              <b id="histTitle" class="lc-title" data-i18n="navEvents" hidden></b>
+              <button id="histPop" class="ghost crypto-pop" data-title="luckPopOutHint">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg
+                ><span data-i18n="luckPopOut"></span>
+              </button>
+              <label id="histTop" class="lk-top" hidden
+                ><span class="switch"><input type="checkbox" /><span></span></span><span data-i18n="luckOnTop"></span
+              ></label>
+            </div>
             <div class="box">
               <div id="histChips" class="filters" role="group" data-aria="navEvents"></div>
               <ol id="histList" class="feed-list"></ol>

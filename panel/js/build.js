@@ -81,6 +81,8 @@ function build() {
     hist.page = 0;
     renderHistory();
   });
+  popOut('events', 'navEvents', $('#histPop'), null, $('#histTop'), 560);
+  $('#histTitle').hidden = POP !== 'events'; // the pop-out's title bar names it (in the panel, the top bar does)
   $('#feedAll').onclick = () => {
     hist.filter = feedFilter;
     hist.page = 0;

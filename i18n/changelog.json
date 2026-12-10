@@ -1,16 +1,18 @@
 [
   {
     "version": "unreleased",
-    "types": ["fix", "fix", "fix"],
+    "types": ["fix", "fix", "fix", "feature"],
     "en": [
       "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture",
       "Chat bot: the Bot page no longer flashes \"Coming soon\" when you open it. It shows that it's connecting to TheJarchi, and tells you if it can't reach it",
-      "Chat: in styles with the name above the message, the emote combo counter (x6) now sits right under the message instead of out of place"
+      "Chat: in styles with the name above the message, the emote combo counter (x6) now sits right under the message instead of out of place",
+      "History feed: the new Pop out button opens it in its own window, with the same tabs and Replay buttons, and new events show up at the top as they come"
     ],
     "fa": [
       "ClipQ: حالا ریلزهای اینستاگرام به‌جای صفحه‌ی سیاه درست پخش می‌شن، و کپشن و عکس هر ریلز توی صف نشون داده می‌شه",
       "ربات چت: صفحه‌ی ربات دیگه موقع باز شدن یه لحظه «به‌زودی» نشون نمی‌ده. نشون می‌ده که داره به TheJarchi وصل می‌شه، و اگه وصل نشد بهتون می‌گه",
-      "چت: تو استایل‌هایی که اسم بالای پیامه، شمارنده‌ی کمبوی ایموت (x6) حالا درست زیر پیام نشون داده می‌شه، نه یه جای پرت"
+      "چت: تو استایل‌هایی که اسم بالای پیامه، شمارنده‌ی کمبوی ایموت (x6) حالا درست زیر پیام نشون داده می‌شه، نه یه جای پرت",
+      "تاریخچه: با دکمه‌ی جدید «پنجره‌ی جدا» تاریخچه تو یه پنجره‌ی جدا باز می‌شه، با همون تب‌ها و دکمه‌های «پخش دوباره»، و رویدادهای جدید همون لحظه بالاش میان"
     ]
   },
   {
