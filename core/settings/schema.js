@@ -831,7 +831,8 @@ function addChatDesign(id, look) {
 // ---------- Viewers ----------
 // One look for its three OBS links (/widgets/viewers/kick, /twitch, /total). Each style is a complete set of look values,
 // as with goals: picking one starts from its look. The rest is kept when the style changes. icon: Jarchi gold's (the
-// people icon, a logo, or "switch": the people icon and the logo taking turns). barIcon: Angled bar's (the platform's
+// people icon, a logo, "logo": the page's platform logo (Total's two taking turns), or "switch": the people icon and the
+// logo taking turns). barIcon: Angled bar's (the platform's
 // logo, Total's two taking turns, or the people icon). stickers: Comic's platform stickers ('off': the eye only).
 // offline: hide it, or "Offline".
 const VIEWER_STYLES = {
@@ -840,12 +841,13 @@ const VIEWER_STYLES = {
   angled: { font: 'Inter', numberColor: '#ffffff', bgColor: '#16181d', accentColor: '#ffffff' },
   comic: { font: 'Bangers', numberColor: '#111111', bgColor: '#ffffff', accentColor: '#111111' },
 };
+const VIEWER_BASES = Object.keys(VIEWER_STYLES); // Jarchi's own: what an exclusive design is drawn over
 const VIEWER_LOOK = Object.keys(VIEWER_STYLES.gold);
 const VIEWER_COLORS = ['numberColor', 'bgColor', 'accentColor']; // Jarchi gold: always its own (Jarchi's brand colors)
 const VIEWERS_DEFAULTS = { style: 'gold', icon: 'people', barIcon: 'logo', stickers: 'on', chartMinutes: 10, offline: 'text', anim: 'roll', size: 1 };
 const VIEWER_RULES = {
   style: (v) => v in VIEWER_STYLES,
-  icon: oneOf('people', 'kick', 'twitch', 'switch'),
+  icon: oneOf('people', 'kick', 'twitch', 'switch', 'logo'),
   barIcon: oneOf('logo', 'people'),
   stickers: oneOf('on', 'off'),
   chartMinutes: oneOf(5, 10, 15),
@@ -857,6 +859,21 @@ const VIEWER_RULES = {
   bgColor: hex,
   accentColor: hex,
 };
+// An exclusive design (core/designs.js) for the viewer count becomes a style like the others: drawn over one of Jarchi's
+// (look.base, whose look it starts from and whose class stays on), with the design's own values (any option but the
+// style, each one valid), which picking it starts from. false: not taken.
+function addViewersDesign(id, look) {
+  if (
+    !/^x-[a-z0-9-]{1,30}$/.test(id) ||
+    !look ||
+    typeof look !== 'object' ||
+    !VIEWER_BASES.includes(look.base) ||
+    !Object.entries(look).every(([k, v]) => k === 'base' || (k !== 'style' && Object.hasOwn(VIEWER_RULES, k) && VIEWER_RULES[k](v)))
+  )
+    return false;
+  VIEWER_STYLES[id] = { ...VIEWER_STYLES[look.base], ...look };
+  return true;
+}
 
 // The sidebar's profile chip (Edit profile): name and picture from the Kick or Twitch account, or the streamer's own
 // (name; picture: { file, name } once uploaded, cropped round in the panel).
@@ -931,6 +948,7 @@ module.exports = {
   VIEWER_COLORS,
   VIEWERS_DEFAULTS,
   VIEWER_RULES,
+  addViewersDesign,
   PROFILE,
   PROFILE_RULES,
   CRYPTO_DESIGNS,

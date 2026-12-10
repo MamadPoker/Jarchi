@@ -388,17 +388,18 @@ function renderGoal() {
 // The Viewers page. Its links: a hint and Connect while that account isn't connected (Total: while neither is).
 function renderViewers() {
   const ed = $('main [data-view=viewers]'),
-    v = settings.viewers;
+    v = settings.viewers,
+    base = v.base ?? v.style; // an exclusive design: the style it's drawn over, with its options
   fill(ed, v);
   $$('.viewers-tile').forEach((t) => t.classList.toggle('selected', t.dataset.style === v.style));
   // Jarchi gold: Jarchi's own colors, no pickers. Angled bar has no border; Live chart's lines are the platforms' colors.
   const show = {
-    icon: v.style === 'gold',
-    barIcon: v.style === 'angled',
-    stickers: v.style === 'comic',
-    colors: v.style !== 'gold',
-    chart: v.style === 'chart',
-    accent: !['angled', 'chart'].includes(v.style),
+    icon: base === 'gold',
+    barIcon: base === 'angled',
+    stickers: base === 'comic',
+    colors: base !== 'gold',
+    chart: base === 'chart',
+    accent: !['angled', 'chart'].includes(base),
   };
   $$('[data-only]', ed).forEach((e) => (e.hidden = !show[e.dataset.only]));
   $('#viewersHidden').hidden = v.offline !== 'hide';
@@ -413,10 +414,46 @@ function renderViewers() {
   }
   drawViewerThumbs();
 }
-// Style thumbnails: each style's own look with this widget's other settings, sample numbers.
+// Style thumbnails: each style's own look with this widget's other settings, sample numbers (base: only a design's).
 function drawViewerThumbs() {
   for (const f of $$('.viewers-tile iframe')) {
-    const style = f.dataset.style;
-    f.contentWindow?.postMessage({ cfg: { ...settings.viewers, ...viewerData.styles[style], style, size: 1 } }, location.origin);
+    const style = f.dataset.style,
+      look = viewerData.styles[style];
+    f.contentWindow?.postMessage({ cfg: { ...settings.viewers, ...look, style, base: look.base, size: 1 } }, location.origin);
   }
+}
+// The style gallery's tiles: the exclusive designs this install unlocked first (their own names, an Exclusive badge),
+// then Jarchi's styles. Built again when a design is unlocked (reloadViewerStyles).
+function buildViewerTiles() {
+  const grid = $('#viewersStyleGrid'),
+    ex = viewerData.exclusive;
+  $$('.preview', grid).forEach((p) => fit.unobserve(p));
+  grid.replaceChildren(
+    ...[...Object.keys(ex), ...Object.keys(S.viewerStyles)]
+      .filter((id) => viewerData.styles[id])
+      .map((id) => {
+        const name = S.viewerStyles[id] ?? ex[id][S.lang] ?? ex[id].en;
+        const frame = el('iframe', { src: '/widgets/viewers/total?thumb', title: name, tabIndex: -1, onload: drawViewerThumbs });
+        frame.dataset.style = id;
+        frame.setAttribute('aria-hidden', 'true');
+        const tile = el(
+          'button',
+          { className: 'style-tile viewers-tile', onclick: () => patchViewers({ style: id }) },
+          el('div', { className: 'preview' }, frame),
+          el('span', { className: 'tile-name' }, name, id in ex ? el('span', { className: 'pill exclusive', textContent: S.panel.chatExclusive }) : ''),
+        );
+        tile.dataset.style = id;
+        fit.observe(tile.querySelector('.preview'));
+        return tile;
+      }),
+  );
+}
+async function reloadViewerStyles() {
+  try {
+    viewerData = await api('GET', '/api/viewers');
+  } catch {
+    return;
+  }
+  buildViewerTiles();
+  if (view === 'viewers') renderViewers();
 }

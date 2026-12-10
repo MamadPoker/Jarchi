@@ -129,7 +129,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   });
   vpn.events.on('state', (st) => io.emit('proxyHelp', st));
   messages.events.on('change', (list) => io.to('panel').emit('teamMessages', list));
-  designs.events.on('change', () => io.to('panel').emit('chatStyles')); // a design unlocked or downloaded again: Chat styles asks again
+  designs.events.on('change', () => io.to('panel').emit('designs')); // a design unlocked or downloaded again: the style galleries ask again
   pay.events.on('state', (st) => io.to('panel').emit('crypto', st));
   battle.events.on('state', (st) => io.to('battle').emit('battle', st)); // the battle screen: votes, its timer
   clipq.events.on('state', (st) => io.to('clipq').emit('clipq', st)); // clips from chat, Next, the settings

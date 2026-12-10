@@ -29,6 +29,12 @@
   font-weight: 100 900;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Manrope';
+  src: url('/assets/fonts/manrope/Manrope-Variable.ttf') format('truetype');
+  font-weight: 200 800;
+  font-display: swap;
+}
 html,
 body {
   margin: 0;
