@@ -74,7 +74,17 @@ test('relay designs: a code shown once, one install for good, pinged installs on
   assert.match(made.code, /^[A-HJ-KMNP-Z2-9]{4}-[A-HJ-KMNP-Z2-9]{4}$/);
   assert.deepEqual(
     { ...made, code: undefined, createdAt: undefined },
-    { code: undefined, id: made.id, design: 'x-test', note: 'For Ali', createdAt: undefined, install: null, redeemedAt: null, revokedAt: null, forInstall: null },
+    {
+      code: undefined,
+      id: made.id,
+      design: 'x-test',
+      note: 'For Ali',
+      createdAt: undefined,
+      install: null,
+      redeemedAt: null,
+      revokedAt: null,
+      forInstall: null,
+    },
   );
   const stored = db.prepare('SELECT * FROM design_codes').all();
   assert.equal(stored.length, 1);

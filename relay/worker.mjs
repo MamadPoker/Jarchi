@@ -1205,7 +1205,16 @@ async function codesAdmin(req, url, env) {
     .run();
   return json({
     code,
-    ...codeRowOf({ code_hash: hash, design_id: b.design, note: kept, created_at: row[3], install_id: null, redeemed_at: null, revoked_at: null, for_install: null }),
+    ...codeRowOf({
+      code_hash: hash,
+      design_id: b.design,
+      note: kept,
+      created_at: row[3],
+      install_id: null,
+      redeemed_at: null,
+      revoked_at: null,
+      for_install: null,
+    }),
   });
 }
 
