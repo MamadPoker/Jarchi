@@ -85,6 +85,15 @@ test('Kick relay: redirects, tokens, signed webhooks, sockets, rooms', async () 
   await go('/token', { method: 'POST', body: JSON.stringify({ refresh_token: 'R' }) });
   assert.deepEqual(Object.fromEntries(calls.at(-1).init.body), { grant_type: 'refresh_token', refresh_token: 'R', client_id: 'cid', client_secret: 'shh' });
 
+  // Any body over 64 KB (on every route, a form's own cap aside): too_large, never passed on.
+  const asked = calls.length,
+    big = JSON.stringify({ refresh_token: 'R'.repeat(64 * 1024) });
+  for (const p of ['/token', '/webhook', '/designs/redeem', '/admin/messages']) {
+    r = await go(p, { method: 'POST', body: big });
+    assert.deepEqual([r.status, await r.json()], [413, { error: 'too_large' }], p);
+  }
+  assert.equal(calls.length, asked, 'Kick never asked');
+
   // /webhook: signed by Kick -> that channel's Room gets it; a wrong signature or body -> refused; an old one -> dropped.
   const hook = async (body, { time = new Date().toISOString(), sig } = {}) =>
     go('/webhook', {
@@ -144,6 +153,53 @@ test('Kick relay: redirects, tokens, signed webhooks, sockets, rooms', async () 
   assert.deepEqual([auto.a, auto.b], ['ping', 'pong']);
   await room.fetch(new Request('https://room/event', { method: 'POST', body: '{"type":"channel.followed"}' }));
   assert.deepEqual(got, ['{"type":"channel.followed"}']);
+});
+
+test('Kick relay: a Room keeps at most 5 sockets, closing the oldest, never the new one', async (t) => {
+  const { Room } = await import('../relay/worker.mjs');
+  globalThis.WebSocketRequestResponsePair ??= class {};
+  const accepted = [];
+  const sock = () => ({
+    serializeAttachment(v) {
+      this.at = v;
+    },
+    deserializeAttachment() {
+      return this.at ?? null;
+    },
+    close(code) {
+      this.closed = code;
+    },
+  });
+  globalThis.WebSocketPair = class {
+    constructor() {
+      return { 0: {}, 1: sock() };
+    }
+  };
+  const room = new Room(
+    /** @type {any} */ ({
+      setWebSocketAutoResponse() {},
+      acceptWebSocket: (s) => accepted.push(s),
+      getWebSockets: () => accepted.filter((s) => !s.closed).reverse(), // in no promised order
+    }),
+  );
+  const real = globalThis.Response;
+  globalThis.Response = /** @type {any} */ (
+    class {
+      constructor(body, init) {
+        Object.assign(this, init); // Node's Response refuses 101
+      }
+    }
+  );
+  t.after(() => (globalThis.Response = real));
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  for (let i = 0; i < 7; i++) {
+    t.mock.timers.tick(1000);
+    assert.equal((await room.fetch(new Request('https://room/ws', { headers: { upgrade: 'websocket' } }))).status, 101);
+  }
+  assert.deepEqual(
+    accepted.map((s) => s.closed ?? 'open'),
+    [1008, 1008, 'open', 'open', 'open', 'open', 'open'],
+  );
 });
 
 test('Kick relay: tokens only pass through (no logging, no Room storage)', () => {

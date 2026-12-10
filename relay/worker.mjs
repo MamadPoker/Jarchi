@@ -10,7 +10,8 @@
 // through: never stored (no Room storage, no D1, no KV), never logged (nothing here writes to the console; Workers
 // Logs are off in wrangler.toml), never cached (no-store), and a Room never sees one.
 //   POST /ping      Jarchi's usage ping (core/stats.js, only once its Privacy Policy is accepted): one row per install
-//                   in the D1 database DB (schema.sql). No IP address or anything else about the request is kept.
+//                   in the D1 database DB (schema.sql). No IP address or anything else about the request is kept
+//                   (a new install's address only as a keyed hash, for an hour: see NEW_IP_MAX).
 //                   ?messages=1 (Jarchi 1.0.9 on): it answers with the install's team messages, so one request does both.
 //   /support/...    Jarchi's Support page: an install's tickets (see "Support tickets" below), screenshots in KV SHOTS.
 //   /messages...    the team's messages for an install (see "Team messages" below).
@@ -36,6 +37,7 @@ const KICK_ID = 'https://id.kick.com';
 const KICK_API = 'https://api.kick.com/public/v1';
 const SCOPES = 'user:read events:subscribe chat:write'; // chat:write: Jarchi's Song Battle page posts its link in chat
 const STALE_MS = 10 * 60 * 1000; // an older event (Kick trying again much later) is dropped: a late alert is no alert
+const BODY_BYTES = 64 * 1024; // the most any JSON body or Kick event here needs (forms: FORM_BYTES)
 
 const text = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 /** @param {Env} env */
@@ -55,6 +57,13 @@ export default {
         .run()
         .catch(() => {}),
     );
+    // Every route reads at most BODY_BYTES of a body (a form, Support's screenshots: FORM_BYTES; a ping caps its own
+    // lower), so none can be made to hold a huge one: past that, too_large, the rest never read.
+    if (req.body) {
+      const body = await capped(req, /^multipart\/form-data\b/i.test(req.headers.get('content-type') ?? '') ? FORM_BYTES : BODY_BYTES);
+      if (body === null) return fail('too_large', 413);
+      req = new Request(req, { body });
+    }
     const url = new URL(req.url);
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return admin(req, url, env);
     if (url.pathname.startsWith('/support/')) return support(req, url, env);
@@ -199,11 +208,14 @@ async function socket(req, env) {
 // denied | other when failed, else null; proxy: off | auto | manual; vpn: true / false / null), at most PING_BYTES;
 // anything else is refused. Each install gets PING_MAX pings in
 // PING_WINDOW_MS (Jarchi sends one every 3 minutes, 5 before 1.0.9, plus start and quit), and at most NEW_MAX installs are new in the
-// last NEW_WINDOW_MS, so made-up ids can't flood the database. Times are ISO 8601 in UTC.
+// last NEW_WINDOW_MS, so made-up ids can't flood the database. One address gets NEW_IP_MAX tries at a new install in
+// NEW_WINDOW_MS (install_ip_tries, migrations/0007_install_ip_tries.sql), so it can't use up NEW_MAX alone; a Jarchi
+// refused then is taken a ping later, once the window is over. Times are ISO 8601 in UTC.
 const PING_BYTES = 2048,
   PING_MAX = 10,
   PING_WINDOW_MS = 10 * 60 * 1000;
 const NEW_MAX = 100,
+  NEW_IP_MAX = 5,
   NEW_WINDOW_MS = 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
@@ -307,6 +319,17 @@ async function ping(req, url, env) {
     bit = (v) => (v === null || v === undefined ? null : Number(v)),
     d = p.diag;
   const seen = await env.DB.prepare('SELECT last_seen FROM installs WHERE id = ?1').bind(p.id).first();
+  if (!seen) {
+    await env.DB.prepare('DELETE FROM install_ip_tries WHERE window_start <= ?1')
+      .bind(now - NEW_WINDOW_MS)
+      .run();
+    const { tries } = /** @type {{ tries: number }} */ (
+      await env.DB.prepare(TRY('install_ip_tries', 'source'))
+        .bind(await sourceOf(req, env), now, NEW_WINDOW_MS)
+        .first()
+    );
+    if (tries > NEW_IP_MAX) return text('Too many new installs', 429);
+  }
   const { meta } = await env.DB.prepare(UPSERT)
     .bind(
       p.id,
@@ -388,6 +411,9 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'c
 const iso = (ms) => new Date(ms).toISOString();
 const sha256 = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Where a request came from, never kept as the address: a hash of it keyed with ADMIN_KEY (admin_fails, install_ip_tries).
+/** @param {Env} env */
+const sourceOf = async (req, env) => hex(await sha256(`${env.ADMIN_KEY}\n${req.headers.get('cf-connecting-ip') ?? ''}`));
 
 // Both hashed (same length) and every byte compared, so the time taken says nothing about the key.
 async function sameKey(a, b) {
@@ -408,7 +434,7 @@ ON CONFLICT (source) DO UPDATE SET
 /** @param {Env} env */
 async function admin(req, url, env) {
   const now = Date.now();
-  const source = hex(await sha256(`${env.ADMIN_KEY}\n${req.headers.get('cf-connecting-ip') ?? ''}`));
+  const source = await sourceOf(req, env);
   const seen = /** @type {{ blocked_until: number } | null} */ (
     await env.DB.prepare('SELECT blocked_until FROM admin_fails WHERE source = ?1').bind(source).first()
   );
@@ -585,7 +611,8 @@ async function remove(env, id) {
 //   GET  /support/tickets/<id>/images/<name>  one of its screenshots
 // At most TICKETS_MAX new tickets an install in a day and MESSAGES_MAX messages (a new ticket's too) in an hour.
 // Screenshots: up to SHOTS_MAX a message, each a PNG, JPG or WebP by its bytes (whatever its name says), at most
-// SHOT_BYTES, in KV SHOTS as "<ticket id>/<name>". Times are ISO 8601 in UTC. Errors are JSON { error }: unauthorized,
+// SHOT_BYTES, in KV SHOTS as "<ticket id>/<name>" for SHOT_DAYS (then KV drops it: its image is not_found, the ticket and
+// its text stay). Times are ISO 8601 in UTC. Errors are JSON { error }: unauthorized,
 // unknown_install, not_found, method, bad_request, too_large, bad_image, image_too_large, too_many_images, closed,
 // not_closed, ticket_limit, message_limit, storage (KV refused it).
 // ponytail: KV's free plan takes 1,000 writes a day (one per screenshot) and 1 GB in all; past that its puts fail
@@ -598,7 +625,8 @@ const TICKETS_MAX = 5,
 const SUBJECT_MAX = 120,
   TEXT_MAX = 5000,
   SHOTS_MAX = 3,
-  SHOT_BYTES = 2 * 1024 * 1024;
+  SHOT_BYTES = 2 * 1024 * 1024,
+  SHOT_DAYS = 90;
 const FORM_BYTES = SHOTS_MAX * SHOT_BYTES + 64 * 1024; // the screenshots, the text and the form's own lines
 const TICKET_PATH = /^\/(?:support|admin)\/tickets(?:\/([0-9A-F]{8})(?:\/(messages)|\/images\/([0-9a-f]{32}\.(?:png|jpg|webp)))?)?$/;
 const SHOT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -778,7 +806,7 @@ async function save(env, id, author, body, shots, first = []) {
   const names = shots.map((s) => `${random(16)}.${s.ext}`),
     at = iso(Date.now());
   try {
-    await Promise.all(shots.map((s, i) => env.SHOTS.put(`${id}/${names[i]}`, s.bytes)));
+    await Promise.all(shots.map((s, i) => env.SHOTS.put(`${id}/${names[i]}`, s.bytes, { expirationTtl: SHOT_DAYS * 86400 })));
   } catch {
     await dropShots(env, id, names);
     return fail('storage', 503);
@@ -970,16 +998,18 @@ async function teamAdmin(req, url, env) {
   if (m[1] === undefined) {
     if (method === 'GET') return json((await env.DB.prepare(`${VIEWS} GROUP BY m.id ORDER BY m.id DESC`).all()).results.map(teamAdminOf));
     if (method !== 'POST') return fail('method', 405);
-    const cols = messageIn(await req.json().catch(() => null));
+    const b = await req.json().catch(() => null),
+      cols = messageIn(b);
     if (!cols) return fail('bad_request');
-    return teamMessage(
-      env,
-      (
-        await env.DB.prepare(NEW_TEAM_MESSAGE)
-          .bind(...cols, iso(Date.now()))
-          .first()
-      ).id,
-    );
+    const { id } = await env.DB.prepare(NEW_TEAM_MESSAGE)
+      .bind(...cols, iso(Date.now()))
+      .first();
+    // A design message's code is for its install only from now on (the last one sent wins while nobody has redeemed it).
+    if (b.style === 'design')
+      await env.DB.prepare('UPDATE design_codes SET for_install = ?2 WHERE code_hash = ?1 AND install_id IS NULL')
+        .bind(hex(await sha256(codeOf(cols[11]))), b.target.install)
+        .run();
+    return teamMessage(env, id);
   }
   const id = Number(m[1]);
   if (method === 'PATCH') {
@@ -1034,7 +1064,10 @@ async function teamMessages(req, url, env) {
 
 // ---------- Exclusive designs ----------
 // Chat or viewer count looks only some streamers get: a code from Jarchi's team unlocks one design for the one install
-// that redeems it, for good (the same code on any other install: bad_code). A design is for one widget (chat | viewers,
+// that redeems it, for good (the same code on any other install: bad_code). Once the admin sends a code in a design
+// message (POST /admin/messages), only the install it went to can redeem it (design_codes.for_install,
+// migrations/0008_design_code_install.sql); one sent before that column goes to whichever install redeems it first, as it
+// always did. A design is for one widget (chat | viewers,
 // migrations/0006_design_widget.sql): its look's values and its CSS, no scripts (Jarchi checks it again before it uses
 // it). Its files live only here (table designs, added with wrangler d1 execute, see README.md: never in Jarchi's public
 // repo); a code only as its SHA-256 (migrations/0003_chat_designs.sql). An install says who it is with
@@ -1048,7 +1081,8 @@ async function teamMessages(req, url, env) {
 //   GET  /designs/<id>     one of those, whole: { id, name, widget, look, css }
 // Admin (see "Admin API" above):
 //   GET  /admin/codes      every code, newest first: { id (its hash's first 12 digits), design, note, createdAt, install,
-//                          redeemedAt, revokedAt } (the code itself is never kept)
+//                          redeemedAt, revokedAt, forInstall (the install its design message went to, else null) }
+//                          (the code itself is never kept)
 //   POST /admin/codes      { design: "<its id>", note?: "<who it's for>" | null } -> the same, with the code: this once
 //   DELETE /admin/codes/<id>  revoked (the first time kept; migrations/0004_design_code_revoked.sql) -> the same: redeem
 //                          refuses it like a wrong code from now on; an install that redeemed it keeps its design
@@ -1079,6 +1113,7 @@ const codeRowOf = (r) => ({
   install: r.install_id,
   redeemedAt: r.redeemed_at,
   revokedAt: r.revoked_at,
+  forInstall: r.for_install,
 });
 const MINE_DESIGN = 'EXISTS (SELECT 1 FROM design_codes c WHERE c.design_id = d.id AND c.install_id = ?1)';
 // The widgets an install takes designs for, as a JSON list for json_each (always chat), and a design's widget among them.
@@ -1093,7 +1128,7 @@ ON CONFLICT (${key}) DO UPDATE SET
 RETURNING tries`;
 // The code's design, now this install's: free until now, or this install's already (asked again), not revoked, and for a
 // widget the install takes (?4). Else no row.
-const REDEEMABLE = 'code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND revoked_at IS NULL';
+const REDEEMABLE = 'code_hash = ?2 AND (install_id IS NULL OR install_id = ?1) AND (for_install IS NULL OR for_install = ?1) AND revoked_at IS NULL';
 const REDEEM = `UPDATE design_codes SET install_id = ?1, redeemed_at = COALESCE(redeemed_at, ?3) WHERE ${REDEEMABLE}
 AND (SELECT d.widget FROM designs d WHERE d.id = design_id) IN (SELECT value FROM json_each(?4)) RETURNING design_id`;
 
@@ -1170,7 +1205,16 @@ async function codesAdmin(req, url, env) {
     .run();
   return json({
     code,
-    ...codeRowOf({ code_hash: hash, design_id: b.design, note: kept, created_at: row[3], install_id: null, redeemed_at: null, revoked_at: null }),
+    ...codeRowOf({
+      code_hash: hash,
+      design_id: b.design,
+      note: kept,
+      created_at: row[3],
+      install_id: null,
+      redeemed_at: null,
+      revoked_at: null,
+      for_install: null,
+    }),
   });
 }
 
@@ -1231,7 +1275,10 @@ async function botTicket(req, env) {
 }
 
 // One channel: the Jarchi sockets open for it (usually one), handed each of its events. Hibernates between them; the
-// keepalive ("ping" -> "pong") is answered without waking it.
+// keepalive ("ping" -> "pong") is answered without waking it. At most SOCKETS_MAX stay open: past that the oldest are
+// closed (1008), never the new one, so a Jarchi coming back while its old sockets still look open is never shut out
+// (it opens a new one only after its last one closed or went quiet, kick-account.js).
+const SOCKETS_MAX = 5;
 export class Room {
   /** @param {DurableObjectState} ctx */
   constructor(ctx) {
@@ -1243,6 +1290,13 @@ export class Room {
     if (req.headers.get('upgrade') === 'websocket') {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
+      server.serializeAttachment(Date.now()); // when it opened, kept while the Room hibernates
+      const open = this.ctx.getWebSockets().sort((a, b) => (a.deserializeAttachment() ?? 0) - (b.deserializeAttachment() ?? 0));
+      for (const ws of open.slice(0, -SOCKETS_MAX)) {
+        try {
+          ws.close(1008, 'too many sockets');
+        } catch {} // closing already
+      }
       return new Response(null, { status: 101, webSocket: client });
     }
     const event = await req.text();

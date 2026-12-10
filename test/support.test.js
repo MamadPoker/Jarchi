@@ -30,7 +30,7 @@ const form = (fields, images = []) => {
 test('relay /support and /admin/tickets: tokens, forms, screenshots, unread, status, limits, delete', async (t) => {
   const { default: worker } = await import('../relay/worker.mjs');
   const { db, DB } = d1(),
-    { map: shots, KV } = kv(),
+    { map: shots, ttl, KV } = kv(),
     env = { DB, SHOTS: KV, ADMIN_KEY: KEY };
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-23T10:00:00.000Z') });
   const install = crypto.randomUUID(),
@@ -88,6 +88,7 @@ test('relay /support and /admin/tickets: tokens, forms, screenshots, unread, sta
   assert.match(pngName, /^[0-9a-f]{32}\.png$/);
   assert.match(webpName, /^[0-9a-f]{32}\.webp$/);
   assert.deepEqual([...shots.keys()], [`${id}/${pngName}`, `${id}/${webpName}`]);
+  assert.deepEqual([...ttl.values()], [90 * 86400, 90 * 86400], 'KV drops screenshots after 90 days');
   let r = await call(`/support/tickets/${id}/images/${pngName}`);
   assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('x-content-type-options')], [200, 'image/png', 'nosniff']);
   assert.deepEqual(Buffer.from(await r.arrayBuffer()), png);
@@ -140,7 +141,13 @@ test('relay /support and /admin/tickets: tokens, forms, screenshots, unread, sta
   await refused(await post(bug, [Buffer.from('not a picture at all')]), 400, 'bad_image');
   await refused(await post(bug, [Buffer.concat([png.subarray(0, 8), Buffer.alloc(2 * 1024 * 1024)])]), 413, 'image_too_large');
   await refused(await post(bug, [png, png, png, png]), 400, 'too_many_images');
-  await refused(await post({ ...bug, message: 'x'.repeat(7e6) }), 413, 'too_large');
+  // As bytes: Node's own FormData body throws (uncaught) when the relay stops reading it halfway, which Workers don't.
+  const huge = new Response(form({ ...bug, message: 'x'.repeat(7e6) }));
+  await refused(
+    await call('/support/tickets', { method: 'POST', headers: { ...me, 'content-type': huge.headers.get('content-type') }, body: await huge.arrayBuffer() }),
+    413,
+    'too_large',
+  );
   await refused(
     await call('/support/tickets', { method: 'POST', headers: { ...me, 'content-type': 'application/json' }, body: JSON.stringify(bug) }),
     415,

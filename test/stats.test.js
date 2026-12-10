@@ -195,12 +195,28 @@ test('relay POST /ping: one row per install, UTC times, refusals, rate limit', a
   const other = { ...sent, id: '0f8b7c1e-3a2d-4c5b-9e6f-1a2b3c4d5e6f' };
   assert.equal((await post(other)).status, 200, 'each install has its own limit');
 
-  // At most 100 new installs an hour (made-up ids); known ones go on meanwhile.
-  for (let i = 2; i < 100; i++) assert.equal((await post({ ...sent, id: crypto.randomUUID() })).status, 200);
-  assert.equal((await post({ ...sent, id: crypto.randomUUID() })).status, 429);
+  // At most 5 tries at a new install an hour from one address (kept only as a keyed hash, and only for that hour), right
+  // or refused; known installs from it go on meanwhile.
+  const from = (ip) => ({ 'content-type': 'application/json', 'cf-connecting-ip': ip });
+  const fresh = () => ({ ...sent, id: crypto.randomUUID() });
+  for (let i = 0; i < 5; i++) assert.equal((await post(fresh(), from('203.0.113.7'))).status, 200);
+  const late = fresh();
+  assert.equal((await post(late, from('203.0.113.7'))).status, 429);
+  assert.equal(row(late.id), undefined);
+  assert.equal((await post(sent, from('203.0.113.7'))).status, 200, 'a known install from there is still taken');
+  assert.equal((await post(fresh(), from('203.0.113.8'))).status, 200, 'another address has its own');
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM install_ip_tries').all()), /203\.0\.113/);
+  t.mock.timers.tick(60 * 60e3);
+  assert.equal((await post(late, from('203.0.113.7'))).status, 200, 'taken a ping later, once the hour is over');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM install_ip_tries').get().n, 1, "the last hour's rows only");
+  db.exec(`DELETE FROM installs WHERE id NOT IN ('${sent.id}', '${other.id}')`);
+
+  // At most 100 new installs an hour (made-up ids, from many addresses); known ones go on meanwhile.
+  for (let i = 0; i < 100; i++) assert.equal((await post(fresh(), from(`10.1.0.${i}`))).status, 200);
+  assert.equal((await post(fresh(), from('10.2.0.1'))).status, 429);
   assert.equal((await post(other)).status, 200);
   t.mock.timers.tick(60 * 60e3);
-  assert.equal((await post({ ...sent, id: crypto.randomUUID() })).status, 200);
+  assert.equal((await post(fresh(), from('10.2.0.1'))).status, 200);
   db.exec(`DELETE FROM installs WHERE id NOT IN ('${sent.id}', '${other.id}')`);
 
   // Refused: not JSON, too big, malformed, a field more or one missing, wrong types, GET.
@@ -238,7 +254,7 @@ test('relay POST /ping: one row per install, UTC times, refusals, rate limit', a
 
   // Active installs per day (UTC), on that day's requests row: each install once, by its first taken ping; only counts.
   const active = (day) => ({ ...db.prepare('SELECT active_installed, active_dev FROM requests WHERE day = ?').get(day) });
-  assert.deepEqual(active('2026-10-23'), { active_installed: 0, active_dev: 101 }, 'two dev runs and 99 made-up ids; the refused one not counted');
+  assert.deepEqual(active('2026-10-23'), { active_installed: 0, active_dev: 110 }, 'two dev runs and 108 made-up ids; the refused ones not counted');
   t.mock.timers.setTime(Date.parse('2026-10-23T23:58:00.000Z'));
   for (let i = 0; i < 10; i++) assert.equal((await post(sent)).status, 200);
   t.mock.timers.setTime(Date.parse('2026-10-24T00:07:59.000Z'));
