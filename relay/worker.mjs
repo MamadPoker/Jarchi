@@ -1231,7 +1231,10 @@ async function botTicket(req, env) {
 }
 
 // One channel: the Jarchi sockets open for it (usually one), handed each of its events. Hibernates between them; the
-// keepalive ("ping" -> "pong") is answered without waking it.
+// keepalive ("ping" -> "pong") is answered without waking it. At most SOCKETS_MAX stay open: past that the oldest are
+// closed (1008), never the new one, so a Jarchi coming back while its old sockets still look open is never shut out
+// (it opens a new one only after its last one closed or went quiet, kick-account.js).
+const SOCKETS_MAX = 5;
 export class Room {
   /** @param {DurableObjectState} ctx */
   constructor(ctx) {
@@ -1243,6 +1246,13 @@ export class Room {
     if (req.headers.get('upgrade') === 'websocket') {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
+      server.serializeAttachment(Date.now()); // when it opened, kept while the Room hibernates
+      const open = this.ctx.getWebSockets().sort((a, b) => (a.deserializeAttachment() ?? 0) - (b.deserializeAttachment() ?? 0));
+      for (const ws of open.slice(0, -SOCKETS_MAX)) {
+        try {
+          ws.close(1008, 'too many sockets');
+        } catch {} // closing already
+      }
       return new Response(null, { status: 101, webSocket: client });
     }
     const event = await req.text();

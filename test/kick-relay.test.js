@@ -146,6 +146,53 @@ test('Kick relay: redirects, tokens, signed webhooks, sockets, rooms', async () 
   assert.deepEqual(got, ['{"type":"channel.followed"}']);
 });
 
+test('Kick relay: a Room keeps at most 5 sockets, closing the oldest, never the new one', async (t) => {
+  const { Room } = await import('../relay/worker.mjs');
+  globalThis.WebSocketRequestResponsePair ??= class {};
+  const accepted = [];
+  const sock = () => ({
+    serializeAttachment(v) {
+      this.at = v;
+    },
+    deserializeAttachment() {
+      return this.at ?? null;
+    },
+    close(code) {
+      this.closed = code;
+    },
+  });
+  globalThis.WebSocketPair = class {
+    constructor() {
+      return { 0: {}, 1: sock() };
+    }
+  };
+  const room = new Room(
+    /** @type {any} */ ({
+      setWebSocketAutoResponse() {},
+      acceptWebSocket: (s) => accepted.push(s),
+      getWebSockets: () => accepted.filter((s) => !s.closed).reverse(), // in no promised order
+    }),
+  );
+  const real = globalThis.Response;
+  globalThis.Response = /** @type {any} */ (
+    class {
+      constructor(body, init) {
+        Object.assign(this, init); // Node's Response refuses 101
+      }
+    }
+  );
+  t.after(() => (globalThis.Response = real));
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  for (let i = 0; i < 7; i++) {
+    t.mock.timers.tick(1000);
+    assert.equal((await room.fetch(new Request('https://room/ws', { headers: { upgrade: 'websocket' } }))).status, 101);
+  }
+  assert.deepEqual(
+    accepted.map((s) => s.closed ?? 'open'),
+    [1008, 1008, 'open', 'open', 'open', 'open', 'open'],
+  );
+});
+
 test('Kick relay: tokens only pass through (no logging, no Room storage)', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '../relay', f), 'utf8');
   assert.doesNotMatch(read('worker.mjs'), /console\./);
