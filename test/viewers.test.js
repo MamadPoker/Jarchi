@@ -94,13 +94,13 @@ test('viewers settings: a style starts from its own look, the rest stays; Jarchi
   assert.equal(settings.update({ viewers: { barIcon: 'people' } }).viewers.barIcon, 'people');
   assert.equal(settings.get().viewers.stickers, 'on', "Comic: the platform's stickers at first");
   assert.equal(settings.update({ viewers: { stickers: 'off' } }).viewers.stickers, 'off');
-  let v = settings.update({ viewers: { numberColor: '#123456', font: 'Bangers', anim: 'flip', chartMinutes: 15 } }).viewers;
-  assert.deepEqual([v.numberColor, v.font, v.anim, v.chartMinutes], ['#d6a83e', 'Bangers', 'flip', 15], "Jarchi gold: Jarchi's colors, its font can change");
+  let v = settings.update({ viewers: { numberColor: '#123456', font: 'Bangers', anim: 'flip', chartMinutes: 5 } }).viewers;
+  assert.deepEqual([v.numberColor, v.font, v.anim, v.chartMinutes], ['#d6a83e', 'Bangers', 'flip', 5], "Jarchi gold: Jarchi's colors, its font can change");
   settings.update({ viewers: { style: 'chart' } });
   v = settings.update({ viewers: { numberColor: '#123456' } }).viewers;
   assert.equal(v.numberColor, '#123456', 'other styles: the color picked');
   v = settings.update({ viewers: { style: 'comic' } }).viewers;
-  assert.deepEqual([v.style, v.numberColor, v.font, v.anim, v.chartMinutes], ['comic', '#111111', 'Bangers', 'flip', 15]);
+  assert.deepEqual([v.style, v.numberColor, v.font, v.anim, v.chartMinutes], ['comic', '#111111', 'Bangers', 'flip', 5]);
   for (const bad of [
     { style: 'nope' },
     { chartMinutes: 12 },
