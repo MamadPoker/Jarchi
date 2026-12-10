@@ -1,12 +1,14 @@
 [
   {
     "version": "unreleased",
-    "types": ["fix"],
+    "types": ["fix", "fix"],
     "en": [
-      "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture"
+      "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture",
+      "Chat bot: the Bot page no longer flashes \"Coming soon\" when you open it. It shows that it's connecting to TheJarchi, and tells you if it can't reach it"
     ],
     "fa": [
-      "ClipQ: حالا ریلزهای اینستاگرام به‌جای صفحه‌ی سیاه درست پخش می‌شن، و کپشن و عکس هر ریلز توی صف نشون داده می‌شه"
+      "ClipQ: حالا ریلزهای اینستاگرام به‌جای صفحه‌ی سیاه درست پخش می‌شن، و کپشن و عکس هر ریلز توی صف نشون داده می‌شه",
+      "ربات چت: صفحه‌ی ربات دیگه موقع باز شدن یه لحظه «به‌زودی» نشون نمی‌ده. نشون می‌ده که داره به TheJarchi وصل می‌شه، و اگه وصل نشد بهتون می‌گه"
     ]
   },
   {

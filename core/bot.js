@@ -45,7 +45,7 @@ function keep(fields) {
 
 // One call to the bot -> its JSON. Registers first when there's no key for this channel. Throws failed().
 async function call(method, p, body, again = true) {
-  if (!BOT) throw failed(403, 'soon');
+  if (!BOT) throw failed(502, 'offline');
   if (!me()) throw failed(400, 'kick');
   if (!stats.accepted()) throw failed(403, 'privacy');
   if (!keyFor()) await register();
@@ -184,19 +184,18 @@ async function battleLink(code) {
   }
 }
 
-// The Bot page: { allowed: false } in a test copy (no bot to reach); else the switch, the notice, the bot's settings
-// ({ on, texts, defaults, placeholders, textMax }, null when it couldn't be asked) and error (why not).
+// The Bot page: the switch, the notice, the bot's settings ({ on, texts, defaults, placeholders, textMax }, null when
+// it couldn't be asked) and error (why not: 'offline' in a test copy, which has no bot to reach).
 async function state() {
-  if (!BOT) return { allowed: false };
   let bot = null;
   try {
     bot = await noted(call('GET', '/v1/settings'));
   } catch {}
-  return { allowed: true, on: !!saved.on, modded: !!saved.modded, channel: me(), bot, error };
+  return { on: !!saved.on, modded: !!saved.modded, channel: me(), bot, error };
 }
 // The main switch: on registers (state() asks the bot) when there's no key yet.
 async function setOn(on) {
-  if (!BOT) throw failed(403, 'soon');
+  if (!BOT) throw failed(502, 'offline');
   keep({ on: on === true });
   return state();
 }
