@@ -154,16 +154,25 @@ test("an Instagram share link joins as the post Instagram's redirect names; one 
   global.fetch = async () => ({ ok: false });
 });
 
-test("an Instagram clip's video, from its embed page: only a .mp4 on Instagram's CDN", () => {
+test("an Instagram clip's caption, picture and video, from its embed page: the video only a .mp4 on Instagram's CDN", () => {
   const page = (media) =>
     `<script>x.init([{"isSidecar":false,"contextJSON":${JSON.stringify(JSON.stringify({ gql_data: { shortcode_media: media } }))}}])</script>`;
-  const mp4 = 'https://instagram.fadb6-5.fna.fbcdn.net/o1/v/t16/f2/m69/AQPf.mp4?strext=1&oh=00_x&oe=6B0E424A';
-  assert.equal(clipq.igVideo(page({ is_video: true, video_duration: 71.4, video_url: mp4 })), mp4);
-  assert.equal(clipq.igVideo(page({ is_video: false, display_url: 'https://scontent.cdninstagram.com/a.jpg' })), null); // a photo
-  assert.equal(clipq.igVideo(page({ video_url: 'https://evil.example/x.mp4' })), null);
-  assert.equal(clipq.igVideo(page({ video_url: 'javascript:alert(1)//.fbcdn.net/x.mp4' })), null);
-  assert.equal(clipq.igVideo('<html>Instagram changed its page</html>'), null);
-  assert.equal(clipq.igVideo('"contextJSON":"{not json"'), null);
+  const mp4 = 'https://instagram.fadb6-5.fna.fbcdn.net/o1/v/t16/f2/m69/AQPf.mp4?strext=1&oh=00_x&oe=6B0E424A',
+    jpg = 'https://scontent.cdninstagram.com/a.jpg',
+    caption = (text) => ({ edges: [{ node: { text } }] });
+  assert.deepEqual(
+    clipq.igPost(page({ is_video: true, video_url: mp4, thumbnail_src: jpg, display_url: 'x', edge_media_to_caption: caption('\n Glaciers sing 🧊\n\n#ice') })),
+    { title: 'Glaciers sing 🧊', thumb: jpg, video: mp4 },
+  );
+  assert.deepEqual(clipq.igPost(page({ is_video: false, display_url: jpg, edge_media_to_caption: { edges: [] } })), { title: '', thumb: jpg, video: null }); // a photo
+  assert.deepEqual(clipq.igPost(page({ video_url: 'https://evil.example/x.mp4', thumbnail_src: 'http://a.cdninstagram.com/a.jpg' })), {
+    title: '',
+    thumb: null,
+    video: null,
+  });
+  assert.equal(clipq.igPost(page({ video_url: 'javascript:alert(1)//.fbcdn.net/x.mp4' })).video, null);
+  assert.deepEqual(clipq.igPost('<html>Instagram changed its page</html>'), {});
+  assert.deepEqual(clipq.igPost('"contextJSON":"{not json"'), {});
 });
 
 test("mods' commands: off until allowed, each with its switch, only with a mod or broadcaster badge", () => {

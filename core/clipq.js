@@ -120,15 +120,27 @@ const clipsIn = (text, sources) =>
 // answer to, and an Instagram one without its video plays in Instagram's embed, which takes none of Jarchi's buttons.
 const https = (u) => (/^https:\/\//.test(u ?? '') ? u : null);
 const title = (t) => String(t ?? '').slice(0, 200);
-// An Instagram clip's video on Instagram's CDN, from its embed page: the post's data is in it (contextJSON, a JSON
-// string), when it's asked for without a browser's headers (tested). null: a photo, several in one post, or not there.
-function igVideo(html) {
+// An Instagram post's caption (its first line, as its title), picture and video on Instagram's CDN, from its embed
+// page: the post's data is in it (contextJSON, a JSON string), when it's asked for without a browser's headers (tested).
+// video null: a photo or several in one post. {}: not there (a single photo's embed has no contextJSON, tested).
+function igPost(html) {
   try {
     const json = String(html).match(/"contextJSON":("(?:[^"\\]|\\.)*")/)?.[1],
-      v = json && JSON.parse(JSON.parse(json)).gql_data?.shortcode_media?.video_url;
-    return /^https:\/\/[\w.-]+\.(fbcdn\.net|cdninstagram\.com)\/\S+\.mp4(\?\S*)?$/.test(v ?? '') ? v : null;
+      m = json && JSON.parse(JSON.parse(json)).gql_data?.shortcode_media,
+      v = m?.video_url;
+    return m
+      ? {
+          title: title(
+            String(m.edge_media_to_caption?.edges?.[0]?.node?.text ?? '')
+              .trim()
+              .split('\n')[0],
+          ),
+          thumb: https(m.thumbnail_src ?? m.display_url),
+          video: /^https:\/\/[\w.-]+\.(fbcdn\.net|cdninstagram\.com)\/\S+\.mp4(\?\S*)?$/.test(v ?? '') ? v : null,
+        }
+      : {};
   } catch {
-    return null;
+    return {};
   }
 }
 // An Instagram share link -> its post's link, or null. Instagram answers it with a redirect to the post (as InstaFix
@@ -161,7 +173,7 @@ async function look(c) {
         });
     } else if (c.source === 'instagram') {
       const r = await fetch(`${c.link}embed/`, { signal: AbortSignal.timeout(10000) });
-      if (r.ok) c.video = igVideo(await r.text());
+      if (r.ok) Object.assign(c, igPost(await r.text()));
     }
   } catch {}
   c.looked = true;
@@ -266,4 +278,4 @@ function heard(m) {
 }
 bus.on('chat', heard);
 
-module.exports = { get, update, state, setOpen, next, back, remove, clear, clipsIn, igVideo, heard, events };
+module.exports = { get, update, state, setOpen, next, back, remove, clear, clipsIn, igPost, heard, events };
