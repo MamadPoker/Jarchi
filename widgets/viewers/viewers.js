@@ -107,14 +107,16 @@ function draw() {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   const num = h('span', { className: 'num' });
   const icons = cfg.icon === 'switch' ? ['people', ...LOGOS[source]] : [cfg.icon];
+  const barIcons = cfg.barIcon === 'people' ? ['people'] : LOGOS[source]; // Total's two logos take turns
   const parts = {
     gold: () => [h('div', { className: 'card' }, h('div', { className: 'icon' }, ...icons.map((i) => svg(ICONS[i]))), num)],
     chart: () => [h('div', { className: 'card' }, num, svg(CHART))],
-    angled: () => [h('div', { className: 'block' }, svg(ICONS[source === 'total' ? 'people' : source])), h('div', { className: 'bar' }, num)],
+    angled: () => [h('div', { className: 'block icon' }, ...barIcons.map((i) => svg(ICONS[i]))), h('div', { className: 'bar' }, num)],
     comic: () => [h('div', { className: 'bubble' }, svg(ICONS.eye), num)],
   }[cfg.style]();
   root.replaceChildren(...parts);
-  root.querySelector('.icon > svg')?.classList.add('on');
+  const first = root.querySelector('.icon > svg');
+  if (first) show(first);
   text = '';
   update();
 }
@@ -204,11 +206,16 @@ addEventListener('resize', fit);
 document.fonts.addEventListener('loadingdone', fit);
 new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && fit()).observe(document.documentElement);
 
-// "Switch": the people icon and the platform's logo (Total: both logos) take turns.
+// The icon shown; data-on names it (kick | twitch | outline), for the Angled bar's block color.
+function show(icon) {
+  icon.classList.add('on');
+  icon.parentElement.dataset.on = icon.classList[0];
+}
+// "Switch": the people icon and the platform's logo (Total: both logos) take turns. Angled bar's Total: its two logos.
 setInterval(() => {
   const icons = [...root.querySelectorAll('.icon > svg')];
   const i = icons.findIndex((s) => s.classList.contains('on'));
   if (icons.length < 2 || i < 0) return;
   icons[i].classList.remove('on');
-  icons[(i + 1) % icons.length].classList.add('on');
+  show(icons[(i + 1) % icons.length]);
 }, SWITCH_MS);

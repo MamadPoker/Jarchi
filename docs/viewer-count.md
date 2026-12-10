@@ -18,6 +18,7 @@ In OBS: **Sources → + → Browser**, paste the link from **OBS links** on the 
 
 - **Styles**: **Jarchi gold**, **Live chart** (a line of the last minutes, up to 15), **Angled bar** and **Comic**. Picking a style (again) brings back its own font and colors.
 - **Icon** (Jarchi gold): People, the Kick or Twitch logo, or **Switch**: the people icon and the platform's logo take turns every few seconds (Total: both logos).
+- **Icon** (Angled bar): the platform's logo (Total: Kick's and Twitch's take turns), or People.
 - **Number change**: **Roll**, **Flip** and **Fade** move only the digits that changed; **Pop** bounces the whole number.
 - **When not live** (or that account isn't connected): show **Offline** in its place, or **Hide** the widget.
 - Size, font, number color, background and accent color, and your own CSS (`.viewers`, `.num`, `.card`, `.icon`, `.chart`…).
