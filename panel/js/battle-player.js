@@ -207,8 +207,12 @@ if (PANEL.includes(to)) {
   else if (q.get('source') === 'soundcloud' && u?.hostname === 'soundcloud.com') soundcloud(u.href);
   else if (q.get('source') === 'kick' && u?.hostname === 'clips.kick.com' && u.pathname.endsWith('.m3u8')) video(u.href);
   else if (q.get('source') === 'twitch' && tw) twitch(tw);
-  else if (q.get('source') === 'instagram' && u?.protocol === 'https:' && /\.(fbcdn\.net|cdninstagram\.com)$/.test(u.hostname) && u.pathname.endsWith('.mp4'))
+  else if (q.get('source') === 'instagram' && u?.protocol === 'https:' && /\.(fbcdn\.net|cdninstagram\.com)$/.test(u.hostname) && u.pathname.endsWith('.mp4')) {
+    // Instagram's CDN answers a Referer of localhost with Cross-Origin-Resource-Policy: same-origin, which Chromium won't
+    // play: a black player. A <video> has no referrerpolicy of its own (tested: it still sends one), so this page sends
+    // none, for this clip only: every clip loads the page again, and YouTube's player wants its Referer.
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'referrer', content: 'no-referrer' }));
     video(u.href);
-  else if (q.get('source') === 'instagram' && u?.hostname === 'www.instagram.com' && /^\/(p|reel)\/[\w-]+\/$/.test(u.pathname)) instagram(u.href);
+  } else if (q.get('source') === 'instagram' && u?.hostname === 'www.instagram.com' && /^\/(p|reel)\/[\w-]+\/$/.test(u.pathname)) instagram(u.href);
   else broken();
 }

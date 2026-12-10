@@ -1,9 +1,13 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["fix"],
+    "en": [
+      "ClipQ: Instagram reels now play instead of showing a black screen, and the queue shows each reel's caption and picture"
+    ],
+    "fa": [
+      "ClipQ: حالا ریلزهای اینستاگرام به‌جای صفحه‌ی سیاه درست پخش می‌شن، و کپشن و عکس هر ریلز توی صف نشون داده می‌شه"
+    ]
   },
   {
     "version": "1.0.15",
