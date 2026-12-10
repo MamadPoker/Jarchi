@@ -585,7 +585,8 @@ async function remove(env, id) {
 //   GET  /support/tickets/<id>/images/<name>  one of its screenshots
 // At most TICKETS_MAX new tickets an install in a day and MESSAGES_MAX messages (a new ticket's too) in an hour.
 // Screenshots: up to SHOTS_MAX a message, each a PNG, JPG or WebP by its bytes (whatever its name says), at most
-// SHOT_BYTES, in KV SHOTS as "<ticket id>/<name>". Times are ISO 8601 in UTC. Errors are JSON { error }: unauthorized,
+// SHOT_BYTES, in KV SHOTS as "<ticket id>/<name>" for SHOT_DAYS (then KV drops it: its image is not_found, the ticket and
+// its text stay). Times are ISO 8601 in UTC. Errors are JSON { error }: unauthorized,
 // unknown_install, not_found, method, bad_request, too_large, bad_image, image_too_large, too_many_images, closed,
 // not_closed, ticket_limit, message_limit, storage (KV refused it).
 // ponytail: KV's free plan takes 1,000 writes a day (one per screenshot) and 1 GB in all; past that its puts fail
@@ -598,7 +599,8 @@ const TICKETS_MAX = 5,
 const SUBJECT_MAX = 120,
   TEXT_MAX = 5000,
   SHOTS_MAX = 3,
-  SHOT_BYTES = 2 * 1024 * 1024;
+  SHOT_BYTES = 2 * 1024 * 1024,
+  SHOT_DAYS = 90;
 const FORM_BYTES = SHOTS_MAX * SHOT_BYTES + 64 * 1024; // the screenshots, the text and the form's own lines
 const TICKET_PATH = /^\/(?:support|admin)\/tickets(?:\/([0-9A-F]{8})(?:\/(messages)|\/images\/([0-9a-f]{32}\.(?:png|jpg|webp)))?)?$/;
 const SHOT_TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -778,7 +780,7 @@ async function save(env, id, author, body, shots, first = []) {
   const names = shots.map((s) => `${random(16)}.${s.ext}`),
     at = iso(Date.now());
   try {
-    await Promise.all(shots.map((s, i) => env.SHOTS.put(`${id}/${names[i]}`, s.bytes)));
+    await Promise.all(shots.map((s, i) => env.SHOTS.put(`${id}/${names[i]}`, s.bytes, { expirationTtl: SHOT_DAYS * 86400 })));
   } catch {
     await dropShots(env, id, names);
     return fail('storage', 503);
