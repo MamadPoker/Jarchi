@@ -2,7 +2,8 @@
 // only calls its public app API (Jarchi Pay's src/app.js lists it):
 //   no token: POST /api/app/request (a one-time /connect link: the streamer opens it in the browser and signs in with
 //   Kick or Twitch there, which says whose channel it is) and POST /api/app/status (none | pending | rejected |
-//   approved; an approved request hands out its token once);
+//   approved, and blocked: no new requests for this channel; a rejected one has rejectedAt, retryAt, reason; an approved
+//   request hands out its token once);
 //   with the token: GET donations, GET donations/new (the crypto alerts), GET wallets, POST wallets/link, POST wallets/cancel,
 //   GET pause, POST pause / resume, GET / PUT page (the donation page's look and its emoji), PUT / DELETE page/avatar | page/banner.
 // The token is this install's key to its streamer's donations: sealed in data/pay.json with the installed app's key
@@ -28,11 +29,11 @@ const EVERY_MS = 10 * 60 * 1000;
 const FILE = path.join(DATA_DIR, 'pay.json');
 // Jarchi Pay's errors the panel has words for (i18n errors.crypto_<code>); any other is crypto_failed.
 // bad: a page field that isn't right (field: which one, for the panel to mark); size / type: a picture's.
-const ERRORS = ['pending', 'cooldown', 'locked', 'disabled', 'rate', 'token', 'none', 'bad', 'size', 'type'];
+const ERRORS = ['pending', 'cooldown', 'blocked', 'locked', 'disabled', 'rate', 'token', 'none', 'bad', 'size', 'type'];
 const failed = (status, code) => Object.assign(new Error(code), { status, code: `crypto_${code}` });
 const events = new EventEmitter(); // 'state' -> the panel; 'donation' (an alert's event) -> the alert queue
 
-let saved = store.load(FILE); // { channel, token: sealed, cursor (the alert queue's, below) }
+let saved = store.load(FILE); // { channel, token: sealed, cursor (the alert queue's, below), rejectedAt + notice (below) }
 let token = (typeof saved.token === 'string' && secrets.open('payToken', saved.token)) || null;
 let state = { state: 'none' };
 
@@ -97,13 +98,21 @@ async function ask() {
         if (token) return set({ ...active(), wallets: state.wallets ?? null, pause: state.pause ?? null, error: err.code }); // offline, disabled
       }
     }
-    const s = await call('POST', 'status', { installId: settings.installId(), installSecret: settings.installSecret() });
+    const s = await call('POST', 'status', { installId: settings.installId(), installSecret: settings.installSecret(), accounts: { ...accounts } });
     if (s.token) {
       keep(s.token, s.channel);
       return ask();
     }
-    const { status, retryAt = null, reason = null } = s;
-    return set(status === 'approved' ? { state: 'none', lost: true } : status === 'rejected' ? { state: status, retryAt, reason } : { state: status });
+    const { status, rejectedAt = null, retryAt = null, reason = null } = s;
+    if (status === 'rejected' && rejectedAt && rejectedAt !== saved.rejectedAt) {
+      saved = { ...saved, rejectedAt, notice: 'toast' };
+      store.save(FILE, saved);
+    }
+    return set({
+      ...(status === 'approved' ? { state: 'none', lost: true } : status === 'rejected' ? { state: status, rejectedAt, retryAt, reason } : { state: status }),
+      ...(s.blocked === true && { blocked: true }),
+      ...(saved.notice && { notice: saved.notice }),
+    });
   } catch (err) {
     const { error, ...was } = state;
     return set({ ...was, error: err.code });
@@ -114,6 +123,27 @@ const active = () => ({ state: 'active', channel: saved.channel, page: `${PAY}/$
 // One ask at a time: two at once could both see "approved", and only the first gets the token.
 let busy;
 const refresh = () => (busy ??= ask().finally(() => (busy = null)));
+
+// The channels Chat is connected to (core/chat.js onChannel): Kick's user id and Twitch's room id, digit strings, sent
+// with every status call (null: not known yet). A new or changed one asks again, after an ask already on its way.
+const accounts = { kick: null, twitch: null };
+function account(platform, id) {
+  const v = /^\d{1,20}$/.test(String(id)) ? String(id) : null;
+  if (!v || !(platform in accounts) || accounts[platform] === v) return;
+  accounts[platform] = v;
+  if (!token) return (busy ?? Promise.resolve()).then(() => refresh());
+}
+
+// One notice per rejection: pay.json keeps the last rejectedAt seen, and a new one sets notice 'toast' (the panel shows
+// its toast once and says so: told(false)), then 'dot' on Crypto in the sidebar until the page opens (told(true)).
+function told(page) {
+  if (!saved.notice || (!page && saved.notice !== 'toast')) return state;
+  const { notice, ...was } = saved,
+    { notice: _, ...now } = state;
+  saved = page ? was : { ...was, notice: 'dot' };
+  store.save(FILE, saved);
+  return set(page ? now : { ...now, notice: 'dot' });
+}
 
 // accept: the streamer ticked "I accept" under the terms (the panel's request dialog).
 const request = async (accept) => {
@@ -241,6 +271,8 @@ function start() {
 module.exports = {
   start,
   refresh,
+  account,
+  told,
   pollNew,
   alertOf,
   now: () => state,
