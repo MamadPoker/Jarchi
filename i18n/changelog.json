@@ -1,9 +1,13 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["improve"],
+    "en": [
+      "Song Battle: the 🎲 dice now picks from a shared library of battle topics, so you get many more ideas. Without a connection it still picks from the built-in ones"
+    ],
+    "fa": [
+      "سانگ بتل: تاس 🎲 «موضوع تصادفی» حالا از یه کتابخونه‌ی مشترک موضوع‌های بتل انتخاب می‌کنه، پس ایده‌های خیلی بیشتری دارید. اگه اینترنت نباشه، مثل قبل از موضوع‌های خود جارچی انتخاب می‌کنه"
+    ]
   },
   {
     "version": "1.0.16",

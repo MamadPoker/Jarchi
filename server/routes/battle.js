@@ -11,6 +11,7 @@ const strings = { en: require('../../i18n/en.json'), fa: require('../../i18n/fa.
 module.exports = function register(app) {
   app.get('/api/battle', async (req, res) => res.json(await battle.refresh()));
   app.post('/api/battle/connect', async (req, res) => res.json(await battle.request()));
+  app.get('/api/battle/topic', async (req, res) => res.json({ topic: await battle.randomTopic(req.query.lang, req.query.except) }));
   app.patch('/api/battle/setup', async (req, res) => res.json(await battle.update(req.body)));
   app.post('/api/battle/new', async (req, res) => res.json(await battle.create(req.body)));
   app.get('/api/battle/songs', async (req, res) => res.json(await battle.feed()));
