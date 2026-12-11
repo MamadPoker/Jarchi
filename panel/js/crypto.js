@@ -35,7 +35,7 @@ function cryptoNotice() {
   const here = view === 'donations';
   $('#cryptoDot').hidden = !pay.notice || here;
   if (!pay.notice || (!here && pay.notice !== 'toast')) return;
-  if (!here) toast(S.panel.cryptoRejectedNotice);
+  if (!here) toast(S.panel.cryptoRejectedNotice, false, false, 7000); // a long sentence
   api('POST', '/api/crypto/notice', { page: here }).then(gotCrypto, () => {});
 }
 
