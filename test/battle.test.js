@@ -53,6 +53,7 @@ globalThis.fetch = async (url, init = {}) => {
     return json(s);
   }
   if (init.headers?.authorization !== `Bearer ${APP_KEY}` || !jb.live) return json({ error: 'key' }, 401);
+  if (at === 'GET /api/app/topics/random') return 'topic' in jb ? json({ topic: jb.topic }) : json({ error: 'failed' }, 500);
   const b = jb.battle,
     on = `/api/app/battles/${b?.id}`;
   if (at === 'POST /api/app/battles') {
@@ -139,6 +140,26 @@ test('Song Battle: connect once, a battle with its live song list, start, cancel
   await battle.update({ size: 16, mods: false, moderators: [{ platform: 'twitch', username: 'Mod_1' }], voting: 'me' });
   assert.equal(jb.asked.at(-1).at, 'GET /api/app/battles/current', 'no battle: nothing to tell Jarchi Battle');
   assert.equal(battle.now().setup.size, 16);
+
+  // The dice: the shared library's topic, in the panel's language, not the one set; none, a bad one or an error: null
+  // (the panel's own list then).
+  jb.topic = ' Songs from the 90s ';
+  assert.equal(await battle.randomTopic('fa', 'Best rap & love 🎤'), 'Songs from the 90s');
+  assert.deepEqual(jb.asked.at(-1), {
+    at: 'GET /api/app/topics/random',
+    query: `?lang=fa&except=${encodeURIComponent('Best rap & love 🎤')}`,
+    auth: `Bearer ${APP_KEY}`,
+    body: undefined,
+  });
+  assert.equal(await battle.randomTopic('de'), 'Songs from the 90s');
+  assert.equal(jb.asked.at(-1).query, '?lang=en&except=');
+  for (const t of [null, '  ', 'x'.repeat(101), 42]) {
+    jb.topic = t;
+    assert.equal(await battle.randomTopic('en', ''), null);
+  }
+  delete jb.topic;
+  assert.equal(await battle.randomTopic('en', ''), null);
+  assert.equal(battle.now().state, 'connected', 'still connected');
 
   // Open for songs: Jarchi Battle gets the setup (moderators off: none; voting is Jarchi's own), then the battle.
   await assert.rejects(battle.create({ topic: '  ' }), { code: 'battle_bad', field: 'topic' });

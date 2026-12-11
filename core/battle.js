@@ -4,7 +4,8 @@
 //   Kick or Twitch there, which says whose channel it is) and POST /api/app/status (none | pending | connected; the
 //   first connected answer hands out the key, once);
 //   with the key: a new battle, the current one (all of it, after a restart), its settings changed while it takes
-//   songs, its song feed, the streamer's own song, taking a song out, start, the live state (live), finish and cancel.
+//   songs, its song feed, the streamer's own song, taking a song out, start, the live state (live), finish and cancel;
+//   and a random topic from its shared library, for the setup's dice.
 // The key is sealed in data/battle.json like the Kick and Twitch logins (core/store.js), and never sent to the panel.
 // Nothing goes to Jarchi Battle before the Privacy Policy is accepted (it learns this install's id) or before the
 // streamer presses Connect. With the id goes this install's secret for Jarchi Battle (settings.battleSecret, not Jarchi
@@ -93,7 +94,7 @@ function now() {
 }
 
 // One call to Jarchi Battle -> its JSON (null for "204 done"). Throws { status, code, field? } for the panel.
-async function call(method, p, body) {
+async function call(method, p, body, ms = 15000) {
   if (!stats.accepted()) throw failed(403, 'privacy');
   const auth = p !== 'request' && p !== 'status';
   if (auth && !saved.key) throw failed(401, 'key');
@@ -102,7 +103,7 @@ async function call(method, p, body) {
     r = await fetch(`${BATTLE}/api/app/${p}`, {
       method,
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(15000), // a slow Jarchi Battle: offline, never a request left hanging
+      signal: AbortSignal.timeout(ms), // a slow Jarchi Battle: offline, never a request left hanging
       headers: { ...(body && { 'content-type': 'application/json' }), ...(auth && { authorization: `Bearer ${saved.key}` }) },
     });
   } catch {
@@ -177,6 +178,18 @@ async function request() {
   link = { url: r.url, expiresAt: Number(r.expiresAt) || Date.now() + 15 * 60000 };
   lost = false;
   return { url: r.url };
+}
+
+// The dice: a topic from Jarchi Battle's shared library, in the panel's language, never the one already set. null when
+// it has none, or no answer in 3 s (the dice is a click: no long wait): the panel picks from its own list then.
+async function randomTopic(lang, except) {
+  const q = `lang=${lang === 'fa' ? 'fa' : 'en'}&except=${encodeURIComponent(typeof except === 'string' ? except.slice(0, 200) : '')}`;
+  try {
+    const topic = (await call('GET', `topics/random?${q}`, undefined, 3000))?.topic;
+    return typeof topic === 'string' && topic.trim() && RULES.topic(topic.trim()) ? topic.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 // What Jarchi Battle keeps of a setup, for a new battle or the one taking songs.
@@ -490,6 +503,7 @@ module.exports = {
   now,
   refresh,
   request,
+  randomTopic,
   update,
   create,
   feed,

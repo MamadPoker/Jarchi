@@ -238,9 +238,12 @@ function wireBattle(socket) {
   );
   $$('#btForm [data-k]').forEach((c) => (c.onchange = () => btSave({ [c.dataset.k]: c.checked })));
   $('#btTopic').onchange = (e) => btSave({ topic: e.target.value.trim().slice(0, 100) });
-  $('#btDice').onclick = () => {
-    const all = S.panel.battleTopics.filter((t) => t !== $('#btTopic').value);
-    btSave({ topic: all[Math.floor(Math.random() * all.length)] });
+  // The dice: a topic from Jarchi Battle's shared library first; none there, or no answer: one of the panel's own.
+  $('#btDice').onclick = async () => {
+    const cur = $('#btTopic').value,
+      { topic } = await api('GET', `/api/battle/topic?${new URLSearchParams({ lang: S.lang, except: cur })}`).catch(() => ({ topic: null })),
+      all = S.panel.battleTopics.filter((t) => t !== cur);
+    btSave({ topic: topic ?? all[Math.floor(Math.random() * all.length)] });
   };
   $('#btModFrom').replaceChildren(...['kick', 'twitch'].map((p) => new Option(S.platforms[p], p)));
   $('#btModForm').onsubmit = (e) => {
