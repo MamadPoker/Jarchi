@@ -38,6 +38,7 @@ globalThis.fetch = async (url, init = {}) => {
   jp.signals.push(init.signal); // each call's timeout (core/pay.js call)
   if (jp.down) throw new TypeError('fetch failed');
   const json = (b, status = 200) => Response.json(b, { status });
+  if (at === 'POST /api/app/request' && jp.status.blocked) return json({ error: 'blocked' }, 403);
   if (at === 'POST /api/app/request') return json({ url: `${PAY}/connect/abc`, expiresAt: 1 }, 201);
   if (at === 'POST /api/app/status') {
     const s = jp.status;
@@ -83,9 +84,13 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
   assert.deepEqual(jp.asked.at(-1), { at: 'POST /api/app/request', auth: null, body: { installId, installSecret, termsVersion: '1', acceptTerms: true } });
   jp.status = { status: 'pending', requestedAt: 5 };
   assert.deepEqual(await pay.refresh(), { state: 'pending' });
-  assert.deepEqual(jp.asked.at(-1), { at: 'POST /api/app/status', auth: null, body: { installId, installSecret } }, 'the status with the secret too');
+  assert.deepEqual(
+    jp.asked.at(-1),
+    { at: 'POST /api/app/status', auth: null, body: { installId, installSecret, accounts: { kick: null, twitch: null } } },
+    'the status with the secret too',
+  );
   jp.status = { status: 'rejected', reason: 'Too new', retryAt: 99 };
-  assert.deepEqual(await pay.refresh(), { state: 'rejected', retryAt: 99, reason: 'Too new' });
+  assert.deepEqual(await pay.refresh(), { state: 'rejected', rejectedAt: null, retryAt: 99, reason: 'Too new' });
 
   // Approved: the token once (two asks at once are one), sealed on disk, then the wallets with it.
   jp.status = { status: 'approved', channel: 'mamadpoker', token: TOKEN };
@@ -163,6 +168,78 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
   assert.equal((await pay.refresh()).state, 'active');
   assert.ok(!disk().includes(TOKEN) && !disk().includes('enc:v1:'));
   assert.equal((await start().refresh()).lost, true); // quit and started again: gone
+});
+
+// Rejected: told once per rejection (pay.json keeps the last rejectedAt seen: a toast, then a dot until the Crypto page
+// opens); blocked = no new requests for this channel (in any state; a request answers 403 blocked); the channels Chat is
+// on go with every status call, and a new or changed one asks again (after an ask already on its way).
+test('a rejection told once, blocked, the connected channels with every status call', async () => {
+  settingsFile({ privacyAccepted: 1 });
+  fs.rmSync(path.join(dir, 'pay.json'), { force: true });
+  let pay = start(KEY);
+  const statuses = () => jp.asked.filter((c) => c.at === 'POST /api/app/status').map((c) => c.body.accounts);
+  jp.status = { status: 'rejected', rejected: true, blocked: false, rejectedAt: 1000, retryAt: null, reason: null };
+  assert.deepEqual(await pay.refresh(), { state: 'rejected', rejectedAt: 1000, retryAt: null, reason: null, notice: 'toast' });
+  assert.equal((await pay.refresh()).notice, 'toast', 'until the panel says it showed the toast');
+  assert.equal(pay.told(false).notice, 'dot');
+  assert.equal(pay.told(false).notice, 'dot');
+  assert.equal((await pay.refresh()).notice, 'dot');
+  assert.equal('notice' in pay.told(true), false, 'the Crypto page opened');
+  assert.equal('notice' in (await pay.refresh()), false, 'the same rejection: not again');
+  pay = start(KEY);
+  assert.equal('notice' in (await pay.refresh()), false, 'nor after a restart');
+  assert.match(fs.readFileSync(path.join(dir, 'pay.json'), 'utf8'), /"rejectedAt": 1000/);
+  jp.status = { ...jp.status, rejectedAt: 2000, retryAt: 5000, reason: 'Too new' };
+  assert.equal((await pay.refresh()).notice, 'toast', 'a new rejection');
+  assert.equal('notice' in pay.told(true), false, 'seen on the page: no toast, no dot');
+
+  // Blocked: in any state, and a request says so.
+  jp.status = { ...jp.status, blocked: true };
+  assert.deepEqual(await pay.refresh(), { state: 'rejected', rejectedAt: 2000, retryAt: 5000, reason: 'Too new', blocked: true });
+  jp.status = { status: 'none', rejected: false, blocked: true };
+  assert.deepEqual(await pay.refresh(), { state: 'none', blocked: true });
+  await assert.rejects(pay.request(true), { code: 'crypto_blocked' });
+  jp.status = { status: 'none', rejected: false, blocked: false };
+
+  // The channels: Kick's user id (a number from Kick's API) and Twitch's room id, as digit strings.
+  const n = statuses().length;
+  await pay.account('kick', 12345);
+  assert.equal(pay.account('kick', '12345'), undefined, 'the same id: not asked again');
+  assert.equal(pay.account('kick', 'abc'), undefined);
+  assert.equal(pay.account('youtube', '1'), undefined);
+  const busy = pay.refresh(),
+    after = pay.account('twitch', '987');
+  await Promise.all([busy, after]);
+  assert.deepEqual(statuses().slice(n), [
+    { kick: '12345', twitch: null },
+    { kick: '12345', twitch: null },
+    { kick: '12345', twitch: '987' },
+  ]);
+});
+
+// The Crypto page's lines under Request (panel/js/crypto.js cryptoWhy, run here as it is).
+test("the Crypto page: why it wasn't approved, until when (hours under a day), blocked", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', 'crypto.js'), 'utf8');
+  const from = src.indexOf('function cryptoWhy(');
+  const S = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'i18n', 'en.json'), 'utf8'));
+  const unit = (u) => new Intl.NumberFormat('en', { style: 'unit', unit: u, unitDisplay: 'long' });
+  const run = require('node:vm').runInNewContext(`${src.slice(from, src.indexOf('\nsetInterval(', from))}; cryptoWhy`, {
+    S,
+    tpl: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m),
+    days: unit('day'),
+    hours: unit('hour'),
+    DAY_MS: 86400000,
+  });
+  const why = (p, now) => [...run(p, now)]; // an array of this realm
+  const H = 3600000,
+    no = "The Jarchi team didn't approve your request.";
+  assert.deepEqual(why({ state: 'rejected', retryAt: null, reason: null }, 0), [no]);
+  assert.deepEqual(why({ state: 'rejected', retryAt: 3 * H - 1, reason: 'Spam' }, 0), [no, 'Reason: Spam', 'You can request again in 3 hours.']);
+  assert.deepEqual(why({ state: 'rejected', retryAt: 25 * H, reason: null }, 0), [no, 'You can request again in 2 days.']);
+  assert.deepEqual(why({ state: 'rejected', retryAt: 5, reason: 'Spam' }, 10), [no, 'Reason: Spam'], 'the wait is over, the reason stays');
+  assert.deepEqual(why({ state: 'rejected', retryAt: 3 * H, reason: 'Spam', blocked: true }, 0), [no, 'Reason: Spam', S.panel.cryptoBlocked]);
+  assert.deepEqual(why({ state: 'none', blocked: true }, 0), [no, S.panel.cryptoBlocked]);
+  assert.deepEqual(why({ state: 'pending' }, 0), [S.panel.cryptoPending]);
 });
 
 // Crypto alerts: the first ask only takes the cursor, each new donation becomes an alert once (a hidden name stays

@@ -12,6 +12,7 @@ const strings = require('../i18n/en.json');
 const kick = require('../connectors/kick-chat');
 const twitch = require('../connectors/twitch-chat');
 const twitchBadges = require('../connectors/twitch-badges');
+const pay = require('./pay');
 
 /**
  * What a chat connector's connect(channel, cb) is handed. Only Kick sends goals.
@@ -69,6 +70,7 @@ function sync() {
         onGoal: goals.kickGoal, // Kick: one of them changed (live event)
         onChannel: ({ userId, subBadges }) => {
           seventv.loadChannel(platform, userId);
+          pay.account(platform, userId); // Jarchi Pay's status call names the channel
           if (platform === 'twitch') twitchBadges.loadChannel(userId);
           else kickSubs = { channel: want, list: subBadges ?? [] };
         },

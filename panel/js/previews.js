@@ -129,6 +129,7 @@ function select(v, key) {
   if (v === 'donations') {
     cryptoPage = null; // the Donation page tab asks again
     renderCrypto();
+    cryptoNotice(); // a rejection's dot goes
     loadCrypto();
     refreshDonations();
   }

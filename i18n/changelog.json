@@ -1,16 +1,18 @@
 [
   {
     "version": "unreleased",
-    "types": ["improve", "fix", "improve"],
+    "types": ["improve", "fix", "improve", "improve"],
     "en": [
       "Song Battle: the 🎲 dice now picks from a shared library of battle topics, so you get many more ideas. Without a connection it still picks from the built-in ones",
       "Viewer count, Jarchi gold: the Kick logo and Twitch logo icons are gone, because they showed on the other platform's link too. Use Platform logo: each link shows its own logo. If you had one of them, it's now Platform logo",
-      "Chat bot: while it connects to TheJarchi, the page shows a turning ring with TheJarchi in the middle, and the settings fade in when they arrive"
+      "Chat bot: while it connects to TheJarchi, the page shows a turning ring with TheJarchi in the middle, and the settings fade in when they arrive",
+      "Crypto: if the Jarchi team doesn't approve your gateway request, the Crypto page shows the reason when there is one and how many hours or days until you can request again, and Jarchi tells you once with a note and a dot on Crypto"
     ],
     "fa": [
       "سانگ بتل: تاس 🎲 «موضوع تصادفی» حالا از یه کتابخونه‌ی مشترک موضوع‌های بتل انتخاب می‌کنه، پس ایده‌های خیلی بیشتری دارید. اگه اینترنت نباشه، مثل قبل از موضوع‌های خود جارچی انتخاب می‌کنه",
       "شمارش بیننده، طلایی جارچی: آیکون‌های «لوگوی Kick» و «لوگوی Twitch» حذف شدن، چون روی لینک اون یکی پلتفرم هم نشون داده می‌شدن. از «لوگوی پلتفرم» استفاده کنید: هر لینک لوگوی خودش رو نشون می‌ده. اگه یکی از اون‌ها رو انتخاب کرده بودید، خودش به «لوگوی پلتفرم» عوض شده",
-      "ربات چت: موقع وصل شدن به TheJarchi، وسط صفحه یه حلقه‌ی چرخون با TheJarchi وسطش میاد و وقتی تنظیمات رسید، آروم ظاهر می‌شن"
+      "ربات چت: موقع وصل شدن به TheJarchi، وسط صفحه یه حلقه‌ی چرخون با TheJarchi وسطش میاد و وقتی تنظیمات رسید، آروم ظاهر می‌شن",
+      "کریپتو: اگه تیم جارچی درخواست درگاه شما رو تأیید نکنه، صفحه‌ی کریپتو دلیلش رو (اگه باشه) و اینکه چند ساعت یا چند روز دیگه می‌تونید دوباره درخواست بدید نشون می‌ده، و جارچی یه بار با یه پیام و یه نقطه روی کریپتو خبرتون می‌کنه"
     ]
   },
   {

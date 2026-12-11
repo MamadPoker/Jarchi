@@ -1,6 +1,6 @@
 // ---------- Crypto (Jarchi Pay, core/pay.js) ----------
-// Not active: the coin, what the gateway is, and Request (pending: waiting for Jarchi; rejected: until when). Active: the
-// donation page's link, the totals and the donations, newest first; a wallet step until an address is set (BEP20, TRC20
+// Not active: the coin, what the gateway is, and Request (pending: waiting for Jarchi; rejected: why and until when;
+// blocked: no Request). Active: the donation page's link, the totals and the donations, newest first; a wallet step until an address is set (BEP20, TRC20
 // or both: null = that network isn't used), a warning with Cancel while a wallet change waits, and the Open / Closed switch. The state: GET /api/crypto when the page opens or the window comes
 // back (from the browser, where the request and the wallets are done), and by socket when it changes (an approval opens
 // the active page by itself). The list again every 30 s while the page is in view. The first time it's active: the
@@ -10,7 +10,8 @@ let pay = { state: 'none' },
   payLink;
 const DAY_MS = 86400000,
   NEW_MS = 15 * 60 * 1000;
-const days = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'day', unitDisplay: 'long' });
+const days = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'day', unitDisplay: 'long' }),
+  hours = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'hour', unitDisplay: 'long' });
 const TX = { bep20: ['BEP20', 'https://bscscan.com/tx/'], trc20: ['TRC20', 'https://tronscan.org/#/transaction/'] };
 const marked = (s, tag) => s.split('*').map((part, i) => (i % 2 ? el(tag, { textContent: part }) : part)); // *these words* in <tag>
 const usdt = (a) => el('bdi', { textContent: `${a} USDT` });
@@ -25,6 +26,17 @@ function gotCrypto(st) {
     loadDonations();
   }
   if (view === 'donations') renderCrypto();
+  cryptoNotice();
+}
+// A rejection not seen yet (core/pay.js told): its toast once, then a dot on Crypto until the page opens. Shown while
+// the page is open: seen at once. Only in the main window, never a pop-out.
+function cryptoNotice() {
+  if (POP) return;
+  const here = view === 'donations';
+  $('#cryptoDot').hidden = !pay.notice || here;
+  if (!pay.notice || (!here && pay.notice !== 'toast')) return;
+  if (!here) toast(S.panel.cryptoRejectedNotice);
+  api('POST', '/api/crypto/notice', { page: here }).then(gotCrypto, () => {});
 }
 
 // Start of today and of this week (from Saturday, as Jarchi Pay counts it) on this PC's clock: the totals.
@@ -57,15 +69,9 @@ function renderCrypto() {
   $('#cryptoHero').hidden = active;
   $('#cryptoActive').hidden = !active;
   if (!active) {
-    const wait = pay.state === 'rejected' && pay.retryAt > Date.now();
-    $('#cryptoRequest').disabled = pay.state === 'pending' || wait;
-    const why = [
-      pay.state === 'pending' && S.panel.cryptoPending,
-      wait && tpl(S.panel.cryptoRejected, { time: days.format(Math.ceil((pay.retryAt - Date.now()) / DAY_MS)) }),
-      wait && pay.reason && tpl(S.panel.cryptoReason, { reason: pay.reason }),
-      pay.lost && S.panel.cryptoLost,
-      pay.error && (S.errors[pay.error] ?? S.errors.crypto_failed),
-    ].filter(Boolean);
+    $('#cryptoRequest').hidden = !!pay.blocked;
+    $('#cryptoRequest').disabled = pay.state === 'pending' || (pay.state === 'rejected' && pay.retryAt > Date.now());
+    const why = cryptoWhy(pay, Date.now());
     $('#cryptoWhy').replaceChildren(...why.flatMap((t, i) => (i ? [el('br'), t] : [t])));
     $('#cryptoWhy').hidden = !why.length;
     coinRun();
@@ -93,6 +99,22 @@ function renderCrypto() {
   renderDonations();
   showCryptoTab(cryptoTab);
 }
+// The lines under Request. Rejected: Jarchi's team said no, the reason if there is one, and how long until a new
+// request (whole hours: under a day in hours, else days). Blocked (any state): no new requests for this channel.
+function cryptoWhy(p, now) {
+  const no = p.blocked || p.state === 'rejected',
+    left = !p.blocked && p.state === 'rejected' && p.retryAt > now ? p.retryAt - now : 0;
+  return [
+    !p.blocked && p.state === 'pending' && S.panel.cryptoPending,
+    no && S.panel.cryptoRejected,
+    no && p.reason && tpl(S.panel.cryptoReason, { reason: p.reason }),
+    p.blocked && S.panel.cryptoBlocked,
+    left && tpl(S.panel.cryptoRetry, { time: left < DAY_MS ? hours.format(Math.ceil(left / 3600000)) : days.format(Math.ceil(left / DAY_MS)) }),
+    !p.blocked && p.lost && S.panel.cryptoLost,
+    p.error && (S.errors[p.error] ?? S.errors.crypto_failed),
+  ].filter(Boolean);
+}
+setInterval(() => view === 'donations' && pay.state === 'rejected' && renderCrypto(), 60000); // the wait goes down, Request comes back
 // Opening and closing in any 24 h (Jarchi Pay counts them, core/pay.js setPaused): while a change must wait, the switch
 // is off with a countdown; at LOCK_AT the next change locks the gateway, said before; locked, why, and a ticket.
 const LOCK_AT = 4;

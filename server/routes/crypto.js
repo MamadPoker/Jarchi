@@ -15,6 +15,8 @@ module.exports = function register(app, { changed, raw, upload }) {
   app.post('/api/crypto/wallets/cancel', async (req, res) => res.json(await pay.cancelChange()));
   app.post('/api/crypto/pause', async (req, res) => res.json(await pay.setPaused(true)));
   app.post('/api/crypto/resume', async (req, res) => res.json(await pay.setPaused(false)));
+  // A rejection's notice (core/pay.js told): the panel showed its toast ({ page: false }), or the Crypto page opened.
+  app.post('/api/crypto/notice', (req, res) => res.json(pay.told(req.body?.page === true)));
   // The donation page's look (the Crypto page's Donation page tab): the line and the links, the picture and the banner.
   app.get('/api/crypto/page', async (req, res) => res.json(await pay.page()));
   app.put('/api/crypto/page', async (req, res) => res.json(await pay.savePage(req.body)));
