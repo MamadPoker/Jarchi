@@ -16,15 +16,15 @@ async function api(method, url, body, headers = {}) {
 }
 
 let toastTimer;
-// undoable: "Saved" with an Undo link after it (a little longer, to reach it).
-function toast(msg, isError, undoable) {
+// undoable: "Saved" with an Undo link after it (a little longer, to reach it). ms: how long, for a longer sentence.
+function toast(msg, isError, undoable, ms = undoable ? 4000 : 2000) {
   const t = $('#toast');
   ($('dialog[open]') ?? document.body).append(t); // over an open dialog's backdrop, not under it
   t.textContent = msg;
   if (undoable) t.append(' · ', el('button', { className: 'link', textContent: S.panel.undo, onclick: () => undoRedo('undo') }));
   t.className = isError ? 'show error' : 'show';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.className = ''), undoable ? 4000 : 2000);
+  toastTimer = setTimeout(() => (t.className = ''), ms);
 }
 
 // Any call that returns settings: store them, re-sync the UI (also reverts rejected values), replay the preview.
