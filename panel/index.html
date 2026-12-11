@@ -369,7 +369,16 @@
            it", the thank-you messages and, under Jarchi features, the Song Battle link (each with its switch, its message
            as a chat line, Edit), and what comes later. ===== -->
           <section class="view bot" data-view="bot" hidden>
-            <p id="botLoading" class="bot-loading" role="status" data-i18n="botLoading"></p>
+            <div id="botLoading" class="bot-loading" role="status">
+              <span class="bot-ring" aria-hidden="true"
+                ><svg viewBox="0 0 24 24">
+                  <path d="M12 2v3M6 5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 4v-4H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+                  <path class="bot-eyes" d="M9 11h.01M15 11h.01" /></svg
+              ></span>
+              <p>
+                <span id="botLoadText"></span><span class="bot-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+              </p>
+            </div>
             <div id="botPage" class="bot-page" hidden>
               <div class="lk-card bot-bar">
                 <span id="botDot" class="bot-dot" aria-hidden="true"></span>
