@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.17",
     "types": ["improve", "fix", "improve", "improve", "feature"],
     "en": [
       "Song Battle: the 🎲 dice now picks from a shared library of battle topics, so you get many more ideas. Without a connection it still picks from the built-in ones",
