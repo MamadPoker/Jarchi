@@ -47,7 +47,7 @@ fs.writeFileSync(
     // Custom CSS from before v11 (removed): dropped.
     goals: { subs: { customCss: '.fill { background: gold }' } },
     chat: { customCss: '.msg { color: red }' },
-    viewers: { customCss: '.num { color: red }' },
+    viewers: { customCss: '.num { color: red }', icon: 'kick' }, // "Kick logo", before v12 (removed): Platform logo
   }),
 );
 process.env.JARCHI_PORT = '3997';
@@ -78,9 +78,11 @@ test("media by amount: fixed tiers (Kick's gift amounts), on/off and files; old 
   // Migration (v2 -> v3): the old free Kicks tiers moved to the fixed tier at or below their minimum, turned on;
   // a second file in one tier went. Raid's old tiers are ignored (and their file left alone).
   const saved = fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8');
-  assert.equal(JSON.parse(saved).version, 11);
+  assert.equal(JSON.parse(saved).version, 12);
   // v10 -> v11: the old Custom CSS is gone, from the file and from what the panel and widgets get.
   assert.ok(!saved.includes('customCss') && !JSON.stringify(s).includes('customCss'));
+  // v11 -> v12: Jarchi gold's "Kick logo" icon is now the link's own platform logo.
+  assert.equal(s.viewers.icon, 'logo');
   const k = s.alerts.kicks;
   assert.deepEqual(
     k.tiers.map((t) => t.amount),

@@ -103,6 +103,12 @@ function migrate(saved, removeFile) {
     for (const o of [...Object.values(saved.alerts ?? {}), ...Object.values(saved.goals ?? {}), saved.chat, saved.chat2, saved.viewers])
       if (o && typeof o === 'object') delete o.customCss;
   }
+  if (from < 12) {
+    // v11 -> v12: Jarchi gold's "Kick logo" and "Twitch logo" icons are gone: one look serves all three links, so they
+    // showed one platform's logo on the other's link too. Both become "Platform logo", the link's own.
+    const v = saved.viewers;
+    if (v && ['kick', 'twitch'].includes(v.icon)) v.icon = 'logo';
+  }
   if (from >= VERSION) return false;
   saved.version = VERSION;
   return true;

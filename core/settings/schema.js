@@ -2,7 +2,7 @@
 const { TYPES } = require('../events');
 const strings = require('../../i18n/en.json');
 
-const VERSION = 11;
+const VERSION = 12;
 // 'none': no box, background or effects, just the picture and outlined text.
 const THEMES = ['neon', 'minimal', 'fun', 'retro', 'glass', 'fire', 'ice', 'galaxy', 'comic', 'simple', 'none'];
 // App-wide settings (not per alert). showBadge: platform badge on alerts; it still needs both Kick and Twitch connected.
@@ -831,9 +831,9 @@ function addChatDesign(id, look) {
 // ---------- Viewers ----------
 // One look for its three OBS links (/widgets/viewers/kick, /twitch, /total). Each style is a complete set of look values,
 // as with goals: picking one starts from its look. The rest is kept when the style changes. icon: Jarchi gold's (the
-// people icon, a logo, "logo": the page's platform logo (Total's two taking turns), or "switch": the people icon and the
-// logo taking turns). barIcon: Angled bar's (the platform's
-// logo, Total's two taking turns, or the people icon). stickers: Comic's platform stickers ('off': the eye only).
+// people icon, "logo": the page's platform logo (Total's two taking turns), or "switch": the people icon and the logo
+// taking turns). barIcon: Angled bar's (the platform's logo, Total's two taking turns, or the people icon). stickers:
+// Comic's platform stickers ('off': the eye only).
 // offline: hide it, or "Offline".
 const VIEWER_STYLES = {
   gold: { font: 'Inter', numberColor: '#d6a83e', bgColor: '#0f1416', accentColor: '#d6a83e' },
@@ -847,7 +847,7 @@ const VIEWER_COLORS = ['numberColor', 'bgColor', 'accentColor']; // Jarchi gold:
 const VIEWERS_DEFAULTS = { style: 'gold', icon: 'people', barIcon: 'logo', stickers: 'on', chartMinutes: 10, offline: 'text', anim: 'roll', size: 1 };
 const VIEWER_RULES = {
   style: (v) => v in VIEWER_STYLES,
-  icon: oneOf('people', 'kick', 'twitch', 'switch', 'logo'),
+  icon: oneOf('people', 'switch', 'logo'),
   barIcon: oneOf('logo', 'people'),
   stickers: oneOf('on', 'off'),
   chartMinutes: oneOf(5, 10, 15),
