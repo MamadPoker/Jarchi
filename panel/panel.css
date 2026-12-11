@@ -3066,6 +3066,9 @@ main {
   justify-content: space-between;
   gap: 10px;
 }
+.bot-row-head .nav-new {
+  margin-inline-start: 8px;
+}
 .bot-row-line .bot-line {
   flex: 1;
 }

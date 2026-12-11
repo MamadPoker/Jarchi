@@ -2,16 +2,17 @@
 // "Connecting to TheJarchi…" until Jarchi answers (it waits on the bot, up to its timeout; a test copy has no bot, so
 // "Can't reach TheJarchi" at once). Then: TheJarchi on / off (Jarchi sends it this channel's Kick events only while on)
 // and Send a test; the /mod notice until "I did it"; the thank-you messages and, under Jarchi features, the Song Battle
-// link, each with its own switch and its message as it will read in chat, sample names filled in. Edit: a text box with
+// link, each with its own switch and its message as it will read in chat, sample names filled in. A crypto tip has one
+// switch and two messages: with the donor's name, and without (hidden, or one the bot won't post). Edit: a text box with
 // insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot
 // checks it again.
 // The stream-start message isn't here: always on, sent only while TheJarchi is on (core/bot.js checkStream).
 let botSt = null; // core/bot.js state(): { on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
 let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
-const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25 }; // what the page shows
+const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25, currency: 'USDT' }; // what the page shows
 // What the bot checks a text with. The battle link is left out: the bot checks the text around it, the link being its own.
-const BOT_CHECK = { user: 'someone', months: 12, count: 5, amount: 100, viewers: 20, link: '' };
+const BOT_CHECK = { user: 'someone', months: 12, count: 5, amount: 100, viewers: 20, currency: 'USDT', link: '' };
 const BOT_LINK = /https?:|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\d+\.\d+\.\d+\.\d+/iu;
 
 const loadBot = () => api('GET', '/api/bot').then(gotBot, (err) => toast(err.message, true));
@@ -50,6 +51,10 @@ const botLine = (text) =>
     el('span', { dir: 'auto', textContent: tpl(text, { ...BOT_SAMPLE, link: `https://battle.jarchi.app/${botSt.channel}` }) }),
   );
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
+// An insert button's word: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
+const botPhText = (type, name) => (type.startsWith('tip') && S.panel.botPh[`tip_${name}`]) || S.panel.botPh[name];
+// The Tip row is new: a NEW tag on it while the panel stays open, after the Bot page first shows it (settings.seenNew).
+let botTipNew = null;
 
 function renderBot() {
   if (!botSt) return;
@@ -69,30 +74,40 @@ function renderBot() {
   if (b) botList();
 }
 
-// The thank-yous, and the Song Battle link under Jarchi features (once the bot has that message).
+// The thank-yous and the tip (once the bot has it), and the Song Battle link under Jarchi features (once the bot has that message).
 function botList() {
-  $('#botList').replaceChildren(...BOT_TYPES.map(botRow));
+  const tip = !!botSt.bot.defaults.tip;
+  if (tip) {
+    botTipNew ??= !settings.seenNew.includes('bottip');
+    seen('bottip');
+  }
+  $('#botList').replaceChildren(...BOT_TYPES.map((t) => botRow(t)), ...(tip ? [botRow('tip', ['tip', 'tip_anonymous'])] : []));
   $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botRow('battle')] : []));
 }
-function botRow(type) {
+// One switch (type) and its messages (texts), each labelled when there are two.
+function botRow(type, texts = [type]) {
   const b = botSt.bot;
   const sw = el('input', { type: 'checkbox', checked: b.on[type], onchange: () => botSave({ on: { [type]: sw.checked } }) });
   sw.setAttribute('aria-label', S.panel.botWhen[type]);
+  const tag = type === 'tip' && botTipNew ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '';
   const li = el(
     'li',
     { className: `bot-row${b.on[type] ? '' : ' off'}` },
-    el('div', { className: 'bot-row-head' }, el('b', { textContent: S.panel.botWhen[type] }), el('span', { className: 'switch' }, sw, el('span'))),
+    el('div', { className: 'bot-row-head' }, el('b', { textContent: S.panel.botWhen[type] }, tag), el('span', { className: 'switch' }, sw, el('span'))),
   );
-  const edit = () => {
-    botEdit = { type, text: botText(type) };
-    botList();
-    $('#botPage textarea').focus();
-  };
-  li.append(
-    botEdit?.type === type
-      ? botEditor(type)
-      : el('div', { className: 'bot-row-line' }, botLine(botText(type)), el('button', { className: 'ghost', textContent: S.panel.botEdit, onclick: edit })),
-  );
+  for (const t of texts) {
+    const edit = () => {
+      botEdit = { type: t, text: botText(t) };
+      botList();
+      $('#botPage textarea').focus();
+    };
+    if (texts.length > 1) li.append(el('span', { className: 'lk-mini', textContent: S.panel.botTipLine[t] }));
+    li.append(
+      botEdit?.type === t
+        ? botEditor(t)
+        : el('div', { className: 'bot-row-line' }, botLine(botText(t)), el('button', { className: 'ghost', textContent: S.panel.botEdit, onclick: edit })),
+    );
+  }
   return li;
 }
 
@@ -122,7 +137,7 @@ function botEditor(type) {
   const insert = (name) =>
     el('button', {
       className: 'ghost bot-ins',
-      textContent: `+ ${S.panel.botPh[name]}`,
+      textContent: `+ ${botPhText(type, name)}`,
       onclick: () => {
         box.setRangeText(`{${name}}`, box.selectionStart, box.selectionEnd, 'end');
         box.focus();

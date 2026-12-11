@@ -1,7 +1,7 @@
 // The chat bot's link (core/bot.js), against stand-ins for the relay's POST /bot/ticket and the bot's API: open to
 // every streamer; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
-// bot can't be reached; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
+// bot can't be reached; crypto tips; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
 // link posted by TheJarchi or else the streamer's own account. And the Bot page's own text check (panel/js/bot.js
 // botWhy), run here as it is.
 const test = require('node:test');
@@ -287,6 +287,29 @@ test("Song Battle's Post the link in chat: TheJarchi posts it in Kick chat while
   // Each message's link, parsed: the host and the path must be the battle page's, not just text somewhere in it.
   const links = (t) => (t.match(/https:\/\/\S+/g) ?? []).map((l) => new URL(l));
   assert.ok(said.every((t) => links(t).some((u) => u.host === 'battle.jarchi.app' && u.pathname === '/mamadpoker')));
+});
+
+test("a crypto tip: the donor's name (null when hidden) and the amount in USDT, never the message", async () => {
+  const { bot } = start();
+  const pay = require('../core/pay');
+  await bot.setOn(true);
+  const n = fake.events.length;
+  const donate = (d, test) => pay.events.emit('donation', pay.alertOf({ network: 'bep20', ...d }, test));
+  donate({ name: 'Ali', amount: '5.5000', message: 'hi chat' });
+  donate({ name: '', amount: '2' });
+  donate({ name: 'Te', amount: '1' }, true); // a test alert
+  donate({ name: 'Zero', amount: '0.0000' });
+  donate({ name: 'Bad', amount: 'lots' }); // alertOf makes it "0"
+  await until(() => fake.events.length === n + 2);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(fake.events.slice(n), [
+    { type: 'tip', name: 'Ali', amount: 5.5, currency: 'USDT' },
+    { type: 'tip', name: null, amount: 2, currency: 'USDT' },
+  ]);
+  await bot.setOn(false);
+  donate({ name: 'Off', amount: '3' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(fake.events.length, n + 2);
 });
 
 test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {

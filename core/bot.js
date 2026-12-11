@@ -1,6 +1,6 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
-// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, the stream starting or ending, the
-// Song Battle link to post); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never
+// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
+// ending, the Song Battle link to post); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never
 // leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
@@ -14,6 +14,7 @@ const store = require('./store');
 const secrets = require('./secrets');
 const settings = require('./settings');
 const stats = require('./stats');
+const pay = require('./pay');
 const { bus } = require('./events');
 const kickAccount = require('../connectors/kick-account');
 
@@ -132,6 +133,11 @@ function send(e) {
 bus.on('event', (ev) => {
   const e = !ev.test && ev.platform === 'kick' && ev.user && eventOf(ev);
   if (e) send(e);
+});
+// A crypto donation (core/pay.js: only new ones, never the Crypto page's tests or Replay): the donor's name (null when
+// hidden) and the amount in USDT, never their message. The bot picks the text with or without the name.
+pay.events.on('donation', (a) => {
+  if (!a.test && Number(a.amount) > 0) send({ type: 'tip', name: a.user || null, amount: Number(a.amount), currency: 'USDT' });
 });
 
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',

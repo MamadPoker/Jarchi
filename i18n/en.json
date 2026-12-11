@@ -134,7 +134,13 @@
       "gift_sub": "When someone gifts subs",
       "kicks": "When someone sends Kicks",
       "raid": "When someone hosts (raids) your channel",
-      "battle": "Song Battle link"
+      "battle": "Song Battle link",
+      "tip": "When someone sends a crypto tip",
+      "tip_anonymous": "When someone sends a crypto tip without a name"
+    },
+    "botTipLine": {
+      "tip": "With the donor's name",
+      "tip_anonymous": "Without a name (the donor hid it, or TheJarchi can't say it)"
     },
     "botEdit": "Edit",
     "botSave": "Save",
@@ -148,7 +154,10 @@
       "count": "How many",
       "amount": "How many Kicks",
       "viewers": "Viewers",
-      "link": "Battle link"
+      "link": "Battle link",
+      "currency": "Currency",
+      "tip_user": "Donor name",
+      "tip_amount": "Amount"
     },
     "botWhy": {
       "empty": "Write a message first.",
