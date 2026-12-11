@@ -84,8 +84,12 @@ function renderNew() {
   }
 }
 function seenPage(v) {
-  if (!newPages().includes(v) || settings.seenNew.includes(v)) return;
-  settings.seenNew = [...settings.seenNew, v]; // plain at once (render below), saved for good
+  if (newPages().includes(v)) seen(v);
+}
+// A NEW tag seen: a page's, or a row's on a page that isn't new (the Bot page's Tip: 'bottip').
+function seen(id) {
+  if (settings.seenNew.includes(id)) return;
+  settings.seenNew = [...settings.seenNew, id]; // plain at once (render below), saved for good
   api('PATCH', '/api/settings', { seenNew: settings.seenNew }).then(
     (s) => (settings = s),
     () => {},
