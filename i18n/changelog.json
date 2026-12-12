@@ -1,9 +1,9 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["fix"],
+    "en": ["Viewer count: the Twitch logo on the Comic sticker and in the Angled bar's square is now drawn right, centered and the same size as the Kick logo"],
+    "fa": ["تعداد بیننده: لوگوی Twitch روی استیکر «کمیک» و تو مربع «نوار اریب» حالا درست کشیده می‌شه، وسط و هم‌اندازه‌ی لوگوی Kick"]
   },
   {
     "version": "1.0.17",

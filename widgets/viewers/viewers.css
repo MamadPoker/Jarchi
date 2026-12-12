@@ -360,9 +360,13 @@ body {
 .style-angled .block .twitch {
   width: 0.62em;
 }
+/* Twitch's white Glitch on its purple: the frame and eyes white, hollow inside (a white inside left a seam showing). */
 .style-angled .block .twitch .f,
-.style-angled .block .twitch .i {
+.style-angled .block .twitch .e {
   fill: #fff;
+}
+.style-angled .block .twitch .i {
+  fill: none;
 }
 .style-angled .bar {
   display: flex;
@@ -461,6 +465,9 @@ body {
   margin: 0.1em 0 0 -0.14em;
 }
 .style-comic .sticker-twitch .twitch .f,
-.style-comic .sticker-twitch .twitch .i {
+.style-comic .sticker-twitch .twitch .e {
   fill: #fff;
+}
+.style-comic .sticker-twitch .twitch .i {
+  fill: none;
 }
