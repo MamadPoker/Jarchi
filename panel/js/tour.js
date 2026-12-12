@@ -13,7 +13,7 @@ const SPOTS = [
   ['navViewers', ['viewers']],
   ['navLive', ['queue', 'events']],
   ['navBot', ['bot']],
-  ['navContent', ['luck', 'battle', 'clips', 'requests']],
+  ['navContent', ['luck', 'battle', 'clips', 'requests', 'points']],
   ['navDonations', ['donations']],
   ['navSetup', ['connections', 'appearance', 'settings', 'guide']],
   ['navMore', ['about', 'support']],
