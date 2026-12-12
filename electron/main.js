@@ -96,6 +96,23 @@ const popOf = (url) => {
 };
 ipcMain.on('window:onTop', (e, on) => BrowserWindow.fromWebContents(e.sender)?.setAlwaysOnTop(on === true));
 
+// Song Request (panel/js/songrequest.js) plays a video YouTube won't embed in YouTube's own page, in a <webview> of the
+// panel: it may load a YouTube video's page and nothing else, never with a preload or Node. In it, YouTube stays on
+// YouTube; its links to other sites and new windows open in the browser.
+const YT_VIDEO = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/;
+const onYouTube = (url) => URL.canParse(url) && /^(www\.|m\.)?youtube\.com$/.test(new URL(url).hostname);
+app.on('web-contents-created', (e, wc) => {
+  wc.on('will-attach-webview', (ev, prefs, params) => {
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true });
+    if (!own(wc.getURL()) || !YT_VIDEO.test(params.src)) ev.preventDefault();
+  });
+  wc.on('did-attach-webview', (ev, guest) => {
+    guest.setWindowOpenHandler(({ url }) => (outside(url), { action: 'deny' }));
+    guest.on('will-navigate', (ev2, url) => onYouTube(url) || (ev2.preventDefault(), outside(url)));
+  });
+});
+
 // Right-click, in every window (the panel, Crypto's pop-out): Electron has none of its own. In a text field: Cut, Copy,
 // Paste, Select all (Cut and Copy only with text selected, Paste only with something to paste); on selected text
 // elsewhere: Copy. In that window's language (i18n panel.editMenu; a pop-out can have its own). The keys (Ctrl+X / C / V
@@ -133,7 +150,7 @@ function open() {
     titleBarStyle: 'hidden',
     titleBarOverlay: BAR,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true }, // Song Request's YouTube page (below)
   });
   win.webContents.on('did-change-theme-color', (e, color) => tintBar(win, color));
   win.webContents.on('did-finish-load', sendUpdate);

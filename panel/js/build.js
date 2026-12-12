@@ -540,6 +540,7 @@ function build() {
   wireLuck(socket);
   wireBattle(socket);
   wireClipq(socket);
+  wireSongRequest(socket);
   wireBot();
   wireChatPop(socket);
 

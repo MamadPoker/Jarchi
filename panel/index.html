@@ -644,6 +644,7 @@
                 </div>
                 <div id="cqForm" class="lk-card">
                   <h2 data-i18n="clipqSettings"></h2>
+                  <p class="bt-hint" data-i18n="clipqSrNote"></p>
                   <div class="lk-l" data-i18n="clipqSources"></div>
                   <div id="cqSources" class="bt-chips" role="group" data-aria="clipqSources"></div>
                   <div class="lk-l" data-i18n="clipqPer"></div>
@@ -670,13 +671,62 @@
               </div>
             </div>
           </section>
-          <section class="view soon" data-view="requests" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-            <h2 data-i18n="soonTitle"></h2>
-            <small data-i18n="songRequestSoon"></small>
+          <!-- ===== Song Request (js/songrequest.js; core/songrequest.js runs it): while requests are on, viewers add YouTube
+           songs from chat with !sr. The player: the song on now (battle-player.html from localhost, or YouTube's own page
+           for a video YouTube won't embed), Pause / Play, Skip, the volume, full screen; the queue; settings; the chat
+           commands. ===== -->
+          <section class="view requests" data-view="requests" hidden>
+            <div class="page-head">
+              <label class="lk-tg sr-on"
+                ><span class="switch"><input id="srOn" type="checkbox" /><span></span></span
+                ><span><span data-i18n="srRequests"></span><small data-i18n="srClipqNote"></small></span
+              ></label>
+            </div>
+            <div class="cq-grid">
+              <div class="lk-card cq-player sr-player">
+                <div id="srStage" class="cq-stage">
+                  <div id="srMedia" class="cq-media" hidden>
+                    <iframe id="srFrame" class="bt-frame" allow="autoplay; encrypted-media; fullscreen" data-title="navSongRequest"></iframe>
+                  </div>
+                  <p id="srNone" class="cq-none"><span aria-hidden="true">🎵</span><b data-i18n="srNothing"></b><small data-i18n="srNothingHint"></small></p>
+                </div>
+                <b id="srTitle" class="bt-title"></b>
+                <small id="srBy" class="bt-by"></small>
+                <div class="sr-bar"><i id="srProg"></i></div>
+                <div class="bt-ctl">
+                  <button id="srPP" class="bt-pbn sr-pp"></button>
+                  <button id="srSkip" class="bt-pbn"><span data-i18n="srSkip"></span> ⏭</button>
+                  <span id="srTime" class="bt-tm"></span>
+                  <span class="sr-vol">
+                    <span class="bt-tm" data-i18n="srVolume"></span>
+                    <input id="srVol" type="range" min="0" max="100" step="1" data-title="srVolume" />
+                    <span id="srVolN" class="bt-tm"></span>
+                  </span>
+                  <button id="srFull" class="bt-pbn cq-full"></button>
+                </div>
+                <p id="srOnPage" class="bt-hint" data-i18n="srOnYouTube" hidden></p>
+              </div>
+              <div class="cq-side">
+                <div class="lk-card">
+                  <div class="lk-ehead">
+                    <h2 data-i18n="srQueue"></h2>
+                    <span id="srCount" class="bt-count"></span>
+                  </div>
+                  <ol id="srList" class="bt-list"></ol>
+                </div>
+                <div class="lk-card">
+                  <h2 data-i18n="srSettings"></h2>
+                  <div class="lk-l" data-i18n="srPer"></div>
+                  <div id="srPer" class="seg lk-seg" role="radiogroup" data-aria="srPer"></div>
+                  <div class="lk-l" data-i18n="srMax"></div>
+                  <div id="srMax" class="seg lk-seg" role="radiogroup" data-aria="srMax"></div>
+                </div>
+                <div class="lk-card">
+                  <h2 data-i18n="srCommands"></h2>
+                  <dl id="srCmds" class="sr-cmds"></dl>
+                </div>
+              </div>
+            </div>
           </section>
           <section class="view soon" data-view="points" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2672,6 +2722,7 @@
     <script src="js/luck.js"></script>
     <script src="js/battle.js"></script>
     <script src="js/clipq.js"></script>
+    <script src="js/songrequest.js"></script>
     <script src="js/bot.js"></script>
     <script src="js/art.js"></script>
     <script src="js/start.js"></script>

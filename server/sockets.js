@@ -17,6 +17,7 @@ const viewers = require('../core/viewers');
 const luck = require('../core/luck');
 const battle = require('../core/battle');
 const clipq = require('../core/clipq');
+const songRequest = require('../core/songrequest');
 const vpn = require('../core/vpn');
 const release = require('../core/release');
 const strings = require('../i18n/en.json');
@@ -95,6 +96,11 @@ module.exports = function sockets({ io, view, changed, DEV }) {
       socket.join('clipq');
       socket.emit('clipq', clipq.state());
     });
+    // The Song Request page (the panel's main window, which plays the songs): the queue as it is now, then every change.
+    socket.once('srJoin', () => {
+      socket.join('songrequest');
+      socket.emit('songrequest', songRequest.state());
+    });
 
     // "Show chat timing": a chat widget says when it drew a live message; core/chat prints how long each step took.
     socket.on('chatShown', (r) => chat.timing(r, socket.conn.transport.name));
@@ -133,5 +139,6 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   pay.events.on('state', (st) => io.to('panel').emit('crypto', st));
   battle.events.on('state', (st) => io.to('battle').emit('battle', st)); // the battle screen: votes, its timer
   clipq.events.on('state', (st) => io.to('clipq').emit('clipq', st)); // clips from chat, Next, the settings
+  songRequest.events.on('state', (st) => io.to('songrequest').emit('songrequest', st)); // requests from chat, mods' commands, the settings
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };

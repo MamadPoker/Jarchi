@@ -257,12 +257,13 @@ function clear() {
 // Persian and Arabic keyboards' digits count too: "!remove ۲".
 const digits = (s) => s.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
 const isMod = (m) => m.user.badges.some((b) => b.type === 'moderator' || b.type === 'broadcaster');
-// A mod's (or the streamer's) command, when "Mods can manage the queue" and that command are on.
+// A mod's (or the streamer's) command, when "Mods can manage the queue" and that command are on. !skip is Song
+// Request's while it's on (core/songrequest.js, loaded only when asked: it loads this file).
 function command(m, text) {
   const s = get(),
     [cmd, arg = ''] = text.toLowerCase().split(/\s+/);
   if (!s.mods || !isMod(m)) return;
-  if (cmd === '!skip' && s.commands.skip) next();
+  if (cmd === '!skip' && s.commands.skip && !require('./songrequest').state().on) next();
   else if (cmd === '!remove' && s.commands.remove) {
     const c = queue[Number(digits(arg)) - 1];
     if (/^\d+$/.test(digits(arg)) && c) remove(c.id);
@@ -278,4 +279,4 @@ function heard(m) {
 }
 bus.on('chat', heard);
 
-module.exports = { get, update, state, setOpen, next, back, remove, clear, clipsIn, igPost, heard, events };
+module.exports = { get, update, state, setOpen, next, back, remove, clear, clipOf, clipsIn, igPost, heard, digits, isMod, events };
