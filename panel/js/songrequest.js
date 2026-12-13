@@ -8,6 +8,7 @@
 // Song Request page.
 let sr = null; // core/songrequest.js state(): { settings, on, playing, now, queue }
 const SR_PER = [1, 2, 3, 5, 0]; // 0: no limit
+const SR_QUEUE = [25, 50, 100, 0];
 const SR_MAX = [4, 6, 10, 0];
 // This window's player: its song, what it says, what it was told last ({ playing, volume }), YouTube's page when the
 // embed wouldn't play it (page, read every half second: poll), the volume slider being dragged (holding).
@@ -36,6 +37,7 @@ function renderSr() {
   srPlayer();
   srList();
   $$('[name=srPer]').forEach((r) => (r.checked = r.value === String(sr.settings.perViewer)));
+  $$('[name=srQueueLimit]').forEach((r) => (r.checked = r.value === String(sr.settings.queueLimit)));
   $$('[name=srMax]').forEach((r) => (r.checked = r.value === String(sr.settings.maxMinutes)));
 }
 
@@ -143,10 +145,11 @@ function srFullBtn() {
   Object.assign($('#srFull'), { innerHTML: CQ_FULL[on ? 'off' : 'on'], title: S.panel[on ? 'clipqFullExit' : 'clipqFull'] });
 }
 
-// The queue: each song waiting, with its number, picture, who asked, its length, and ✕.
+// The queue: each song waiting, with its number, picture, who asked, its length, and ✕. Clear queue only when there's one.
 function srList() {
   const q = sr.queue;
   $('#srCount').textContent = q.length ? fd(q.length) : '';
+  $('#srClear').hidden = !q.length;
   $('#srList').replaceChildren(
     ...q.map((s, i) =>
       el(
@@ -176,9 +179,12 @@ function wireSongRequest(socket) {
       ),
     );
   seg($('#srPer'), 'srPer', SR_PER, fd);
+  seg($('#srQueueLimit'), 'srQueueLimit', SR_QUEUE, fd);
   seg($('#srMax'), 'srMax', SR_MAX, (v) => tpl(S.panel.srMinutes, { n: fd(v) }));
   $$('[name=srPer]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { perViewer: Number(r.value) })));
+  $$('[name=srQueueLimit]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { queueLimit: Number(r.value) })));
   $$('[name=srMax]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { maxMinutes: Number(r.value) })));
+  twoClick($('#srClear'), $('#srClear span'), S.panel.clipqClear, S.panel.clipqClearSure, () => srAct('POST', '/api/songrequest/clear'));
   $('#srCmds').replaceChildren(
     ...S.panel.srCmds.flatMap(([code, text]) => [el('dt', {}, el('code', { dir: 'ltr', textContent: code })), el('dd', { textContent: text })]),
   );

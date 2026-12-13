@@ -9271,6 +9271,14 @@ button.sr-pp svg {
   gap: 6px;
   min-width: 150px;
 }
+/* The queue's head: its name, then the count and Clear queue at the end. */
+.sr-qhead #srCount {
+  margin-inline-start: auto;
+}
+.sr-qhead button.bt-pbn {
+  align-self: center;
+  margin-inline-start: 10px;
+}
 /* YouTube's own page (a video it won't embed): Electron's <webview> keeps its own display: flex. */
 .cq-media webview {
   width: 100%;

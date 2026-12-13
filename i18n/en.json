@@ -369,6 +369,7 @@
     "srEmptyOff": "Requests are off. Turn them on and songs from chat line up here.",
     "srSettings": "Settings",
     "srPer": "Songs per viewer in the queue",
+    "srQueueLimit": "Queue limit",
     "srMax": "Longest song",
     "srMinutes": "{n} min",
     "srCommands": "Commands",
