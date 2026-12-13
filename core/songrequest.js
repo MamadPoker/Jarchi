@@ -3,7 +3,7 @@
 // video; a song's title and length always come from its video page. The songs play one after the other in the panel's
 // player; Pause / Play, the volume and Skip live here, so mods' chat commands reach it too. Settings are kept in
 // data/songrequest.json like ClipQ's; the queue and the on / off switch only while Jarchi runs. Song Request and ClipQ
-// never run together: turning one on turns the other off.
+// never run together: turning one on turns the other off. Off, chat gets nothing from it: no command, no reply.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
@@ -12,16 +12,42 @@ const store = require('./store');
 const { bus } = require('./events');
 const clipq = require('./clipq');
 
+// Every reply TheJarchi gives in chat, all here: change a text, or delete its line and that reply is never sent.
+// {user}: the viewer it answers.
+const TEXT = {
+  added: '@{user} added: {title} (#{pos} in queue)',
+  repeat: '@{user} that song is already in the queue',
+  tooMany: '@{user} you already have {n} songs in the queue',
+  queueFull: '@{user} the queue is full',
+  long: '@{user} that song is longer than {n} min',
+  notFound: "@{user} couldn't find it, send a YouTube link",
+  notYouTube: '@{user} only YouTube links work',
+  now: 'Now playing: {title} (requested by {user})',
+  nothing: 'Nothing is playing right now',
+  next: 'Up next: {list}',
+  nextSong: '{n}. {title}', // each of the 3 songs in Up next's {list}
+  empty: 'The queue is empty',
+  removed: '@{user} removed your last request',
+  noneMine: '@{user} you have no song in the queue',
+  modsOnly: '@{user} only mods can use !{cmd}',
+  skipped: 'Skipped',
+  volume: 'Volume: {n}%',
+  paused: 'Paused',
+  playing: 'Playing',
+  cantPlay: "Couldn't play {title}, skipping",
+};
+
 const FILE = path.join(DATA_DIR, 'songrequest.json');
-// perViewer: songs one viewer can have in the queue (the one playing counts), 0 = no limit. maxMinutes: the longest
-// song, 0 = no limit. volume: the player's, 0-100 (the panel's slider and mods' !vol).
-const DEFAULTS = { perViewer: 2, maxMinutes: 6, volume: 60 };
+// perViewer: songs one viewer can have in the queue (the one playing counts), 0 = no limit. queueLimit: songs waiting
+// (not the one playing), 0 = no limit. maxMinutes: the longest song, 0 = no limit. volume: the player's, 0-100 (the
+// panel's slider and mods' !vol).
+const DEFAULTS = { perViewer: 2, queueLimit: 100, maxMinutes: 6, volume: 60 };
 const RULES = {
   perViewer: (v) => [1, 2, 3, 5, 0].includes(v),
+  queueLimit: (v) => [25, 50, 100, 0].includes(v),
   maxMinutes: (v) => [4, 6, 10, 0].includes(v),
   volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100,
 };
-const MAX = 200; // songs waiting: a flood of requests stops here
 const MOD = ['skip', 'vol', 'pause', 'play']; // the mods' (and the streamer's) commands; !sr, !song, !queue, !wrongsong are everyone's
 const bad = () => Object.assign(new Error('bad_request'), { status: 400, code: 'bad_request' });
 
@@ -45,30 +71,14 @@ function update(patch) {
 }
 
 // ---------- TheJarchi's replies ----------
-// Every reply goes through say(). For now it only logs it: the bot plugs in here later. Kick only: a Twitch viewer's
-// request works the same but gets no reply. m: the chat message it answers (none: Jarchi's own news, on Kick).
-const TEXT = {
-  added: '@{user} added: {title} (#{pos} in queue)',
-  repeat: '@{user} that song is already in the queue',
-  full: '@{user} you already have {n} songs in the queue',
-  long: '@{user} that song is longer than {n} min',
-  notFound: "@{user} couldn't find it, send a YouTube link",
-  notYouTube: '@{user} only YouTube links work',
-  off: 'Song requests are off right now',
-  now: 'Now playing: {title} (requested by {user})',
-  next: 'Up next: {list}',
-  removed: '@{user} removed your last request',
-  modsOnly: '@{user} only mods can use !{cmd}',
-  skipped: 'Skipped',
-  volume: 'Volume: {n}%',
-  paused: 'Paused',
-  playing: 'Playing',
-  cantPlay: "Couldn't play {title}, skipping",
-};
+// Every reply goes through say(), its text from TEXT (top). For now it only logs it: the bot plugs in here later. Kick
+// only: a Twitch viewer's request works the same but gets no reply. Requests off: nothing at all. m: the chat message
+// it answers (none: Jarchi's own news, on Kick).
+const fill = (key, vars) => TEXT[key]?.replace(/\{(\w+)\}/g, (x, k) => String(vars[k]));
 function say(m, key, vars = {}) {
-  if (m && m.platform !== 'kick') return;
-  const all = { user: m?.user.name, ...vars };
-  console.log(`[song request] ${TEXT[key].replace(/\{(\w+)\}/g, (x, k) => String(all[k]))}`);
+  if (!on || (m && m.platform !== 'kick')) return;
+  const text = fill(key, { user: m?.user.name, ...vars });
+  if (text) console.log(`[song request] ${text}`);
 }
 
 // ---------- YouTube ----------
@@ -168,20 +178,20 @@ function linkOf(word) {
 const who = (by) => `${by.platform}:${by.login}`;
 const mine = (by) => [now, ...queue].filter((s) => s && who(s.by) === who(by));
 async function request(m, text) {
-  if (!on) return say(m, 'off');
   const s = get(),
     by = { platform: m.platform, login: m.user.login, name: m.user.name || m.user.login };
-  if (s.perViewer && mine(by).length >= s.perViewer) return say(m, 'full', { n: s.perViewer }); // before asking YouTube
+  // The limits before asking YouTube, and again once it answered: other requests may have come in meanwhile.
+  if (s.perViewer && mine(by).length >= s.perViewer) return say(m, 'tooMany', { n: s.perViewer });
+  if (s.queueLimit && queue.length >= s.queueLimit) return say(m, 'queueFull');
   const link = linkOf(text.split(/\s+/)[0]);
   if (link?.kind === 'other') return say(m, 'notYouTube');
   const found = link ? link.vid && (await video(link.vid)) : text && (await search(text));
   if (!found) return say(m, 'notFound');
-  // Again now that YouTube answered: the switch, or another request of this viewer's, may have changed meanwhile.
-  if (!on) return say(m, 'off');
+  if (!on) return; // switched off meanwhile
   if ([now, ...queue].some((x) => x?.vid === found.vid)) return say(m, 'repeat');
-  if (s.perViewer && mine(by).length >= s.perViewer) return say(m, 'full', { n: s.perViewer });
+  if (s.perViewer && mine(by).length >= s.perViewer) return say(m, 'tooMany', { n: s.perViewer });
   if (s.maxMinutes && found.secs > s.maxMinutes * 60) return say(m, 'long', { n: s.maxMinutes });
-  if (queue.length >= MAX) return;
+  if (s.queueLimit && queue.length >= s.queueLimit) return say(m, 'queueFull');
   const item = { id: randomUUID(), ...found, by, at: Date.now() };
   if (now) queue.push(item);
   else now = item; // an empty player: it plays at once (unless paused)
@@ -189,8 +199,8 @@ async function request(m, text) {
   changed();
 }
 
-// On / off. On closes ClipQ's queue and plays again; ClipQ opening turns this off and pauses the song (below). Off only
-// stops the requests: what's playing goes on.
+// On / off. On closes ClipQ's queue and plays again; ClipQ opening turns this off and pauses the song (below). Off stops
+// chat's requests and commands: what's playing goes on, and the page's buttons still work.
 function setOn(v) {
   if (v && clipq.state().open) clipq.setOpen(false);
   on = v;
@@ -216,6 +226,8 @@ function remove(id) {
   queue = queue.filter((s) => s.id !== id);
   return changed();
 }
+// Clear queue: the songs waiting go, the one playing plays on (like ClipQ's).
+const clear = () => ((queue = []), changed());
 // The panel couldn't play it, not even in YouTube's own page: chat hears why, then the next one.
 function failed(id) {
   if (!now || now.id !== id) return state();
@@ -227,20 +239,19 @@ function failed(id) {
 function command(m, cmd, arg) {
   if (MOD.includes(cmd) && !clipq.isMod(m)) return say(m, 'modsOnly', { cmd });
   if (cmd === 'sr') return request(m, arg);
-  if (cmd === 'song' && now) say(m, 'now', { title: now.title, user: now.by.name });
-  else if (cmd === 'queue' && queue.length)
-    say(m, 'next', {
+  if (cmd === 'song') say(m, now ? 'now' : 'nothing', now ? { title: now.title, user: now.by.name } : {});
+  else if (cmd === 'queue')
+    say(m, queue.length ? 'next' : 'empty', {
       list: queue
         .slice(0, 3)
-        .map((s, i) => `${i + 1}. ${s.title}`)
+        .map((s, i) => fill('nextSong', { n: i + 1, title: s.title }))
         .join(' '),
     });
   else if (cmd === 'wrongsong') {
     const last = mine({ platform: m.platform, login: m.user.login }).at(-1); // the queue is in the order they came
-    if (last) {
-      remove(last.id);
-      say(m, 'removed');
-    }
+    if (!last) return say(m, 'noneMine');
+    remove(last.id);
+    say(m, 'removed');
   } else if (cmd === 'skip' && now) {
     next();
     say(m, 'skipped');
@@ -253,15 +264,13 @@ function command(m, cmd, arg) {
     say(m, cmd === 'play' ? 'playing' : 'paused');
   }
 }
-// Song Request's commands, only while it's on (off, !sr gets told so): ClipQ has a !skip of its own.
+// Song Request's commands, only while it's on: off, none works and chat hears nothing (ClipQ has a !skip of its own).
 function heard(m) {
-  if (m.test || m.kind !== 'message' || !m.user?.login) return;
+  if (!on || m.test || m.kind !== 'message' || !m.user?.login) return;
   const [, cmd = '', arg = ''] = /^!(\w+)(?:\s+(.*))?$/s.exec(m.text.trim()) ?? [],
     c = cmd.toLowerCase();
-  if (![...MOD, 'sr', 'song', 'queue', 'wrongsong'].includes(c)) return;
-  if (on) return command(m, c, arg.trim()); // !sr: done once YouTube answered
-  if (c === 'sr') say(m, 'off');
+  if ([...MOD, 'sr', 'song', 'queue', 'wrongsong'].includes(c)) return command(m, c, arg.trim()); // !sr: done once YouTube answered
 }
 bus.on('chat', heard);
 
-module.exports = { get, update, state, setOn, setPlaying, next, remove, failed, heard, resultsHtml, videoHtml, linkOf, events };
+module.exports = { get, update, state, setOn, setPlaying, next, remove, clear, failed, heard, resultsHtml, videoHtml, linkOf, events };

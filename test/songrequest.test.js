@@ -1,7 +1,7 @@
 // Song Request (core/songrequest.js): reading YouTube's results and video pages, which !sr words are links, the queue
-// chat fills while it's on (repeats, the limit per viewer, the longest song, other sites), everyone's commands and the
-// mods' (a viewer gets "only mods"), TheJarchi's replies (Kick only), and Song Request and ClipQ turning each other off.
-// Nothing goes out: YouTube's pages are made here.
+// chat fills while it's on (repeats, the limits per viewer and of the queue, the longest song, other sites), Clear
+// queue, everyone's commands and the mods' (a viewer gets "only mods"), TheJarchi's replies (Kick only, none at all
+// while off), and Song Request and ClipQ turning each other off. Nothing goes out: YouTube's pages are made here.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,6 +19,7 @@ const VIDEOS = {
   live0000001: ['Live now', 0],
   wwwwwwwwww1: ['Page only', 100],
 };
+for (let i = 0; i < 30; i++) VIDEOS[`q${String(i).padStart(10, '0')}`] = [`Q${i}`, 100]; // enough to fill a queue
 const SEARCH = { 'song one': ['aaaaaaaaaa1'], 'song two': ['aaaaaaaaaa2'], long: ['llllllllll1'], live: ['live0000001', 'aaaaaaaaaa3'] };
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const watchPage = (id, [title, secs]) =>
@@ -67,7 +68,7 @@ const heard = async (fn) => {
 function fresh(settings = {}) {
   sr.setOn(false);
   while (sr.state().now) sr.next();
-  sr.update({ perViewer: 0, maxMinutes: 0, volume: 60, ...settings });
+  sr.update({ perViewer: 0, queueLimit: 0, maxMinutes: 0, volume: 60, ...settings });
   sr.setOn(true);
 }
 
@@ -112,7 +113,7 @@ test('!sr words: YouTube video links any way they are written, other YouTube lin
 test('!sr: a name or a link, only while on; repeats, the limit per viewer, the longest song and other sites are refused', async () => {
   fresh({ perViewer: 2, maxMinutes: 6 });
   sr.setOn(false);
-  assert.deepEqual(await heard(() => ask('!sr song one')), ['Song requests are off right now']);
+  assert.deepEqual(await heard(() => ask('!sr song one')), []); // off: no song, no reply
   assert.deepEqual(titles(), []);
   sr.setOn(true);
   assert.deepEqual(await heard(() => ask('!sr song one')), ['@viewer added: Song "One" <b>} (#1 in queue)']); // the player was empty
@@ -133,6 +134,18 @@ test('!sr: a name or a link, only while on; repeats, the limit per viewer, the l
   assert.deepEqual(await heard(() => ask('hello !sr song one')), []); // not a command
 });
 
+test('the queue limit counts the songs waiting; Clear queue empties it, the song playing plays on', async () => {
+  fresh({ queueLimit: 25 });
+  for (let i = 0; i < 26; i++) await ask(`!sr https://youtu.be/q${String(i).padStart(10, '0')}`, `v${i}`);
+  assert.equal(sr.state().queue.length, 25);
+  assert.deepEqual(await heard(() => ask('!sr song one')), ['@viewer the queue is full']);
+  assert.throws(() => sr.update({ queueLimit: 10 }), /bad_request/);
+  sr.update({ queueLimit: 0 }); // no limit
+  assert.deepEqual(await heard(() => ask('!sr song one')), ['@viewer added: Song "One" <b>} (#26 in queue)']);
+  sr.clear();
+  assert.deepEqual(titles(), ['Q0']);
+});
+
 test("a name skips streams live now; a link YouTube's results don't show is read from the video's own page", async () => {
   fresh();
   assert.deepEqual(await heard(() => ask('!sr live')), ['@viewer added: Song Three (#1 in queue)']);
@@ -140,20 +153,34 @@ test("a name skips streams live now; a link YouTube's results don't show is read
   assert.deepEqual(await heard(() => ask('!sr https://youtu.be/live0000001')), ["@viewer couldn't find it, send a YouTube link"]);
 });
 
-test("!song, !queue and !wrongsong (a viewer's own last song only)", async () => {
+test("!song, !queue and !wrongsong (a viewer's own last song only), with nothing there too", async () => {
   fresh();
+  assert.deepEqual(await heard(() => ask('!song')), ['Nothing is playing right now']);
+  assert.deepEqual(await heard(() => ask('!queue')), ['The queue is empty']);
   await ask('!sr song one');
+  assert.deepEqual(await heard(() => ask('!queue')), ['The queue is empty']); // only the one playing
   await ask('!sr song two', 'other');
   await ask('!sr https://youtu.be/aaaaaaaaaa3');
   assert.deepEqual(await heard(() => ask('!song', 'x')), ['Now playing: Song "One" <b>} (requested by viewer)']);
   assert.deepEqual(await heard(() => ask('!queue', 'x')), ['Up next: 1. Song Two 2. Song Three']);
-  assert.deepEqual(await heard(() => ask('!wrongsong', 'x')), []); // nothing of theirs
+  assert.deepEqual(await heard(() => ask('!wrongsong', 'x')), ['@x you have no song in the queue']);
   assert.deepEqual(await heard(() => ask('!wrongsong')), ['@viewer removed your last request']);
   assert.deepEqual(titles(), ['Song "One" <b>}', 'Song Two']);
   assert.deepEqual(await heard(() => ask('!wrongsong')), ['@viewer removed your last request']); // the one playing: the next one plays
   assert.deepEqual(titles(), ['Song Two']);
+});
+
+test("requests off: no command works, not even a mod's, and TheJarchi says nothing", async () => {
+  fresh();
+  await ask('!sr song one');
+  await ask('!sr song two');
   sr.setOn(false);
-  assert.deepEqual(await heard(() => ask('!song')), []); // off: only !sr is answered
+  for (const c of ['!song', '!queue', '!wrongsong', '!sr song three']) assert.deepEqual(await heard(() => ask(c)), [], c);
+  for (const c of ['!skip', '!vol 5', '!pause']) assert.deepEqual(await heard(() => mod(c)), [], c);
+  assert.deepEqual(titles(), ['Song "One" <b>}', 'Song Two']);
+  assert.deepEqual([sr.state().playing, sr.state().settings.volume], [true, 60]);
+  assert.deepEqual(await heard(() => sr.failed(sr.state().now.id)), []); // the page's player still goes on, quietly
+  assert.deepEqual(titles(), ['Song Two']);
 });
 
 test('mods\' commands: a viewer gets "only mods"; !skip, !vol (Persian digits too), !pause, !play', async () => {
@@ -209,13 +236,14 @@ test("Song Request and ClipQ never run together; ClipQ's !skip is Song Request's
 });
 
 test('settings: kept in songrequest.json, one bad field changes nothing', () => {
-  sr.update({ perViewer: 5, maxMinutes: 10, volume: 25 });
+  sr.update({ perViewer: 5, queueLimit: 50, maxMinutes: 10, volume: 25 });
   assert.throws(() => sr.update({ perViewer: 4 }), /bad_request/);
   assert.throws(() => sr.update({ maxMinutes: 6, volume: 101 }), /bad_request/);
   assert.throws(() => sr.update({ other: 1 }), /bad_request/);
-  assert.deepEqual(sr.get(), { perViewer: 5, maxMinutes: 10, volume: 25 });
+  assert.deepEqual(sr.get(), { perViewer: 5, queueLimit: 50, maxMinutes: 10, volume: 25 });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'songrequest.json'), 'utf8')), {
     perViewer: 5,
+    queueLimit: 50,
     maxMinutes: 10,
     volume: 25,
   });
