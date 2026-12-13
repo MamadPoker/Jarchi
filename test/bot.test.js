@@ -2,8 +2,8 @@
 // every streamer; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
 // bot can't be reached; crypto tips; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
-// link posted by TheJarchi or else the streamer's own account. And the Bot page's own text check (panel/js/bot.js
-// botWhy), run here as it is.
+// link posted by TheJarchi or else the streamer's own account; Song Request's replies, made safe for the bot. And the Bot
+// page's own text check (panel/js/bot.js botWhy), run here as it is.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -38,7 +38,8 @@ function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } =
 // The relay hands out tickets, the bot a key for each (the newest one only works) and takes events.
 // down: no answer at all; tunnel: Cloudflare's own page (the tunnel isn't connected); hold: an answer that never comes.
 // live: what Kick says about the stream (null: no answer). skip: the bot takes events but doesn't post them (why).
-const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null, skip: '' };
+// refuse: the bot answers events with 400 bad_text.
+const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null, skip: '', refuse: false };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url),
     at = `${init.method ?? 'GET'} ${u.origin}${u.pathname}`,
@@ -60,6 +61,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (at === `GET ${BOT}/v1/settings`) return json(SETTINGS);
   if (at === `PUT ${BOT}/v1/settings`)
     return JSON.stringify(JSON.parse(init.body)).includes('http') ? json({ error: 'bad_text', type: 'follow', why: 'link' }, 400) : json(SETTINGS);
+  if (at === `POST ${BOT}/v1/events` && fake.refuse) return json({ error: 'bad_text', why: 'link' }, 400);
   if (at === `POST ${BOT}/v1/events`) return (fake.events.push(JSON.parse(init.body)), json({ ok: true, ...(fake.skip && { skipped: fake.skip }) }, 202));
   return json({ error: 'not_found' }, 404);
 };
@@ -310,6 +312,47 @@ test("a crypto tip: the donor's name (null when hidden) and the amount in USDT, 
   donate({ name: 'Off', amount: '3' });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(fake.events.length, n + 2);
+});
+
+test("Song Request's replies: only { type: 'sr', text }, made safe for the bot's check; a refused or skipped one is dropped", async () => {
+  const { bot } = start();
+  await bot.setOn(true);
+  const n = fake.events.length,
+    tries = () => fake.asked.filter((a) => a === `POST ${BOT}/v1/events`).length,
+    quiet = () => new Promise((r) => setTimeout(r, 20));
+  bot.songReply('@viewer added: Mr.Brightside\nby The.Killers 2.Remix, Mr. Jones (#1 in queue)');
+  bot.songReply('!skip it\r\n\tnow');
+  bot.songReply(' /ban');
+  bot.songReply(`${'x'.repeat(299)}😀 and more`); // the emoji at 300 would be cut in half
+  bot.songReply(' ! ');
+  await until(() => fake.events.length === n + 4);
+  await quiet();
+  assert.deepEqual(fake.events.slice(n), [
+    { type: 'sr', text: '@viewer added: Mr. Brightside by The. Killers 2. Remix, Mr. Jones (#1 in queue)' },
+    { type: 'sr', text: 'skip it now' },
+    { type: 'sr', text: 'ban' },
+    { type: 'sr', text: 'x'.repeat(299) },
+  ]);
+
+  // 400 from the bot, or 202 skipped (its rate, busy): sent once, never again.
+  for (const mode of ['refuse', 'skip']) {
+    const t = tries();
+    if (mode === 'refuse') fake.refuse = true;
+    else fake.skip = 'rate';
+    bot.songReply('Up next: 1. Song');
+    await until(() => tries() === t + 1);
+    fake.refuse = false;
+    fake.skip = '';
+    await quiet();
+    assert.equal(tries(), t + 1, mode);
+  }
+
+  // The main switch off: nothing goes.
+  await bot.setOn(false);
+  const t = tries();
+  bot.songReply('Skipped');
+  await quiet();
+  assert.equal(tries(), t);
 });
 
 test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {

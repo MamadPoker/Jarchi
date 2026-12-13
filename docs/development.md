@@ -21,7 +21,7 @@ core/secrets.js      the Kick and Twitch tokens sealed at rest (installed app), 
 core/pay.js          Jarchi Pay (the Crypto page): only its public app API; its token sealed in data/pay.json, never plain (a dev run keeps it in memory)
 core/bot.js          TheJarchi, the chat bot (bot.jarchi.app, the Bot page): a relay ticket for its key, sealed in data/bot.json, never plain; sends it the Kick events without the alert waiting, the stream starting or ending, and the Song Battle link to post
 core/battle.js       Jarchi Battle (the Song Battle page): only its app API; its key sealed in data/battle.json like the logins; runs a live battle (bracket, chat votes, the timer), saved there with vote counts only
-core/songrequest.js  Song Request: !sr from chat (a YouTube link, or a name looked up on YouTube's results page), the queue, mods' commands, TheJarchi's replies (logged for now)
+core/songrequest.js  Song Request: !sr from chat (a YouTube link, or a name looked up on YouTube's results page), the queue, mods' commands, TheJarchi's replies (posted through core/bot.js)
 core/qr.js           the Song Battle link's QR code, made here as an SVG (the link never goes to a QR service)
 core/chat.js         runs the chat connectors, adds 7TV emotes, test messages
 core/seventv.js      7TV emote sets (cached)

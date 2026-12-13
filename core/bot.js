@@ -1,7 +1,7 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
 // Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
-// ending, the Song Battle link to post); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never
-// leaves this PC.
+// ending, the Song Battle link to post; Song Request's replies are the one message Jarchi writes itself); the bot writes
+// the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -140,6 +140,23 @@ pay.events.on('donation', (a) => {
   if (!a.test && Number(a.amount) > 0) send({ type: 'tip', name: a.user || null, amount: Number(a.amount), currency: 'USDT' });
 });
 
+// Song Request's replies (core/songrequest.js say(), only to Kick chat's requests): the line as it's posted, made safe
+// for the bot's own check first. One line of at most 300 characters, not starting with ! or / (a command), and a dot
+// with a letter after it and a letter or a digit before ("Mr.Brightside", "2.Remix") gets a space after it: the bot
+// takes that for a link (panel/js/bot.js BOT_LINK). Sent like an event: dropped when the bot can't post it, never sent
+// again, and nothing else posts it instead.
+/** @param {string} text */
+function songReply(text) {
+  let t = String(text)
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .replace(/([\p{L}\p{N}])\.(?=\p{L})/gu, '$1. ')
+    .replace(/^[\s!/]+/, '')
+    .slice(0, 300);
+  if (/[\uD800-\uDBFF]$/.test(t)) t = t.slice(0, -1); // not half an emoji
+  t = t.trimEnd();
+  if (t) send({ type: 'sr', text: t });
+}
+
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
 // 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
 // it never comes, Kick is also asked every CHECK_MS: the first answer after Jarchi starts, the switch goes on or another
@@ -221,4 +238,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream, battleLink };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, songReply };
