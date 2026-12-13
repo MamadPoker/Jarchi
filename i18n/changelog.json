@@ -5,12 +5,12 @@
     "en": [
       "Viewer count: the Twitch logo on the Comic sticker and in the Angled bar's square is now drawn right, centered and the same size as the Kick logo",
       "Channel points: a new page in the sidebar under Content. Channel points for Kick and Twitch are coming soon, and you'll choose what each reward does",
-      "Song Request: a new page under Content. Viewers add YouTube songs from Kick or Twitch chat with !sr and a link or the song's name, and they play inside Jarchi. You choose how many songs each viewer can have in the queue and the longest song, and mods can use !skip, !vol, !pause and !play. Song Request and ClipQ never run together: turning one on turns the other off"
+      "Song Request: a new page under Content. Viewers add YouTube songs from Kick or Twitch chat with !sr and a link or the song's name, and they play inside Jarchi. You choose how many songs each viewer can have in the queue and the longest song, and mods can use !skip, !vol, !pause and !play. With the chat bot on, TheJarchi answers requests in Kick chat. Song Request and ClipQ never run together: turning one on turns the other off"
     ],
     "fa": [
       "تعداد بیننده: لوگوی Twitch روی استیکر «کمیک» و تو مربع «نوار اریب» حالا درست کشیده می‌شه، وسط و هم‌اندازه‌ی لوگوی Kick",
       "چنل پوینت: یه صفحه‌ی جدید تو منوی کناری زیر «محتوا». چنل پوینت کیک و توییچ به‌زودی میاد و خودتون انتخاب می‌کنید هر جایزه چیکار کنه",
-      "درخواست آهنگ: یه صفحه‌ی جدید زیر «محتوا». بیننده‌ها با !sr و لینک یوتیوب یا اسم آهنگ، از چت کیک یا توییچ آهنگ اضافه می‌کنن و آهنگ‌ها تو جارچی پخش می‌شن. خودتون انتخاب می‌کنید هر بیننده چند تا آهنگ تو صف داشته باشه و طولانی‌ترین آهنگ چقدر باشه، و مودها می‌تونن از !skip، !vol، !pause و !play استفاده کنن. درخواست آهنگ و ClipQ هیچ‌وقت با هم کار نمی‌کنن: روشن کردن یکی اون یکی رو خاموش می‌کنه"
+      "درخواست آهنگ: یه صفحه‌ی جدید زیر «محتوا». بیننده‌ها با !sr و لینک یوتیوب یا اسم آهنگ، از چت کیک یا توییچ آهنگ اضافه می‌کنن و آهنگ‌ها تو جارچی پخش می‌شن. خودتون انتخاب می‌کنید هر بیننده چند تا آهنگ تو صف داشته باشه و طولانی‌ترین آهنگ چقدر باشه، و مودها می‌تونن از !skip، !vol، !pause و !play استفاده کنن. وقتی ربات چت روشنه، TheJarchi تو چت کیک به درخواست‌ها جواب می‌ده. درخواست آهنگ و ClipQ هیچ‌وقت با هم کار نمی‌کنن: روشن کردن یکی اون یکی رو خاموش می‌کنه"
     ]
   },
   {

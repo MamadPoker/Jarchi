@@ -1,7 +1,8 @@
 // Song Request (core/songrequest.js): reading YouTube's results and video pages, which !sr words are links, the queue
 // chat fills while it's on (repeats, the limits per viewer and of the queue, the longest song, other sites), Clear
-// queue, everyone's commands and the mods' (a viewer gets "only mods"), TheJarchi's replies (Kick only, none at all
-// while off), and Song Request and ClipQ turning each other off. Nothing goes out: YouTube's pages are made here.
+// queue, everyone's commands and the mods' (a viewer gets "only mods"), TheJarchi's replies (only to what Kick chat
+// asked, none at all while off), and Song Request and ClipQ turning each other off. Nothing goes out: YouTube's pages
+// are made here, and the bot is a stand-in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -48,9 +49,8 @@ global.fetch = async (url) => {
   if (u.pathname === '/results') return { ok: true, text: async () => resultsPage(found.map((id) => lockup(id))) };
   return { ok: false }; // ClipQ's YouTube titles
 };
-const said = [];
-const log = console.log;
-console.log = (...a) => (String(a[0]).startsWith('[song request] ') ? said.push(String(a[0]).slice(15)) : log(...a));
+const said = []; // the lines handed to TheJarchi to post (core/bot.js has its own tests)
+require('../core/bot').songReply = (text) => said.push(text);
 
 const sr = require('../core/songrequest');
 const clipq = require('../core/clipq');
@@ -204,16 +204,18 @@ test('mods\' commands: a viewer gets "only mods"; !skip, !vol (Persian digits to
   assert.deepEqual(titles(), []);
 });
 
-test("a song that can't play: chat hears it, the next one plays; Next only from the song the window was on", async () => {
+test("a song that can't play: Kick chat hears it (not for a Twitch viewer's), the next one plays; Next only from the song the window was on", async () => {
   fresh();
   await ask('!sr song one');
-  await ask('!sr song two');
+  await ask('!sr song two', 'tw', 'twitch');
   const first = sr.state().now.id;
   assert.deepEqual(await heard(() => sr.failed('not-it')), []);
   assert.deepEqual(await heard(() => sr.failed(first)), ['Couldn\'t play Song "One" <b>}, skipping']);
   assert.deepEqual(titles(), ['Song Two']);
   sr.next(first); // a second window that saw the first one end
   assert.deepEqual(titles(), ['Song Two']);
+  assert.deepEqual(await heard(() => sr.failed(sr.state().now.id)), []); // the Twitch viewer's
+  assert.deepEqual(titles(), []);
 });
 
 test("Song Request and ClipQ never run together; ClipQ's !skip is Song Request's while it is on", async () => {

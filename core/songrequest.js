@@ -11,6 +11,7 @@ const { DATA_DIR } = require('./config');
 const store = require('./store');
 const { bus } = require('./events');
 const clipq = require('./clipq');
+const bot = require('./bot');
 
 // Every reply TheJarchi gives in chat, all here: change a text, or delete its line and that reply is never sent.
 // {user}: the viewer it answers.
@@ -71,14 +72,15 @@ function update(patch) {
 }
 
 // ---------- TheJarchi's replies ----------
-// Every reply goes through say(), its text from TEXT (top). For now it only logs it: the bot plugs in here later. Kick
-// only: a Twitch viewer's request works the same but gets no reply. Requests off: nothing at all. m: the chat message
-// it answers (none: Jarchi's own news, on Kick).
+// Every reply goes through say(), its text from TEXT (top), and TheJarchi posts it in the Kick chat (core/bot.js
+// songReply: only while the Bot page's main switch is on; when the bot can't, nothing does). Only what came from Kick
+// chat gets one: a Twitch viewer's request works the same, quietly. Requests off: nothing at all. m: the chat message
+// it answers, or for Jarchi's own news (a song that couldn't play) that song's request.
 const fill = (key, vars) => TEXT[key]?.replace(/\{(\w+)\}/g, (x, k) => String(vars[k]));
 function say(m, key, vars = {}) {
-  if (!on || (m && m.platform !== 'kick')) return;
-  const text = fill(key, { user: m?.user.name, ...vars });
-  if (text) console.log(`[song request] ${text}`);
+  if (!on || m.platform !== 'kick') return;
+  const text = fill(key, { user: m.user.name, ...vars });
+  if (text) bot.songReply(text);
 }
 
 // ---------- YouTube ----------
@@ -228,10 +230,11 @@ function remove(id) {
 }
 // Clear queue: the songs waiting go, the one playing plays on (like ClipQ's).
 const clear = () => ((queue = []), changed());
-// The panel couldn't play it, not even in YouTube's own page: chat hears why, then the next one.
+// The panel couldn't play it, not even in YouTube's own page: chat hears why (when Kick chat asked for it), then the
+// next one.
 function failed(id) {
   if (!now || now.id !== id) return state();
-  say(null, 'cantPlay', { title: now.title });
+  say({ platform: now.by.platform, user: now.by }, 'cantPlay', { title: now.title });
   return next();
 }
 
