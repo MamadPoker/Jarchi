@@ -26,25 +26,54 @@ function renderProfile() {
 }
 
 // The desktop app's updates (electron/preload.js; nothing in a browser or with `npm run app`): { ready, installed }
-// from electron/main.js. ready = a downloaded update { version, notes }: the banner (until its ✕ or Restart now, once
-// per version: remembered under jarchi.updateClosed), the profile chip's gold dot and its menu's Restart. installed =
-// the update Jarchi just came from: What's new opens by itself, once. check (the installed app only): what About's
-// Check for updates came to, shown next to it; a downloaded update puts its Restart there instead.
+// from electron/main.js. ready = a downloaded update { version, notes }: its dialog (showUpdate), the profile chip's
+// gold dot and its menu's Restart. installed = the update Jarchi just came from: What's new opens by itself, once.
+// check (the installed app only): what About's Check for updates came to, shown next to it; a downloaded update puts its
+// Restart there instead.
 let update = {};
-const closeUpdateBar = () => remember.set('jarchi.updateClosed', update.ready.version);
 function renderUpdate() {
   const { ready, check } = update;
-  $('#updateBar').hidden = !ready || remember.get('jarchi.updateClosed') === ready.version;
   $('#updateDot').hidden = $('#menuUpdate').hidden = $('#aboutRestart').hidden = !ready;
-  if (ready) {
-    $('#updateText').textContent = tpl(S.panel.updateReady, { version: ready.version });
-    $('#menuUpdate span').textContent = $('#aboutRestart').textContent = tpl(S.panel.updateTo, { version: ready.version });
-  }
+  if (ready) $('#menuUpdate span').textContent = $('#aboutRestart').textContent = tpl(S.panel.updateTo, { version: ready.version });
   $('#aboutUpdate').hidden = !check;
   $('#aboutCheck').hidden = !!ready;
   $('#aboutCheck').disabled = check === 'checking' || check === 'downloading';
   $('#aboutCheckText').textContent = (!ready && S.panel[`aboutCheck_${check}`]) || '';
   if (view === 'news') renderNews();
+  showUpdate();
+}
+// A downloaded update's dialog, in the main window only (followUpdates never runs in a pop-out): in the middle, the page
+// behind it dark, blurred and out of reach (showModal), and nothing closes it but Restart now (closedby="none"). Not
+// while the streamer is live on Kick or Twitch (/api/live, asked again every minute): it shows once the stream ends.
+let updateWaits = false;
+async function showUpdate() {
+  const d = $('#updateDialog');
+  if (!update.ready || d.open || updateWaits) return;
+  updateWaits = true;
+  const live = await api('GET', '/api/live').then(
+    (r) => r.live,
+    () => false,
+  );
+  if (live) {
+    setTimeout(() => ((updateWaits = false), showUpdate()), 60e3);
+    return;
+  }
+  updateWaits = false;
+  paintUpdate();
+  d.showModal();
+}
+// The update's version and its first 3 lines of What's new, each with its type's tag; all: every line (its link).
+function paintUpdate(all = false) {
+  const { version, notes } = update.ready,
+    lines = notes[S.lang] ?? [];
+  $('#updateVersion').textContent = `v${version}`;
+  $('#updateNews').replaceChildren(
+    ...lines.slice(0, all ? lines.length : 3).map((s, i) => {
+      const tag = S.panel[`news_${notes.types?.[i]}`];
+      return el('li', {}, tag ? el('b', { className: `update-tag nt-${notes.types[i]}`, textContent: tag }) : '', el('span', { textContent: s }));
+    }),
+  );
+  $('#updateAll').hidden = all || lines.length <= 3;
 }
 function wireUpdate() {
   const app = window.jarchiApp;
@@ -52,20 +81,11 @@ function wireUpdate() {
     ({ version }) => ($('#menuVersion').textContent = tpl(S.panel.appVersion, { version })),
     () => {},
   );
-  $('#updateNotes').onclick = $('#menuNews').onclick = () => select('news');
+  $('#menuNews').onclick = () => select('news');
   if (!app) return;
-  $('#updateRestart').onclick =
-    $('#menuUpdate').onclick =
-    $('#aboutRestart').onclick =
-      () => {
-        closeUpdateBar();
-        app.restart();
-      };
+  $('#updateRestart').onclick = $('#menuUpdate').onclick = $('#aboutRestart').onclick = () => app.restart();
+  $('#updateAll').onclick = () => paintUpdate(true);
   $('#aboutCheck').onclick = () => app.check();
-  $('#updateClose').onclick = () => {
-    closeUpdateBar();
-    renderUpdate();
-  };
 }
 // A dev run (npm start, npm run app) doesn't update itself: core/release.js says when a newer Jarchi is out
 // ({ version, url }, by socket). Its ✕ closes it for this session only (sessionStorage): every start shows it again

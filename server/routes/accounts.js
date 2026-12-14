@@ -17,6 +17,9 @@ module.exports = function register(app) {
   app.get('/api/kick', (req, res) => res.json(kickAccount.status()));
   app.post('/api/kick/connect', async (req, res) => res.json(await kickAccount.login()));
   app.post('/api/kick/disconnect', async (req, res) => res.json(await kickAccount.disconnect()));
+  // Live on Kick or Twitch now? The panel holds a downloaded update's dialog until the stream ends (js/profile.js). An
+  // account that isn't connected, or a platform that doesn't say, counts as not live.
+  app.get('/api/live', async (req, res) => res.json({ live: (await Promise.all([kickAccount.live(), twitchAccount.live()])).includes(true) }));
   // The browser comes back here from Kick's login. Jarchi then swaps the code through the relay and asks Kick's API who this
   // is (both through Jarchi's proxy setting); the page says how that went and why not, in the panel's language. A network
   // failure there also opens the VPN help in the app (core/vpn.js), unless the streamer said No to it before.

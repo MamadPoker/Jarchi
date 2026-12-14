@@ -199,10 +199,11 @@ function open() {
 // Updates, only in the installed app (`npm run app` has none): electron-updater looks for a newer release on GitHub
 // (package.json build.publish, built into the app's app-update.yml: MamadPoker/Jarchi from v1.0.2; v1.0.1 and before
 // look on MamadPoker/Jarchi-releases, which has v1.0.2 too) at start, every 30 minutes and on the About page's Check
-// for updates, and downloads it in the background. It's installed only on Restart (the panel's banner or profile menu,
-// About, or the notification shown while the window is in the tray), never by itself while Jarchi runs; quitting Jarchi
-// installs it without starting it again (electron-updater's autoInstallOnAppQuit).
-// The panel gets { ready, installed } (preload.js): ready = the downloaded update { version, notes: { en, fa } } (its
+// for updates, and downloads it in the background. It's installed only on Restart (the panel's update dialog, which
+// waits for the stream to end, its profile menu, About, or the notification shown while the window is in the tray), never
+// by itself while Jarchi runs; quitting Jarchi installs it without starting it again (electron-updater's
+// autoInstallOnAppQuit).
+// The panel gets { ready, installed } (preload.js): ready = the downloaded update { version, notes: { en, fa, types } } (its
 // release notes, core/changelog.js), installed = the update this copy came from, until the panel has opened What's new.
 // NOTES_FILE carries it over the restart. The installed app's also has check: what Check for updates came to (idle |
 // checking | downloading | latest | error), so the About page shows the button only there.

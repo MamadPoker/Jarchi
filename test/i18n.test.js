@@ -76,7 +76,10 @@ test("What's new: every version in English and Persian, newest first; this versi
   }
   const mine = log.find((c) => c.version === JSON.parse(read('package.json')).version);
   assert.ok(mine, "package.json's version has its notes (build/notes.js needs them)");
-  assert.deepEqual(parse(text(mine)), { en: mine.en, fa: mine.fa }); // what an installed app reads back from the update
+  assert.deepEqual(parse(text(mine)), { en: mine.en, fa: mine.fa, types: mine.types }); // what an installed app reads back from the update
+  const empty = { en: ['a', 'b'], fa: ['آ', 'ب'], types: ['fix', ''] }; // a line without a type keeps its place
+  assert.deepEqual(parse(text(empty)), empty);
+  assert.deepEqual(parse(text({ en: ['a'], fa: ['آ'] })), { en: ['a'], fa: ['آ'] }); // older notes: no types
 });
 
 test('release: the Unreleased entry gets the version under a new empty one; the rest of changelog.json stays as it is', () => {
