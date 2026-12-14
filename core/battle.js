@@ -23,6 +23,7 @@ const { bus } = require('./events');
 const store = require('./store');
 const settings = require('./settings');
 const stats = require('./stats');
+const { randInt } = require('./fair');
 
 const BATTLE = process.env.JARCHI_BATTLE_URL || 'https://battle.jarchi.app';
 const FILE = path.join(DATA_DIR, 'battle.json');
@@ -299,10 +300,10 @@ async function cancel() {
 // The bracket: rounds of matches [song A, song B, winner 0 | 1 | null, votes A, votes B] (song ids), as Jarchi Battle
 // keeps it. The first round has half the next power of two matches; a song without a rival (a bye) goes through by
 // itself, every other match first, so two byes meet in the second round only when more than half are byes.
-function bracketFor(ids, rnd = Math.random) {
+function bracketFor(ids) {
   ids = [...ids];
   for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
+    const j = randInt(i + 1);
     [ids[i], ids[j]] = [ids[j], ids[i]];
   }
   let n = 2;

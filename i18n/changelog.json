@@ -1,12 +1,14 @@
 [
   {
     "version": "unreleased",
-    "types": ["improve"],
+    "types": ["improve", "improve"],
     "en": [
-      "Updates: when a new version is downloaded, Jarchi shows it in the middle of the window with what's new and a Restart now button. If you're live on Kick or Twitch, it waits until your stream ends"
+      "Updates: when a new version is downloaded, Jarchi shows it in the middle of the window with what's new and a Restart now button. If you're live on Kick or Twitch, it waits until your stream ends",
+      "Fair picks: the Giveaway draw, the Wheel, the coin flip, Song Battle's bracket and its lucky coin for ties now use secure random numbers, so every entry has exactly the same chance"
     ],
     "fa": [
-      "آپدیت: وقتی نسخه‌ی جدید دانلود بشه، جارچی وسط پنجره نشونش می‌ده، با تازه‌هاش و دکمه‌ی «همین الان ری‌استارت». اگه رو Kick یا Twitch لایو باشید، صبر می‌کنه تا استریم تموم بشه"
+      "آپدیت: وقتی نسخه‌ی جدید دانلود بشه، جارچی وسط پنجره نشونش می‌ده، با تازه‌هاش و دکمه‌ی «همین الان ری‌استارت». اگه رو Kick یا Twitch لایو باشید، صبر می‌کنه تا استریم تموم بشه",
+      "انتخاب منصفانه: قرعه‌کشی گیووی، گردونه، شیر یا خط، جدول سانگ بتل و سکه‌ی شانسش برای مساوی‌ها حالا از عددهای تصادفی امن استفاده می‌کنن، پس هر شرکت‌کننده دقیقاً همون شانس رو داره"
     ]
   },
   {

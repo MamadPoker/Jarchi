@@ -6,6 +6,7 @@ const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
 const store = require('./store');
 const { bus } = require('./events');
+const { randInt } = require('./fair');
 
 const FILE = path.join(DATA_DIR, 'luck.json');
 const CHANCES = [0.25, 0.5, 1, 2]; // a slice's chance: very low, low, normal, high
@@ -118,11 +119,11 @@ bus.on('chat', entry);
 
 // Who is shown, in order: { win, who } each. Winners first, by weight (a sub twice, with subLuck); then the losers from
 // the rest, evenly (being shown as a loser is no chance lost). Fewer people than asked: winners still come first.
-// order 'random': shuffled, with a winner always last.
-function plan(pool, { winners, losers, order, subLuck }, rnd = Math.random) {
+// order 'random': shuffled, with a winner always last. int(n): a fair whole number from 0 to n - 1 (core/fair.js).
+function plan(pool, { winners, losers, order, subLuck }, int = randInt) {
   const left = [...pool];
   const take = (weight) => {
-    let r = rnd() * left.reduce((a, e) => a + weight(e), 0);
+    let r = int(left.reduce((a, e) => a + weight(e), 0));
     const i = left.findIndex((e) => (r -= weight(e)) < 0);
     return left.splice(i < 0 ? left.length - 1 : i, 1)[0];
   };
@@ -131,7 +132,7 @@ function plan(pool, { winners, losers, order, subLuck }, rnd = Math.random) {
   const seq = [...L, ...W];
   if (order !== 'random') return seq;
   for (let i = seq.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
+    const j = int(i + 1);
     [seq[i], seq[j]] = [seq[j], seq[i]];
   }
   const last = seq.findLastIndex((s) => s.win);
