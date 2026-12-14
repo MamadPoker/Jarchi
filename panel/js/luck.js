@@ -14,6 +14,15 @@ const LK_LIGHT = ['#e8bd55', '#4fd1bf', '#f1d17d', '#c9973a'];
 const TAU = Math.PI * 2;
 const lkId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const lkKey = (e) => `${e.platform}:${e.login}`;
+// A fair whole number from 0 to n - 1, for what decides an outcome (the wheel's slice, the coins; Song Battle's coin
+// too): core/fair.js's, which the panel can't load. Math.random stays for looks only (spin, sounds, the reel's names).
+function randInt(n) {
+  const max = 2 ** 32 - (2 ** 32 % n),
+    b = new Uint32Array(1);
+  do crypto.getRandomValues(b);
+  while (b[0] >= max);
+  return b[0] % n;
+}
 const lkOn = () => view === 'luck' && !document.hidden;
 
 // ---------- Saving ----------
@@ -333,9 +342,10 @@ function spinWheel() {
   if (lkSpinning || !luck) return;
   const wheel = lkWheel(),
     slices = wheel.slices;
-  let r = Math.random() * slices.reduce((a, s) => a + lkWeight(s), 0),
+  // In quarters, so every chance (¼ to 2) is a whole number for randInt.
+  let r = randInt(slices.reduce((a, s) => a + lkWeight(s) * 4, 0)),
     win = 0;
-  for (; win < slices.length - 1; win++) if ((r -= lkWeight(slices[win])) < 0) break;
+  for (; win < slices.length - 1; win++) if ((r -= lkWeight(slices[win]) * 4) < 0) break;
   const [a0, a1] = lkArcs(slices)[win],
     target = a0 + (a1 - a0) * (0.2 + Math.random() * 0.6);
   let end = -Math.PI / 2 - target;
@@ -902,7 +912,7 @@ function flipCoin() {
   if (lkFlipping || !luck) return;
   const c = lkCoin,
     cres = $('#lkCres'),
-    heads = Math.random() < 0.5,
+    heads = randInt(2) === 0,
     turns = 7 + Math.floor(Math.random() * 3),
     now = ((c.ay % 360) + 360) % 360;
   cres.textContent = '';

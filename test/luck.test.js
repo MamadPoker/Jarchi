@@ -8,6 +8,7 @@ const path = require('node:path');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-luck-'));
 process.env.JARCHI_DATA_DIR = dataDir;
 const luck = require('../core/luck');
+const { randInt } = require('../core/fair');
 const { chatMessage } = require('../core/events');
 
 const say = (platform, login, text, badges = []) =>
@@ -70,9 +71,10 @@ test('giveaway: the entry word joins once per viewer, only while open; Subs only
 
 test('draw: winners by weight first (a sub twice), losers from the rest; random order ends on a winner', () => {
   const people = ['a', 'b', 'c', 'd'].map((login) => ({ platform: 'kick', login, name: login, sub: login === 'd' }));
-  // a, b, c weigh 1 and d 2 with subLuck. rnd 0.7: the winner at 3.5 of 5 (past a, b, c: d); the losers evenly from
-  // a, b, c (2.1 of 3: c), then a, b (1.4 of 2: b).
-  const seq = luck.plan(people, { winners: 1, losers: 2, order: 'losers', subLuck: true }, () => 0.7);
+  // a, b, c weigh 1 and d 2 with subLuck. int 70% of the way: the winner at 3 of 0 to 4 (past a, b, c: d); the losers
+  // evenly from a, b, c (2 of 0 to 2: c), then a, b (1 of 0 to 1: b).
+  const at70 = (n) => Math.floor(0.7 * n);
+  const seq = luck.plan(people, { winners: 1, losers: 2, order: 'losers', subLuck: true }, at70);
   assert.deepEqual(
     seq.map((s) => [s.win, s.who.login]),
     [
@@ -81,7 +83,7 @@ test('draw: winners by weight first (a sub twice), losers from the rest; random 
       [true, 'd'],
     ],
   );
-  assert.equal(luck.plan(people, { winners: 1, losers: 0, order: 'losers', subLuck: false }, () => 0.7)[0].who.login, 'c'); // 2.8 of 4
+  assert.equal(luck.plan(people, { winners: 1, losers: 0, order: 'losers', subLuck: false }, at70)[0].who.login, 'c'); // 2 of 0 to 3
   // Two people, 1 winner and 2 losers asked: one of each, never no winner.
   assert.deepEqual(
     luck.plan(people.slice(0, 2), { winners: 1, losers: 2, order: 'losers', subLuck: false }).map((s) => s.win),
@@ -93,6 +95,20 @@ test('draw: winners by weight first (a sub twice), losers from the rest; random 
     assert.equal(r.at(-1).win, true);
     assert.equal(new Set(r.map((s) => s.who.login)).size, 4); // nobody twice
   }
+});
+
+test('randInt: crypto, and a value past the last full multiple of n is drawn again, so every number is as likely', (t) => {
+  // 2 ** 32 % 3 = 1: 0xffffffff is the one value that would make 0 likelier than 1 and 2.
+  const vals = [0xffffffff, 5];
+  const g = t.mock.method(crypto, 'getRandomValues', (b) => ((b[0] = vals.shift()), b));
+  assert.equal(randInt(3), 2);
+  assert.equal(g.mock.callCount(), 2);
+  g.mock.restore();
+  for (const n of [1, 2, 7, 1000])
+    for (let i = 0; i < 50; i++) {
+      const v = randInt(n);
+      assert.ok(Number.isInteger(v) && v >= 0 && v < n);
+    }
 });
 
 test("draw: entries close; previous winners can't join or win again", () => {

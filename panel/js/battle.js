@@ -838,7 +838,7 @@ function btFlip() {
   const b = bt.battle,
     [r, m] = b.current,
     key = btKey(b),
-    side = Math.random() < 0.5 ? 0 : 1,
+    side = randInt(2),
     coin = $('#btCoin'),
     t0 = performance.now(),
     a1 = (7 + Math.floor(Math.random() * 3)) * 360 + side * 180;
