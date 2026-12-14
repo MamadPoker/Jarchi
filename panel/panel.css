@@ -982,42 +982,6 @@ body {
   color: var(--gold-text);
 }
 
-/* The desktop app's downloaded update (renderUpdate): a gold banner under the top bar, a gold dot on the profile chip's
-   picture and Restart in its menu. */
-.update-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  padding-inline-start: 28px;
-  background: var(--gold);
-  color: var(--on-gold);
-  font-weight: 700;
-}
-#updateText {
-  margin-inline-end: auto;
-}
-.update-bar button {
-  padding: 5px 12px;
-  border-color: rgb(0 0 0 / 0.25);
-  background: transparent;
-  color: var(--on-gold);
-}
-.update-bar button:hover {
-  border-color: var(--on-gold);
-  background: rgb(0 0 0 / 0.08);
-}
-#updateRestart,
-#updateRestart:hover {
-  border-color: transparent;
-  background: var(--on-gold);
-  color: var(--gold);
-}
-#updateClose {
-  padding: 5px;
-  border-color: transparent;
-}
 /* A dev run's "a newer Jarchi is out" (renderDevUpdate): calm, in the card's colors. */
 .dev-update-bar {
   display: flex;
@@ -3215,6 +3179,99 @@ main {
   border-color: var(--gold);
   color: var(--gold-text);
 }
+/* A downloaded update (showUpdate): in the middle, the page behind it dark and blurred; a gold download icon, the version
+   as a gold chip, the first lines of its What's new with their type's tag (the What's new icons' colors), one Restart
+   now. Its list scrolls when the link shows every line. */
+.update-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 26px 24px 20px;
+  justify-items: center;
+  text-align: center;
+  border-color: var(--gold-line);
+}
+.update-dialog[open] {
+  animation: team-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.update-dialog::backdrop {
+  background: rgb(0 0 0 / 0.62);
+  backdrop-filter: blur(8px);
+  animation: team-fade 0.34s ease-out;
+}
+.update-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--gold-line);
+  border-radius: 16px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--gold) 22%, transparent);
+}
+.update-icon svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.2;
+}
+.update-dialog h2 {
+  margin: 2px 0 0;
+  font-size: 21px;
+}
+.update-version {
+  padding: 2px 10px;
+  border: 1px solid var(--gold-line);
+  border-radius: 99px;
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  direction: ltr;
+}
+.update-dialog p {
+  margin: 0;
+  color: var(--muted);
+}
+.update-news {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-height: min(360px, 46vh);
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card2);
+  list-style: none;
+  text-align: start;
+  line-height: 1.6;
+}
+.update-news:empty {
+  display: none;
+}
+.update-tag {
+  margin-inline-end: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 12px;
+}
+#updateRestart {
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  font-size: 15px;
+}
+:root[data-still] :is(.update-dialog[open], .update-dialog::backdrop) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-dialog[open],
+  .update-dialog::backdrop {
+    animation: none;
+  }
+}
 /* "Made with ♥ by MamadPoker": on hover (or keyboard focus) it fades into a small softly glowing box whose thin gold
    border has a light slowly running around it. Reduce animations: the border, still. */
 @property --made-a {
@@ -4822,7 +4879,6 @@ code {
     inset-inline-start: auto;
     min-width: 210px;
   }
-  .update-bar,
   .dev-update-bar {
     padding-inline-start: 16px;
   }
@@ -7398,7 +7454,7 @@ button#lkNext {
 :root[data-pop] {
   --tb: 0px;
 }
-:root[data-pop] :is(.titlebar, .side, .topbar, #updateBar, #devUpdateBar) {
+:root[data-pop] :is(.titlebar, .side, .topbar, #devUpdateBar) {
   display: none !important;
 }
 :root[data-pop] .app {

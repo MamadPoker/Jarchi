@@ -73,6 +73,8 @@ test('migration, settings, uploads, reset, events', async () => {
   assert.deepEqual([accentReads, again], [1, Array(5).fill(accent)]);
   // Background art: no channels set, no profile pictures (and no lookups).
   assert.deepEqual(await (await call('GET', '/api/streamer')).json(), { kick: null, twitch: null });
+  // No account connected: not live, so a downloaded update's dialog can show.
+  assert.deepEqual(await (await call('GET', '/api/live')).json(), { live: false });
   // Twitch account: not connected, nothing runs. Its Client ID isn't shown or set from the panel.
   assert.deepEqual(await (await call('GET', '/api/twitch')).json(), {
     state: 'off',

@@ -233,17 +233,6 @@
             <span class="go" data-i18n="cryptoToastSee"></span>
           </button>
         </header>
-        <!-- The desktop app downloaded an update (renderUpdate): it's installed on Restart now, never by itself. Shown until
-         its ✕ or Restart now, once per version. -->
-        <div id="updateBar" class="update-bar" role="status" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
-          <span id="updateText"></span>
-          <button id="updateRestart" data-i18n="updateRestart"></button>
-          <button id="updateNotes" class="ghost" data-i18n="updateNotes"></button>
-          <button id="updateClose" class="ghost" data-title="updateClose">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </div>
         <!-- Dev runs only (core/release.js, renderDevUpdate): a newer Jarchi is out, and a copy from source updates with git.
          Its ✕ closes it until Jarchi starts again. -->
         <div id="devUpdateBar" class="dev-update-bar" role="status" hidden>
@@ -1166,7 +1155,7 @@
             ></small>
           </section>
 
-          <!-- ===== What's new (the profile menu, the update banner; by itself once after an update): each version's changes,
+          <!-- ===== What's new (the profile menu; by itself once after an update): each version's changes,
            newest first (renderNews), in English or Persian ===== -->
           <section class="view narrow news" data-view="news" hidden>
             <div class="seg" role="radiogroup" data-aria="language">
@@ -2694,6 +2683,21 @@
         <button id="lkNext" class="lk-btn g" hidden><span data-i18n="luckNext"></span><span class="lk-key">(Space)</span></button>
       </div>
       <div id="lkFinal" class="lk-final"></div>
+    </dialog>
+    <!-- A downloaded update (showUpdate in js/profile.js): in the middle, the page behind it dark and blurred, closed by
+       nothing but Restart now. Its first 3 lines of What's new; the link shows them all. -->
+    <dialog id="updateDialog" class="profile-dialog update-dialog" aria-labelledby="updateTitle" closedby="none">
+      <span class="update-icon"
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5" />
+          <path d="M4 15.5v2A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5v-2" /></svg
+      ></span>
+      <h2 id="updateTitle" data-i18n="updateTitle"></h2>
+      <span id="updateVersion" class="update-version"></span>
+      <p data-i18n="updateText"></p>
+      <ul id="updateNews" class="update-news"></ul>
+      <button id="updateAll" class="link" data-i18n="updateAll"></button>
+      <button id="updateRestart" class="primary" data-i18n="updateRestart" autofocus></button>
     </dialog>
     <dialog id="teamMsg" class="profile-dialog team-msg" aria-labelledby="teamTitle"><div id="teamBody"></div></dialog>
 

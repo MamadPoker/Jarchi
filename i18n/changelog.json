@@ -1,9 +1,13 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["improve"],
+    "en": [
+      "Updates: when a new version is downloaded, Jarchi shows it in the middle of the window with what's new and a Restart now button. If you're live on Kick or Twitch, it waits until your stream ends"
+    ],
+    "fa": [
+      "آپدیت: وقتی نسخه‌ی جدید دانلود بشه، جارچی وسط پنجره نشونش می‌ده، با تازه‌هاش و دکمه‌ی «همین الان ری‌استارت». اگه رو Kick یا Twitch لایو باشید، صبر می‌کنه تا استریم تموم بشه"
+    ]
   },
   {
     "version": "1.0.18",
