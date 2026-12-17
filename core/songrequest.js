@@ -49,7 +49,8 @@ const RULES = {
   maxMinutes: (v) => [4, 6, 10, 0].includes(v),
   volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100,
 };
-const MOD = ['skip', 'vol', 'pause', 'play']; // the mods' (and the streamer's) commands; !sr, !song, !queue, !wrongsong are everyone's
+const MOD = ['skip', 'vol', 'pause', 'play']; // the mods' (and the streamer's) commands
+const COMMANDS = [...MOD, 'sr', 'song', 'queue', 'wrongsong']; // all of them; the rest are everyone's
 const bad = () => Object.assign(new Error('bad_request'), { status: 400, code: 'bad_request' });
 
 let saved = store.load(FILE);
@@ -58,7 +59,7 @@ const get = () => Object.fromEntries(Object.entries(DEFAULTS).map(([k, d]) => [k
 const events = new EventEmitter(); // 'state': the settings, the queue or the player changed
 let on = false,
   playing = true, // Pause / Play: a song added to an empty queue starts at once unless paused
-  now = null, // the song in the player: { id, vid, title, secs, by: { platform, login, name }, at }
+  now = null, // the song in the player: { id, vid, title, secs, by: { platform, login, name, channel: whose chat }, at }
   queue = []; // the songs after it, in the order they came
 const state = () => ({ settings: get(), on, playing, now, queue });
 const changed = () => (events.emit('state', state()), state());
@@ -73,14 +74,14 @@ function update(patch) {
 
 // ---------- TheJarchi's replies ----------
 // Every reply goes through say(), its text from TEXT (top), and TheJarchi posts it in the Kick chat (core/bot.js
-// songReply: only while the Bot page's main switch is on; when the bot can't, nothing does). Only what came from Kick
-// chat gets one: a Twitch viewer's request works the same, quietly. Requests off: nothing at all. m: the chat message
-// it answers, or for Jarchi's own news (a song that couldn't play) that song's request.
+// songReply: only while the Bot page's main switch is on; when the bot can't, nothing does). Only what came from the
+// streamer's own Kick chat gets one: a Twitch viewer's request works the same, quietly. Requests off: nothing at all.
+// m: the chat message it answers, or for Jarchi's own news (a song that couldn't play) that song's request.
 const fill = (key, vars) => TEXT[key]?.replace(/\{(\w+)\}/g, (x, k) => String(vars[k]));
 function say(m, key, vars = {}) {
   if (!on || m.platform !== 'kick') return;
   const text = fill(key, { user: m.user.name, ...vars });
-  if (text) bot.songReply(text);
+  if (text) bot.songReply(text, m.channel);
 }
 
 // ---------- YouTube ----------
@@ -181,7 +182,7 @@ const who = (by) => `${by.platform}:${by.login}`;
 const mine = (by) => [now, ...queue].filter((s) => s && who(s.by) === who(by));
 async function request(m, text) {
   const s = get(),
-    by = { platform: m.platform, login: m.user.login, name: m.user.name || m.user.login };
+    by = { platform: m.platform, login: m.user.login, name: m.user.name || m.user.login, channel: m.channel };
   // The limits before asking YouTube, and again once it answered: other requests may have come in meanwhile.
   if (s.perViewer && mine(by).length >= s.perViewer) return say(m, 'tooMany', { n: s.perViewer });
   if (s.queueLimit && queue.length >= s.queueLimit) return say(m, 'queueFull');
@@ -234,7 +235,7 @@ const clear = () => ((queue = []), changed());
 // next one.
 function failed(id) {
   if (!now || now.id !== id) return state();
-  say({ platform: now.by.platform, user: now.by }, 'cantPlay', { title: now.title });
+  say({ platform: now.by.platform, channel: now.by.channel, user: now.by }, 'cantPlay', { title: now.title });
   return next();
 }
 
@@ -272,8 +273,8 @@ function heard(m) {
   if (!on || m.test || m.kind !== 'message' || !m.user?.login) return;
   const [, cmd = '', arg = ''] = /^!(\w+)(?:\s+(.*))?$/s.exec(m.text.trim()) ?? [],
     c = cmd.toLowerCase();
-  if ([...MOD, 'sr', 'song', 'queue', 'wrongsong'].includes(c)) return command(m, c, arg.trim()); // !sr: done once YouTube answered
+  if (COMMANDS.includes(c)) return command(m, c, arg.trim()); // !sr: done once YouTube answered
 }
 bus.on('chat', heard);
 
-module.exports = { get, update, state, setOn, setPlaying, next, remove, clear, failed, heard, resultsHtml, videoHtml, linkOf, events };
+module.exports = { COMMANDS, get, update, state, setOn, setPlaying, next, remove, clear, failed, heard, resultsHtml, videoHtml, linkOf, events };

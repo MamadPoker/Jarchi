@@ -1,7 +1,7 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
 // Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
-// ending, the Song Battle link to post; Song Request's replies are the one message Jarchi writes itself); the bot writes
-// the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
+// ending, the Song Battle link to post; Song Request's replies and the streamer's own commands' texts (core/commands.js)
+// come from Jarchi); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -122,13 +122,15 @@ function eventOf(ev) {
 }
 
 // An event for the bot while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
+// Only a command waits for the bot's answer ({ ok, skipped? }, undefined when there's none).
+/** @param {object} e @returns {Promise<any> | undefined} */
 function send(e) {
   if (!saved.on || error === 'blocked' || !BOT) return;
   if (!keyFor() && !registering) {
     if (Date.now() - tried < RETRY_MS) return;
     tried = Date.now();
   }
-  noted(call('POST', '/v1/events', e)).catch(() => {});
+  return noted(call('POST', '/v1/events', e)).catch(() => {});
 }
 bus.on('event', (ev) => {
   const e = !ev.test && ev.platform === 'kick' && ev.user && eventOf(ev);
@@ -140,13 +142,19 @@ pay.events.on('donation', (a) => {
   if (!a.test && Number(a.amount) > 0) send({ type: 'tip', name: a.user || null, amount: Number(a.amount), currency: 'USDT' });
 });
 
+// The chat read in Jarchi is this channel's (the connected Kick account's), where the bot posts. The Chat page can show
+// another channel's: nothing said there is answered here.
+/** @param {string} [channel] */
+const ours = (channel) => !!channel && kickAccount.slug(channel) === me();
+
 // Song Request's replies (core/songrequest.js say(), only to Kick chat's requests): the line as it's posted, made safe
 // for the bot's own check first. One line of at most 300 characters, not starting with ! or / (a command), and a dot
 // with a letter after it and a letter or a digit before ("Mr.Brightside", "2.Remix") gets a space after it: the bot
 // takes that for a link (panel/js/bot.js BOT_LINK). Sent like an event: dropped when the bot can't post it, never sent
-// again, and nothing else posts it instead.
-/** @param {string} text */
-function songReply(text) {
+// again, and nothing else posts it instead. channel: the chat the request came from.
+/** @param {string} text @param {string} [channel] */
+function songReply(text, channel) {
+  if (!ours(channel)) return;
   let t = String(text)
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .replace(/([\p{L}\p{N}])\.(?=\p{L})/gu, '$1. ')
@@ -156,6 +164,13 @@ function songReply(text) {
   t = t.trimEnd();
   if (t) send({ type: 'sr', text: t });
 }
+
+// The streamer's own commands (core/commands.js). links: a command's text as it's saved -> its links, each { link, status:
+// 'ok' | 'unsafe' | 'unknown' }; throws failed() when the bot refuses the text (bot_bad_text) or can't be asked. command:
+// one a viewer used -> the bot's answer. ready: there's a key for this channel, so asking again later spends no ticket.
+const links = async (text) => (await noted(call('POST', '/v1/links', { text }))).links;
+const command = (c) => send({ type: 'cmd', ...c });
+const ready = () => !!keyFor() && error !== 'blocked';
 
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
 // 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
@@ -238,4 +253,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, songReply };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, ready };

@@ -18,6 +18,7 @@ const luck = require('../core/luck');
 const battle = require('../core/battle');
 const clipq = require('../core/clipq');
 const songRequest = require('../core/songrequest');
+const commands = require('../core/commands');
 const vpn = require('../core/vpn');
 const release = require('../core/release');
 const strings = require('../i18n/en.json');
@@ -140,5 +141,6 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   battle.events.on('state', (st) => io.to('battle').emit('battle', st)); // the battle screen: votes, its timer
   clipq.events.on('state', (st) => io.to('clipq').emit('clipq', st)); // clips from chat, Next, the settings
   songRequest.events.on('state', (st) => io.to('songrequest').emit('songrequest', st)); // requests from chat, mods' commands, the settings
+  commands.events.on('change', (list) => io.to('panel').emit('botCommands', list)); // saved, switched, or an unsafe link found when one is used
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };
