@@ -5,19 +5,22 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Tray, Menu, Notification, clipboard, dialog, ipcMain, safeStorage, screen, shell, utilityProcess } = require('electron');
+const { app, BrowserWindow, Tray, Menu, clipboard, dialog, ipcMain, safeStorage, screen, shell, utilityProcess } = require('electron');
 
 const ROOT = path.join(__dirname, '..');
 // From source the data stays in ./data like `npm start`; an installed app keeps it in the user's app data folder.
 if (app.isPackaged) process.env.JARCHI_DATA_DIR ||= path.join(app.getPath('userData'), 'data');
 const { HOST, PORT, DATA_DIR } = require('../core/config');
 const { parse } = require('../core/changelog');
+const { newer } = require('../core/release');
+const { due } = require('./update-wait');
 const ORIGIN = `http://${HOST}:${PORT}`;
 const WINDOW_FILE = path.join(DATA_DIR, 'window.json');
 
 let win,
   tray,
   server,
+  started = false, // the window was up, or left in the tray (open)
   quitting = false;
 
 function show() {
@@ -154,13 +157,30 @@ function open() {
   });
   win.webContents.on('did-change-theme-color', (e, color) => tintBar(win, color));
   win.webContents.on('did-finish-load', sendUpdate);
+  win.on('focus', sendUpdate);
   win.on('page-title-updated', (e) => e.preventDefault()); // the panel names its tab; the window stays "Jarchi"
-  win.once('ready-to-show', () => (maximized ? win.maximize() : win.show()));
+  // After a restart by itself (autoRestart) the window comes back as it was, never taking the focus from what the streamer
+  // is doing: in the tray, minimized or open (maximize() would take it: that waits until the window is used).
+  win.once('ready-to-show', () => {
+    started = true;
+    const was = process.argv.includes('--updated') && update.installed?.window;
+    if (!was) return maximized ? win.maximize() : win.show();
+    if (maximized) win.once('focus', () => win.maximize());
+    if (was === 'minimized') win.minimize();
+    if (was === 'open') win.showInactive();
+  });
   win.on('close', (e) => {
     saveBounds();
     if (quitting) return;
     e.preventDefault();
     win.hide();
+  });
+  // Windows is shutting down (or the user logs off). It ends every program soon, an installer halfway too, which would
+  // leave no Jarchi at all: a waiting update is marked as due instead, so the next start installs it.
+  win.on('session-end', () => {
+    quitting = true;
+    if (updater) updater.autoInstallOnAppQuit = false;
+    if (update.ready) saveReady({ since: 0 });
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (own(url)) return { action: 'allow', ...(popOf(url) && { overrideBrowserWindowOptions: popOf(url) }) };
@@ -199,20 +219,28 @@ function open() {
 // Updates, only in the installed app (`npm run app` has none): electron-updater looks for a newer release on GitHub
 // (package.json build.publish, built into the app's app-update.yml: MamadPoker/Jarchi from v1.0.2; v1.0.1 and before
 // look on MamadPoker/Jarchi-releases, which has v1.0.2 too) at start, every 30 minutes and on the About page's Check
-// for updates, and downloads it in the background. It's installed only on Restart (the panel's update dialog, which
-// waits for the stream to end, its profile menu, About, or the notification shown while the window is in the tray), never
-// by itself while Jarchi runs; quitting Jarchi installs it without starting it again (electron-updater's
-// autoInstallOnAppQuit).
-// The panel gets { ready, installed } (preload.js): ready = the downloaded update { version, notes: { en, fa, types } } (its
-// release notes, core/changelog.js), installed = the update this copy came from, until the panel has opened What's new.
-// NOTES_FILE carries it over the restart. The installed app's also has check: what Check for updates came to (idle |
-// checking | downloading | latest | error), so the About page shows the button only there.
+// for updates, and downloads it in the background, without a word. It's installed when Jarchi quits (electron-updater's
+// autoInstallOnAppQuit, without starting it again), at the next start after Windows shut down with it waiting
+// ('session-end' in open()), on Restart (the panel's profile menu, About), or by itself once it has waited 24 hours and
+// the streamer isn't live (autoRestart).
+// The panel gets { ready, installed } (preload.js): ready = the downloaded update { version, notes: { en, fa, types },
+// since } (its release notes, core/changelog.js; when it was downloaded), installed = the update this copy came from,
+// until the panel has told the streamer. NOTES_FILE carries it over the restart. The installed app's also has check: what
+// Check for updates came to (idle | checking | downloading | latest | error), so the About page shows the button only there.
 const NOTES_FILE = path.join(DATA_DIR, 'update.json');
 const update = { ready: null, installed: null };
 let updater;
 
+// installed only while the window is in use: the panel's "Jarchi updated" note closes by itself, so after a restart by
+// itself it waits for the streamer.
 function sendUpdate() {
-  win?.webContents.send('update', update);
+  win?.webContents.send('update', win.isFocused() ? update : { ...update, installed: null });
+}
+function saveReady(fields) {
+  Object.assign(update.ready, fields);
+  try {
+    fs.writeFileSync(NOTES_FILE, JSON.stringify(update.ready));
+  } catch {}
 }
 
 // Update checks and downloads go the way Jarchi's own connections do (its proxy setting, core/net.js), asked from the
@@ -234,19 +262,24 @@ function serverProxy() {
 }
 const restart = () => updater.quitAndInstall(true, true); // silent install, then Jarchi starts again
 
-async function notify(version) {
-  const lang = await win.webContents.executeJavaScript("localStorage.getItem('jarchi.lang')").catch(() => null);
-  const S = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', `${lang === 'fa' ? 'fa' : 'en'}.json`), 'utf8'));
-  const n = new Notification({ title: 'Jarchi', body: S.panel.updateNotice.replace('{version}', version) });
-  n.on('click', restart);
-  n.show();
+// Live on Kick or Twitch now (server/routes/accounts.js)? null: one of them doesn't say.
+const live = async () => (await (await fetch(`${ORIGIN}/api/live`, { signal: AbortSignal.timeout(30e3) })).json()).live;
+// Every minute while an update waits. since starts over first: an install that fails is tried again a day later, not at
+// every start.
+async function autoRestart() {
+  if (!update.ready || !(await due(update.ready.since, live)) || quitting) return;
+  const state = win.isMinimized() ? 'minimized' : !win.isVisible() ? 'tray' : win.isFocused() ? undefined : 'open';
+  saveReady({ since: Date.now(), window: started ? state : undefined }); // in use or only just started: it opens as always
+  restart();
 }
 
 function updates() {
-  app.setAppUserModelId('com.mamadpoker.jarchi'); // package.json build.appId: the Start menu shortcut's, so Windows shows the notification
+  app.setAppUserModelId('com.mamadpoker.jarchi'); // package.json build.appId: the Start menu shortcut's, so the taskbar keeps them together
+  let since; // an update the last run left waiting: since when
   try {
     const saved = JSON.parse(fs.readFileSync(NOTES_FILE, 'utf8'));
     if (saved.version === app.getVersion()) update.installed = saved;
+    else if (newer(saved.version, app.getVersion())) since = saved.since;
   } catch {}
   update.check = 'idle';
   ipcMain.on('update:restart', restart);
@@ -262,12 +295,12 @@ function updates() {
   updater.on('error', (err) => console.warn('Update:', err.message)); // offline, GitHub down: the next check tries again
   updater.on('update-downloaded', ({ version, releaseNotes }) => {
     if (update.ready?.version === version) return; // each later check finds the same download again
-    update.ready = { version, notes: parse(typeof releaseNotes === 'string' ? releaseNotes : '') };
-    try {
-      fs.writeFileSync(NOTES_FILE, JSON.stringify(update.ready));
-    } catch {}
+    // A newer one than the one waiting goes on with its 24 hours: releases days apart would never let them pass.
+    since = update.ready?.since ?? since ?? Date.now();
+    update.ready = { version, notes: parse(typeof releaseNotes === 'string' ? releaseNotes : ''), since };
+    saveReady();
     sendUpdate();
-    if (!win.isVisible()) notify(version);
+    autoRestart();
   });
   // asked: Check for updates, so the About page shows how it went; the timed checks stay quiet.
   async function check(asked) {
@@ -289,6 +322,7 @@ function updates() {
   }
   check();
   setInterval(check, 30 * 60e3);
+  setInterval(autoRestart, 60e3);
 }
 
 // Settings > Uninstall Jarchi, only in the installed app: the installer's uninstaller next to Jarchi.exe (not there
