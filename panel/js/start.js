@@ -51,8 +51,8 @@
         : v === 'theme' || v === 'news' || $$('.nav-item').some((b) => b.dataset.view === v);
   select(ok ? v : 'home', ok ? key : undefined);
   if (settings.lang !== S.lang && !OWN_LANG) return useLang(settings.lang); // this browser kept another language: the app's (help.js)
-  if (POP) return; // a pop-out: no What's new, tour or Privacy Policy of its own (the panel has them)
-  followUpdates(); // after that first page: What's new by itself after an update
+  if (POP) return; // a pop-out: no update note, tour or Privacy Policy of its own (the panel has them)
+  followUpdates();
   // The welcome tour: the first run, or back from its language pick (at that step). Else a newer Privacy Policy than
   // the one accepted (also for those who had the tour before there was one).
   let tour;

@@ -26,10 +26,10 @@ function renderProfile() {
 }
 
 // The desktop app's updates (electron/preload.js; nothing in a browser or with `npm run app`): { ready, installed }
-// from electron/main.js. ready = a downloaded update { version, notes }: its dialog (showUpdate), the profile chip's
-// gold dot and its menu's Restart. installed = the update Jarchi just came from: What's new opens by itself, once.
-// check (the installed app only): what About's Check for updates came to, shown next to it; a downloaded update puts its
-// Restart there instead.
+// from electron/main.js, which installs a downloaded update by itself. ready = that update { version, notes }, until
+// then: the profile chip's gold dot and its menu's Restart. installed = the update Jarchi just came from: a small note,
+// once (followUpdates). check (the installed app only): what About's Check for updates came to, shown next to it; a
+// downloaded update puts its Restart there instead.
 let update = {};
 function renderUpdate() {
   const { ready, check } = update;
@@ -40,40 +40,17 @@ function renderUpdate() {
   $('#aboutCheck').disabled = check === 'checking' || check === 'downloading';
   $('#aboutCheckText').textContent = (!ready && S.panel[`aboutCheck_${check}`]) || '';
   if (view === 'news') renderNews();
-  showUpdate();
 }
-// A downloaded update's dialog, in the main window only (followUpdates never runs in a pop-out): in the middle, the page
-// behind it dark, blurred and out of reach (showModal), and nothing closes it but Restart now (closedby="none"). Not
-// while the streamer is live on Kick or Twitch (/api/live, asked again every minute): it shows once the stream ends.
-let updateWaits = false;
-async function showUpdate() {
-  const d = $('#updateDialog');
-  if (!update.ready || d.open || updateWaits) return;
-  updateWaits = true;
-  const live = await api('GET', '/api/live').then(
-    (r) => r.live,
-    () => false,
+// Jarchi just started on a new version: a toast with a link to its What's new and an ✕.
+function updatedNote(version) {
+  toast(tpl(S.panel.updateDone, { version }), false, false, 8000);
+  const t = $('#toast'),
+    close = () => (t.className = '');
+  t.append(
+    ' · ',
+    el('button', { className: 'link', textContent: S.panel.updateNotes, onclick: () => (close(), select('news')) }),
+    el('button', { className: 'ghost toast-x', textContent: '✕', title: S.panel.updateClose, ariaLabel: S.panel.updateClose, onclick: close }),
   );
-  if (live) {
-    setTimeout(() => ((updateWaits = false), showUpdate()), 60e3);
-    return;
-  }
-  updateWaits = false;
-  paintUpdate();
-  d.showModal();
-}
-// The update's version and its first 3 lines of What's new, each with its type's tag; all: every line (its link).
-function paintUpdate(all = false) {
-  const { version, notes } = update.ready,
-    lines = notes[S.lang] ?? [];
-  $('#updateVersion').textContent = `v${version}`;
-  $('#updateNews').replaceChildren(
-    ...lines.slice(0, all ? lines.length : 3).map((s, i) => {
-      const tag = S.panel[`news_${notes.types?.[i]}`];
-      return el('li', {}, tag ? el('b', { className: `update-tag nt-${notes.types[i]}`, textContent: tag }) : '', el('span', { textContent: s }));
-    }),
-  );
-  $('#updateAll').hidden = all || lines.length <= 3;
 }
 function wireUpdate() {
   const app = window.jarchiApp;
@@ -83,8 +60,7 @@ function wireUpdate() {
   );
   $('#menuNews').onclick = () => select('news');
   if (!app) return;
-  $('#updateRestart').onclick = $('#menuUpdate').onclick = $('#aboutRestart').onclick = () => app.restart();
-  $('#updateAll').onclick = () => paintUpdate(true);
+  $('#menuUpdate').onclick = $('#aboutRestart').onclick = () => app.restart();
   $('#aboutCheck').onclick = () => app.check();
 }
 // A dev run (npm start, npm run app) doesn't update itself: core/release.js says when a newer Jarchi is out
@@ -110,13 +86,13 @@ function wireDevUpdate() {
   };
 }
 
-// From the startup, once its first page is open (that would replace What's new).
+// From the startup, in the main window only.
 function followUpdates() {
   const app = window.jarchiApp;
   app?.onUpdate((s) => {
     update = s;
     if (s.installed) {
-      select('news');
+      updatedNote(s.installed.version);
       app.seen();
     }
     renderUpdate();
