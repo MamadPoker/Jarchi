@@ -360,7 +360,7 @@
 
           <!-- ===== Bot (js/bot.js; core/bot.js talks to TheJarchi, bot.jarchi.app). "Connecting to TheJarchi…" until Jarchi
            answers; then the main switch and Send a test, why it can't reach the bot (if so), the /mod notice until "I did
-           it", the thank-you messages and, under Jarchi features, the Song Battle link (each with its switch, its message
+           it", the streamer's own chat commands, the thank-you messages and, under Jarchi features, the Song Battle link (each with its switch, its message
            as a chat line, Edit), and what comes later. ===== -->
           <section class="view bot" data-view="bot" hidden>
             <div id="botLoading" class="bot-loading" role="status">
@@ -390,6 +390,17 @@
                   <button id="botModDone" class="ghost" data-i18n="botModDone"></button>
                 </div>
               </div>
+              <!-- The streamer's own commands (js/commands.js; core/commands.js): shown also while the bot can't be reached. -->
+              <div class="lk-card">
+                <div class="cmd-head">
+                  <h2><span data-i18n="botCmds"></span><span id="cmdNew" class="nav-new" data-i18n="navNew" hidden></span></h2>
+                  <button id="cmdAdd" class="lk-btn g bt-sm" data-i18n="botCmdAdd"></button>
+                </div>
+                <p class="lk-sub" data-i18n="botCmdsHint"></p>
+                <ol id="cmdList" class="bot-list"></ol>
+                <p id="cmdEmpty" class="cmd-empty" data-i18n="botCmdEmpty" hidden></p>
+                <p class="lk-sub cmd-note" data-i18n="botCmdNote"></p>
+              </div>
               <div id="botThanks" class="lk-card">
                 <h2 data-i18n="botThanks"></h2>
                 <p class="lk-sub" data-i18n="botThanksHint"></p>
@@ -401,8 +412,8 @@
                 <ol id="botLinkList" class="bot-list"></ol>
               </div>
               <div class="lk-card bot-later">
-                <h2><span data-i18n="botCommands"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>
-                <p class="lk-sub" data-i18n="botCommandsHint"></p>
+                <h2><span data-i18n="botTimers"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>
+                <p class="lk-sub" data-i18n="botTimersHint"></p>
               </div>
             </div>
           </section>
@@ -2434,6 +2445,9 @@
       </div>
     </dialog>
 
+    <!-- A chat command, new or changed (js/commands.js cmdEditor fills it). -->
+    <dialog id="cmdDialog" class="profile-dialog cmd-dialog" aria-labelledby="cmdTitle"></dialog>
+
     <!-- Welcome tour: opens by itself on the first run (settings.welcomed), and from the Guide. The dots show the step; the
        steps are built in js/tour.js (renderTour). The first one picks the language, so the others are in that language. -->
     <dialog id="tour" class="profile-dialog tour">
@@ -2716,6 +2730,7 @@
     <script src="js/clipq.js"></script>
     <script src="js/songrequest.js"></script>
     <script src="js/bot.js"></script>
+    <script src="js/commands.js"></script>
     <script src="js/art.js"></script>
     <script src="js/start.js"></script>
   </body>

@@ -49,8 +49,9 @@ global.fetch = async (url) => {
   if (u.pathname === '/results') return { ok: true, text: async () => resultsPage(found.map((id) => lockup(id))) };
   return { ok: false }; // ClipQ's YouTube titles
 };
-const said = []; // the lines handed to TheJarchi to post (core/bot.js has its own tests)
-require('../core/bot').songReply = (text) => said.push(text);
+const said = [], // the lines handed to TheJarchi to post (core/bot.js has its own tests)
+  from = []; // and the channel whose chat each answers
+require('../core/bot').songReply = (text, channel) => (said.push(text), from.push(channel));
 
 const sr = require('../core/songrequest');
 const clipq = require('../core/clipq');
@@ -206,11 +207,13 @@ test('mods\' commands: a viewer gets "only mods"; !skip, !vol (Persian digits to
 
 test("a song that can't play: Kick chat hears it (not for a Twitch viewer's), the next one plays; Next only from the song the window was on", async () => {
   fresh();
-  await ask('!sr song one');
+  from.length = 0;
+  await sr.heard({ ...msg('!sr song one'), channel: 'mychannel' });
   await ask('!sr song two', 'tw', 'twitch');
   const first = sr.state().now.id;
   assert.deepEqual(await heard(() => sr.failed('not-it')), []);
   assert.deepEqual(await heard(() => sr.failed(first)), ['Couldn\'t play Song "One" <b>}, skipping']);
+  assert.deepEqual(from, ['mychannel', 'mychannel'], 'both replies say whose chat asked (core/bot.js answers only its own)');
   assert.deepEqual(titles(), ['Song Two']);
   sr.next(first); // a second window that saw the first one end
   assert.deepEqual(titles(), ['Song Two']);

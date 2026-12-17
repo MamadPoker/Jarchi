@@ -1,6 +1,8 @@
 // The Bot page (core/bot.js talks to TheJarchi, bot.jarchi.app): the main switch, the /mod notice, the thank-you
-// messages' switches and texts, and Send a test. The bot's key stays in core/bot.js.
+// messages' switches and texts, and Send a test. The bot's key stays in core/bot.js. And the streamer's own chat commands
+// (core/commands.js): the list, save one (new, or its id), on / off, delete. The list also goes out by socket ('botCommands').
 const bot = require('../../core/bot');
+const commands = require('../../core/commands');
 
 module.exports = function register(app) {
   app.get('/api/bot', async (req, res) => res.json(await bot.state()));
@@ -8,4 +10,14 @@ module.exports = function register(app) {
   app.post('/api/bot/modded', async (req, res) => res.json(await bot.setModded()));
   app.put('/api/bot/settings', async (req, res) => res.json(await bot.save(req.body)));
   app.post('/api/bot/test', async (req, res) => res.json(await bot.test(req.body?.type)));
+  app.get('/api/bot/commands', (req, res) => res.json(commands.list()));
+  // -> { commands, saved: the one saved, as it's kept }
+  const save = async (req, res) => {
+    const saved = await commands.save(req.params.id, req.body);
+    res.json({ commands: commands.list(), saved });
+  };
+  app.post('/api/bot/commands', save);
+  app.put('/api/bot/commands/:id', save);
+  app.post('/api/bot/commands/:id/on', (req, res) => res.json(commands.setOn(req.params.id, req.body?.on)));
+  app.delete('/api/bot/commands/:id', (req, res) => res.json(commands.remove(req.params.id)));
 };

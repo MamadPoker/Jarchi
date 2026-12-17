@@ -11,7 +11,7 @@ async function api(method, url, body, headers = {}) {
     throw new Error(S.errors.offline);
   }
   const data = await res.json().catch(() => ({ error: 'server_error' }));
-  if (!res.ok) throw Object.assign(new Error(S.errors[data.error] || S.errors.server_error), { field: data.field }); // field: which one is wrong
+  if (!res.ok) throw Object.assign(new Error(S.errors[data.error] || S.errors.server_error), { code: data.error, field: data.field }); // field: which one is wrong
   return data;
 }
 

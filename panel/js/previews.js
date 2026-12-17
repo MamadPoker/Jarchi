@@ -83,10 +83,13 @@ const NEW_PAGES = {
   '1.0.18': ['requests'],
 };
 const newPages = () => Object.values(NEW_PAGES).flat();
+// A new part of a page that isn't new itself: the page gets the tag again, until the part shows it was seen (its own id
+// in settings.seenNew: the Bot page's Chat commands, js/commands.js, 1.0.19).
+const NEW_PARTS = { bot: 'botcmd' };
 function renderNew() {
-  for (const p of newPages()) {
+  for (const p of new Set([...newPages(), ...Object.keys(NEW_PARTS)])) {
     const b = $(`.nav-item[data-view="${p}"]`),
-      on = !settings.seenNew.includes(p);
+      on = !settings.seenNew.includes(p) || (p in NEW_PARTS && !settings.seenNew.includes(NEW_PARTS[p]));
     b.classList.toggle('is-new', on);
     if (on !== !!$('.nav-new', b)) on ? b.append(el('span', { className: 'nav-new', textContent: S.panel.navNew })) : $('.nav-new', b).remove();
   }

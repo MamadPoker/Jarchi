@@ -150,4 +150,4 @@ function draw() {
   return { pool, seq };
 }
 
-module.exports = { get, update, start, close, draw, plan, entry, events, state: () => live, CHANCES };
+module.exports = { get, update, start, close, draw, plan, entry, isSub, events, state: () => live, CHANCES };

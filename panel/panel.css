@@ -3093,6 +3093,98 @@ main {
 .bot-count.over {
   color: var(--danger);
 }
+/* Chat commands (js/commands.js): a row each, and the editor */
+.cmd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cmd-head .nav-new {
+  margin-inline-start: 8px;
+  vertical-align: 2px;
+}
+.cmd-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+}
+.cmd-mid {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.cmd-mid p {
+  max-width: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.cmd-row.off :is(.cmd-name, .cmd-text, .cmd-chips) {
+  opacity: 0.45;
+}
+.cmd-name {
+  color: var(--teal);
+  font-size: 15px;
+}
+.cmd-text {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cmd-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.cmd-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.cmd-note {
+  margin: 12px 0 0;
+}
+.cmd-dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.cmd-dialog .lk-l {
+  margin: 0 0 6px;
+}
+.cmd-dialog .bot-editor .lk-l {
+  margin: 0;
+}
+.cmd-dialog input[type='text'] {
+  width: 100%;
+}
+.cmd-dialog .danger {
+  margin-inline-end: auto;
+}
+.cmd-checking {
+  color: var(--muted);
+}
+/* The viewer's message a reply answers, over it like Kick's */
+.cmd-reply {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.cmd-reply::before {
+  content: '↱ ';
+}
 .bot-later h2 {
   display: flex;
   align-items: center;

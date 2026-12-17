@@ -2,7 +2,8 @@
 // every streamer; the key from a ticket, sealed on disk (never plain; a dev run keeps it in memory only); a key
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
 // bot can't be reached; crypto tips; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
-// link posted by TheJarchi or else the streamer's own account; Song Request's replies, made safe for the bot. And the Bot
+// link posted by TheJarchi or else the streamer's own account; Song Request's replies, made safe for the bot; the
+// streamer's own chat commands (core/commands.js has its own tests). And the Bot
 // page's own text check (panel/js/bot.js botWhy), run here as it is.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -61,6 +62,11 @@ globalThis.fetch = async (url, init = {}) => {
   if (at === `GET ${BOT}/v1/settings`) return json(SETTINGS);
   if (at === `PUT ${BOT}/v1/settings`)
     return JSON.stringify(JSON.parse(init.body)).includes('http') ? json({ error: 'bad_text', type: 'follow', why: 'link' }, 400) : json(SETTINGS);
+  if (at === `POST ${BOT}/v1/links`) {
+    const { text } = JSON.parse(init.body);
+    if (text.includes('1.2.3.4')) return json({ error: 'bad_text', why: 'link' }, 400);
+    return json({ links: text.includes('bad.example') ? [{ link: 'bad.example', status: 'unsafe' }] : [] });
+  }
   if (at === `POST ${BOT}/v1/events` && fake.refuse) return json({ error: 'bad_text', why: 'link' }, 400);
   if (at === `POST ${BOT}/v1/events`) return (fake.events.push(JSON.parse(init.body)), json({ ok: true, ...(fake.skip && { skipped: fake.skip }) }, 202));
   return json({ error: 'not_found' }, 404);
@@ -320,11 +326,14 @@ test("Song Request's replies: only { type: 'sr', text }, made safe for the bot's
   const n = fake.events.length,
     tries = () => fake.asked.filter((a) => a === `POST ${BOT}/v1/events`).length,
     quiet = () => new Promise((r) => setTimeout(r, 20));
-  bot.songReply('@viewer added: Mr.Brightside\nby The.Killers 2.Remix, Mr. Jones (#1 in queue)');
-  bot.songReply('!skip it\r\n\tnow');
-  bot.songReply(' /ban');
-  bot.songReply(`${'x'.repeat(299)}😀 and more`); // the emoji at 300 would be cut in half
-  bot.songReply(' ! ');
+  const reply = (text) => bot.songReply(text, 'mamadpoker');
+  reply('@viewer added: Mr.Brightside\nby The.Killers 2.Remix, Mr. Jones (#1 in queue)');
+  reply('!skip it\r\n\tnow');
+  reply(' /ban');
+  reply(`${'x'.repeat(299)}😀 and more`); // the emoji at 300 would be cut in half
+  reply(' ! ');
+  bot.songReply('Skipped', 'someone-else'); // the Chat page shows another channel's chat: not answered in this one
+  bot.songReply('Skipped');
   await until(() => fake.events.length === n + 4);
   await quiet();
   assert.deepEqual(fake.events.slice(n), [
@@ -339,7 +348,7 @@ test("Song Request's replies: only { type: 'sr', text }, made safe for the bot's
     const t = tries();
     if (mode === 'refuse') fake.refuse = true;
     else fake.skip = 'rate';
-    bot.songReply('Up next: 1. Song');
+    reply('Up next: 1. Song');
     await until(() => tries() === t + 1);
     fake.refuse = false;
     fake.skip = '';
@@ -350,9 +359,38 @@ test("Song Request's replies: only { type: 'sr', text }, made safe for the bot's
   // The main switch off: nothing goes.
   await bot.setOn(false);
   const t = tries();
-  bot.songReply('Skipped');
+  reply('Skipped');
   await quiet();
   assert.equal(tries(), t);
+});
+
+test('chat commands: the text to /v1/links (why it is refused), a use as { type: "cmd", ... } and the answer; only while on', async () => {
+  const { bot } = start({ login: 'Mamad_Poker' });
+  assert.deepEqual(await bot.links('Join us'), []);
+  assert.deepEqual(await bot.links('see bad.example'), [{ link: 'bad.example', status: 'unsafe' }]);
+  await assert.rejects(bot.links('see 1.2.3.4'), { code: 'bot_bad_text', field: 'link' });
+  assert.equal(bot.ready(), true);
+  fake.down = true;
+  await assert.rejects(bot.links('Join us'), { code: 'bot_offline' });
+  fake.down = false;
+
+  // Whose chat: the connected account's, as its name or its channel's.
+  assert.deepEqual(['mamad-poker', 'mamad_poker', 'other', '', undefined].map(bot.ours), [true, true, false, false, false]);
+
+  const use = { text: 'Hi {user}', user: 'Ali', target: null, mode: 'tag', reply_to: 'x' };
+  await bot.setOn(false);
+  const n = fake.events.length;
+  assert.equal(await bot.command(use), undefined);
+  assert.equal(fake.events.length, n);
+  await bot.setOn(true);
+  assert.deepEqual(await bot.command(use), { ok: true });
+  assert.deepEqual(fake.events.at(-1), { type: 'cmd', ...use });
+  fake.skip = 'unsafe';
+  assert.deepEqual(await bot.command(use), { ok: true, skipped: 'unsafe' });
+  fake.skip = '';
+  fake.down = true;
+  assert.equal(await bot.command(use), undefined); // dropped, no throw
+  fake.down = false;
 });
 
 test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {
