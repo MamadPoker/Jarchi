@@ -359,9 +359,11 @@
           </section>
 
           <!-- ===== Bot (js/bot.js; core/bot.js talks to TheJarchi, bot.jarchi.app). "Connecting to TheJarchi…" until Jarchi
-           answers; then the main switch and Send a test, why it can't reach the bot (if so), the /mod notice until "I did
-           it", the streamer's own chat commands, the thank-you messages and, under Jarchi features, the Song Battle link (each with its switch, its message
-           as a chat line, Edit), and what comes later. ===== -->
+           answers; then the status card (the main switch and Send a test, it stays on top while the page scrolls), why it
+           can't reach the bot (if so), the /mod notice until "I did it", and three tabs, one open at a time (remembered):
+           the streamer's own chat commands, the thank-you messages, and Jarchi features (the Song Battle link, what TheJarchi
+           always posts, what comes later). Each message has its switch, its text as a chat line and Edit; each tab's label
+           a count (the commands; the messages that are on). ===== -->
           <section class="view bot" data-view="bot" hidden>
             <div id="botLoading" class="bot-loading" role="status">
               <span class="bot-ring" aria-hidden="true"
@@ -390,30 +392,48 @@
                   <button id="botModDone" class="ghost" data-i18n="botModDone"></button>
                 </div>
               </div>
+              <div class="tabs" role="tablist" data-aria="navChatBot">
+                <button role="tab" id="tab-bot-cmds" aria-controls="pane-bot-cmds" data-tab="cmds">
+                  <span data-i18n="botCmds"></span><span id="cmdCount" class="q-count" hidden></span
+                  ><span id="cmdNew" class="nav-new" data-i18n="navNew" hidden></span>
+                </button>
+                <button role="tab" id="tab-bot-thanks" aria-controls="pane-bot-thanks" data-tab="thanks">
+                  <span data-i18n="botThanks"></span><span id="botThanksCount" class="q-count" hidden></span>
+                </button>
+                <button role="tab" id="tab-bot-features" aria-controls="pane-bot-features" data-tab="features">
+                  <span data-i18n="botFeatures"></span><span id="botFeaturesCount" class="q-count" hidden></span>
+                </button>
+              </div>
               <!-- The streamer's own commands (js/commands.js; core/commands.js): shown also while the bot can't be reached. -->
-              <div class="lk-card">
-                <div class="cmd-head">
-                  <h2><span data-i18n="botCmds"></span><span id="cmdNew" class="nav-new" data-i18n="navNew" hidden></span></h2>
-                  <button id="cmdAdd" class="lk-btn g bt-sm" data-i18n="botCmdAdd"></button>
+              <div class="pane" role="tabpanel" id="pane-bot-cmds" aria-labelledby="tab-bot-cmds" data-tab="cmds">
+                <div class="lk-card">
+                  <div class="cmd-head">
+                    <p class="lk-sub" data-i18n="botCmdsHint"></p>
+                    <button id="cmdAdd" class="lk-btn g bt-sm" data-i18n="botCmdAdd"></button>
+                  </div>
+                  <ol id="cmdList" class="bot-list"></ol>
+                  <p id="cmdEmpty" class="cmd-empty" data-i18n="botCmdEmpty" hidden></p>
+                  <p class="lk-sub cmd-note" data-i18n="botCmdNote"></p>
                 </div>
-                <p class="lk-sub" data-i18n="botCmdsHint"></p>
-                <ol id="cmdList" class="bot-list"></ol>
-                <p id="cmdEmpty" class="cmd-empty" data-i18n="botCmdEmpty" hidden></p>
-                <p class="lk-sub cmd-note" data-i18n="botCmdNote"></p>
               </div>
-              <div id="botThanks" class="lk-card">
-                <h2 data-i18n="botThanks"></h2>
-                <p class="lk-sub" data-i18n="botThanksHint"></p>
-                <ol id="botList" class="bot-list"></ol>
+              <!-- The bot's own settings: until it answers, a note in their place. -->
+              <div class="pane" role="tabpanel" id="pane-bot-thanks" aria-labelledby="tab-bot-thanks" data-tab="thanks" hidden>
+                <div id="botThanks" class="lk-card">
+                  <p class="lk-sub" data-i18n="botThanksHint"></p>
+                  <ol id="botList" class="bot-list"></ol>
+                </div>
+                <p class="cmd-empty bot-none" data-i18n="botNone"></p>
               </div>
-              <div id="botLinks" class="lk-card">
-                <h2 data-i18n="botFeatures"></h2>
-                <p class="lk-sub" data-i18n="botFeaturesHint"></p>
-                <ol id="botLinkList" class="bot-list"></ol>
-              </div>
-              <div class="lk-card bot-later">
-                <h2><span data-i18n="botTimers"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>
-                <p class="lk-sub" data-i18n="botTimersHint"></p>
+              <div class="pane" role="tabpanel" id="pane-bot-features" aria-labelledby="tab-bot-features" data-tab="features" hidden>
+                <div id="botLinks" class="lk-card">
+                  <p class="lk-sub" data-i18n="botFeaturesHint"></p>
+                  <ol id="botLinkList" class="bot-list"></ol>
+                </div>
+                <p class="cmd-empty bot-none" data-i18n="botNone"></p>
+                <div class="lk-card bot-later">
+                  <h2><span data-i18n="botTimers"></span> <span class="lk-pill" data-i18n="soonTitle"></span></h2>
+                  <p class="lk-sub" data-i18n="botTimersHint"></p>
+                </div>
               </div>
             </div>
           </section>

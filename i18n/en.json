@@ -127,7 +127,7 @@
     "botTestSkipped": "Not sent this time. Try again in a moment.",
     "botModText": "Type this in your Kick chat once, so TheJarchi can post even in followers-only, subscribers-only or slow mode:",
     "botModDone": "I did it",
-    "botThanks": "Thank you messages",
+    "botThanks": "Thank-yous",
     "botThanksHint": "TheJarchi thanks your viewers in your Kick chat. Each message has its own switch.",
     "botWhen": {
       "follow": "When someone follows",
@@ -137,7 +137,9 @@
       "raid": "When someone hosts (raids) your channel",
       "battle": "Song Battle link",
       "tip": "When someone sends a crypto tip",
-      "tip_anonymous": "When someone sends a crypto tip without a name"
+      "tip_anonymous": "When someone sends a crypto tip without a name",
+      "sr": "Song Request replies",
+      "live": "Stream start message"
     },
     "botTipLine": {
       "tip": "With the donor's name",
@@ -172,7 +174,7 @@
     },
     "botFeatures": "Jarchi features",
     "botFeaturesHint": "When you press Post the link in chat on the Song Battle page, TheJarchi posts it in your Kick chat. When TheJarchi is off, it's posted from your own account. The giveaway's start and winner, ClipQ opening and closing, and the wheel's result are coming soon.",
-    "botCmds": "Chat commands",
+    "botCmds": "Commands",
     "botCmdsHint": "Make your own commands. When someone types one in your Kick chat, TheJarchi answers.",
     "botCmdNote": "Links are checked with Google Safe Browsing when you save. The check can miss a bad link or flag a good one, so only use links you trust. Jarchi's own commands, like !sr and !skip, can't be used.",
     "botCmdEmpty": "No commands yet. Make one, for example !discord with your server's link.",
@@ -203,6 +205,12 @@
       "command": "The answer can't start with / or !",
       "too_many_links": "You can add up to 2 links.",
       "link": "TheJarchi can't use this link. Write the website's address with a space before and after it: no numbers (IP address), and no { } in the link."
+    },
+    "botNone": "These show here once Jarchi can reach TheJarchi.",
+    "botAlways": "Always on",
+    "botAlwaysHint": {
+      "sr": "While Song Request is on, TheJarchi answers the song requests in your Kick chat.",
+      "live": "TheJarchi tells your Kick chat that your stream has started."
     },
     "botTimers": "Timed messages",
     "botTimersHint": "Messages TheJarchi posts every few minutes.",

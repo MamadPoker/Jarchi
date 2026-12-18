@@ -32,6 +32,7 @@ const cmdUnsafe = () => [
 function renderCommands() {
   if (!botCmds) return;
   $('#cmdEmpty').hidden = botCmds.length > 0;
+  tabCount($('#cmdCount'), botCmds.length);
   $('#cmdList').replaceChildren(...botCmds.map(cmdRow));
   if (view !== 'bot') return;
   botCmdsNew ??= !settings.seenNew.includes('botcmd');
