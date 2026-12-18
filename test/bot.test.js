@@ -431,3 +431,35 @@ test("the Bot page's text check: what the bot would refuse", () => {
   assert.equal(battle('Vote at jarchi.app: {link}'), 'link');
   assert.equal(battle('!vote {link}'), 'command');
 });
+
+test("the Bot page's tabs: the status card above them, each part in its own tab, and each label's count", () => {
+  const read = (...f) => fs.readFileSync(path.join(__dirname, '..', ...f), 'utf8');
+  const html = read('panel', 'index.html'),
+    page = html.slice(html.indexOf('<div id="botPage"'), html.indexOf('</section>', html.indexOf('<div id="botPage"')));
+  const pane = (tab) => {
+    const from = page.indexOf(`id="pane-bot-${tab}"`),
+      to = page.indexOf('<div class="pane"', from);
+    return page.slice(from, to < 0 ? undefined : to);
+  };
+  const tabs = page.slice(0, page.indexOf('<div class="pane"'));
+  for (const id of ['botOn', 'botTest', 'botError', 'botMod', 'cmdCount', 'cmdNew', 'botThanksCount', 'botFeaturesCount'])
+    assert.ok(tabs.includes(`id="${id}"`), `${id} above the tabs' panes`);
+  for (const [tab, ids] of Object.entries({ cmds: ['cmdAdd', 'cmdList'], thanks: ['botList'], features: ['botLinkList'] }))
+    for (const id of ids) assert.ok(pane(tab).includes(`id="${id}"`), `${id} in the ${tab} tab`);
+  assert.equal([...page.matchAll(/role="tab" /g)].length, 3);
+
+  // What's on: the thank-yous (the tip only once the bot has it), the Song Battle link and the two that are always on.
+  const src = read('panel', 'js', 'bot.js');
+  const consts = src.slice(src.indexOf('const BOT_TYPES'), src.indexOf('const BOT_SAMPLE'));
+  const fn = src.slice(src.indexOf('function botCounts'), src.indexOf('// The thank-yous and the tip'));
+  const { botCounts: inVm } = vm.runInNewContext(`${consts}; ${fn}; ({ botCounts })`);
+  const botCounts = (b) => [...inVm(b)]; // an array of this realm, for deepEqual
+  const defaults = { follow: 'a', sub: 'a', gift_sub: 'a', kicks: 'a', raid: 'a' };
+  assert.deepEqual(
+    botCounts({ defaults, on: { follow: true, sub: true, raid: false, tip: true, battle: true } }),
+    [2, 2],
+    'the bot without a tip or battle message yet',
+  );
+  assert.deepEqual(botCounts({ defaults: { ...defaults, tip: 'a', battle: 'a' }, on: { follow: true, sub: true, tip: true, battle: true } }), [3, 3]);
+  assert.deepEqual(botCounts({ defaults: { ...defaults, battle: 'a' }, on: {} }), [0, 2]);
+});

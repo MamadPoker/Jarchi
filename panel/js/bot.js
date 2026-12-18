@@ -5,11 +5,13 @@
 // link, each with its own switch and its message as it will read in chat, sample names filled in. A crypto tip has one
 // switch and two messages: with the donor's name, and without (hidden, or one the bot won't post). Edit: a text box with
 // insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot
-// checks it again.
-// The stream-start message isn't here: always on, sent only while TheJarchi is on (core/bot.js checkStream).
+// checks it again. Three tabs (the commands, js/commands.js; the thank-yous; Jarchi features), one open at a time.
+// Song Request's replies and the stream-start message have no switch or text here: always on while TheJarchi is
+// (core/songrequest.js say, core/bot.js checkStream), so Jarchi features lists them as such (BOT_ALWAYS).
 let botSt = null; // core/bot.js state(): { on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
 let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
+const BOT_ALWAYS = ['sr', 'live']; // posted whenever TheJarchi is on, with the bot's own text
 const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25, currency: 'USDT' }; // what the page shows
 // What the bot checks a text with. The battle link is left out: the bot checks the text around it, the link being its own.
 const BOT_CHECK = { user: 'someone', months: 12, count: 5, amount: 100, viewers: 20, currency: 'USDT', link: '' };
@@ -65,19 +67,49 @@ function renderBot() {
   $('#botModCopy')?.remove();
   $('#botModCmd').after(Object.assign(copyButton('/mod TheJarchi', $('#botModCmd')), { id: 'botModCopy' }));
   $('#botThanks').hidden = $('#botLinks').hidden = !b;
+  $$('#botPage .bot-none').forEach((p) => (p.hidden = !!b));
+  const [thanks, features] = b ? botCounts(b) : [];
+  tabCount($('#botThanksCount'), thanks);
+  tabCount($('#botFeaturesCount'), features);
   if (b) botList();
 }
-
-// The thank-yous and the tip (once the bot has it), and the Song Battle link under Jarchi features (once the bot has that message).
-function botList() {
-  const tip = !!botSt.bot.defaults.tip;
-  if (tip) {
-    botTipNew ??= !settings.seenNew.includes('bottip');
-    seen('bottip');
-  }
-  $('#botList').replaceChildren(...BOT_TYPES.map((t) => botRow(t)), ...(tip ? [botRow('tip', ['tip', 'tip_anonymous'])] : []));
-  $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botRow('battle')] : []));
+// A tab's count, none while it isn't known.
+function tabCount(span, n) {
+  span.hidden = n === undefined;
+  span.textContent = n === undefined ? '' : fd(n);
 }
+// The messages that are on: [thank-yous (the tip once the bot has it), Jarchi features (the Song Battle link once the
+// bot has it, and BOT_ALWAYS)].
+function botCounts(b) {
+  const on = (types) => types.filter((t) => b.defaults[t] && b.on[t]).length;
+  return [on([...BOT_TYPES, 'tip']), on(['battle']) + BOT_ALWAYS.length];
+}
+
+// The thank-yous and the tip (once the bot has it), and under Jarchi features the Song Battle link (once the bot has that
+// message) and what's always on.
+function botList() {
+  if (botSt.bot.defaults.tip) botTipNew ??= !settings.seenNew.includes('bottip');
+  botTipSeen();
+  $('#botList').replaceChildren(...BOT_TYPES.map((t) => botRow(t)), ...(botSt.bot.defaults.tip ? [botRow('tip', ['tip', 'tip_anonymous'])] : []));
+  $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botRow('battle')] : []), ...BOT_ALWAYS.map(botAlways));
+}
+// The Tip row's NEW tag is seen once the Thank-yous tab shows it (opened now, or open when the page comes).
+function botTipSeen() {
+  if (view === 'bot' && botSt?.bot?.defaults.tip && !$('#pane-bot-thanks').hidden) seen('bottip');
+}
+// One that's always on: its name, an Always on tag and what it does, no switch or Edit.
+const botAlways = (type) =>
+  el(
+    'li',
+    { className: 'bot-row' },
+    el(
+      'div',
+      { className: 'bot-row-head' },
+      el('b', { textContent: S.panel.botWhen[type] }),
+      el('span', { className: 'lk-pill', textContent: S.panel.botAlways }),
+    ),
+    el('p', { className: 'bot-always', textContent: S.panel.botAlwaysHint[type] }),
+  );
 // One switch (type) and its messages (texts), each labelled when there are two.
 function botRow(type, texts = [type]) {
   const b = botSt.bot;
@@ -181,6 +213,7 @@ async function botSave(body, closing) {
 function wireBot() {
   // "Connecting to TheJarchi" without its "…": the dots after it blink in turn (panel.css .bot-dots).
   $('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '');
+  wireTabs($('#botPage'), 'jarchi.botTab', botTipSeen);
   $('#botOn').onchange = (e) =>
     api('POST', '/api/bot/on', { on: e.target.checked }).then(gotBot, (err) => {
       toast(err.message, true);

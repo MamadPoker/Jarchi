@@ -2857,7 +2857,7 @@ main {
 .soon h2 {
   font-size: 20px;
 }
-/* ---------- Bot (js/bot.js): the status bar, the /mod notice, the thank-you messages ---------- */
+/* ---------- Bot (js/bot.js): the status card, the /mod notice, the tabs (commands, thank-yous, Jarchi features) ---------- */
 .view.bot {
   max-width: 820px;
 }
@@ -2954,11 +2954,38 @@ main {
     animation: none;
   }
 }
+/* The status card stays in sight under the top bar while a tab's list scrolls. */
 .bot-bar {
+  position: sticky;
+  top: calc(60px + var(--tb));
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+/* The tabs: each with its count (gold on the open one) and the commands' NEW tag; a tab's cards one under another. */
+.bot-page .tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.bot-page .tabs .nav-new {
+  margin: 0;
+}
+.bot-page .tabs [aria-selected='true'] .q-count {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+.bot-page .pane {
+  grid-template-columns: none;
+  margin-top: 0;
+}
+.bot-always {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 .bot-bar b {
   flex: 1;
@@ -3099,10 +3126,10 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  margin-bottom: 12px;
 }
-.cmd-head .nav-new {
-  margin-inline-start: 8px;
-  vertical-align: 2px;
+.cmd-head .lk-sub {
+  margin: 0;
 }
 .cmd-row {
   grid-template-columns: minmax(0, 1fr) auto auto;

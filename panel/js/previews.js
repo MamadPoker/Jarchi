@@ -181,9 +181,9 @@ function select(v, key) {
   }
 }
 
-// A page's tabs (Alerts, Chat): the open one stays open from item to item, and next time (remembered under `key`).
-// Arrow keys move between them.
-function wireTabs(root, key) {
+// A page's tabs (Alerts, Chat, Bot): the open one stays open from item to item, and next time (remembered under `key`).
+// Arrow keys move between them. shown: called after a tab opens.
+function wireTabs(root, key, shown = () => {}) {
   const tabs = $$('.tabs [role=tab]', root);
   const showTab = (t) => {
     remember.set(key, t);
@@ -192,6 +192,7 @@ function wireTabs(root, key) {
       b.tabIndex = b.dataset.tab === t ? 0 : -1;
     });
     $$('.pane', root).forEach((p) => (p.hidden = p.dataset.tab !== t));
+    shown();
   };
   tabs.forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   showTab(tabs.some((b) => b.dataset.tab === remember.get(key)) ? remember.get(key) : tabs[0].dataset.tab);
