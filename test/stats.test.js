@@ -165,6 +165,7 @@ test('relay POST /ping: one row per install, UTC times, refusals, rate limit', a
       twitch_reason: null,
       proxy_mode: 'off',
       vpn_found: null,
+      keep: 0,
     },
   );
 
@@ -393,6 +394,7 @@ test('relay /admin: key, lockout, stats, installs, downloads, delete, requests p
     lastSeen: '2026-10-23T19:55:00.000Z',
     privacy: { version: 2, acceptedAt: '2026-10-20T20:00:00.000Z' },
     diag: C_DIAG,
+    keep: false,
   });
   assert.equal(list.installs[2].diag, null, 'no diag in its last ping');
   assert.deepEqual(list.installs[2].twitch, { name: 'mamadpoker', picture: 'https://p.test/b.png', live: true });
