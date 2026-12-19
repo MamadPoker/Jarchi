@@ -19,6 +19,7 @@
 //   /admin/...      Jarchi's admin app: counts, the installs, downloads, tickets, team messages (see "Admin API" below).
 //                   Needs ADMIN_KEY.
 //   POST /bot/ticket  a signed ticket for Jarchi's chat bot saying whose channel a Kick token is (see "Bot tickets").
+// Once a day (wrangler.toml [triggers]) it deletes installs gone for 6 months and old tries (see "Cleanup").
 // Every request is counted per day (UTC) in DB, so the admin app can show it against Cloudflare's free limit; the same
 // row counts the installs active that day (see ping).
 // Settings (secrets): KICK_CLIENT_ID, KICK_CLIENT_SECRET, ADMIN_KEY, BOT_TICKET_KEY. Deploy: see README.md here.
@@ -88,6 +89,11 @@ export default {
         return req.method === 'POST' ? botTicket(req, env) : fail('method', 405);
     }
     return text('Not found', 404);
+  },
+
+  /** @param {ScheduledController} controller @param {Env} env */
+  async scheduled(controller, env) {
+    await cleanup(env, Date.now());
   },
 };
 
@@ -378,8 +384,11 @@ async function ping(req, url, env) {
 //                                where that day wasn't recorded
 //   GET    /admin/installs      the installs, newest first; ?q= part of a Kick/Twitch channel name, ?limit= 1-200
 //                                (50), ?offset=
+//   GET    /admin/installs/expiring  the installs the cleanup deletes in the next EXPIRING_MS, soonest first, each with
+//                                deleteAfter (see "Cleanup" below)
 //   GET    /admin/downloads      download counts per release and file, from GitHub (REPOS), cached RELEASES_MS
-//   DELETE /admin/installs/<id>  one install's row and its message views (a data-deletion request)
+//   PATCH  /admin/installs/<id>  { keep: true | false }: never deleted by the cleanup / back to normal
+//   DELETE /admin/installs/<id>  one install and everything of its (a data-deletion request, see "Cleanup" below)
 //   GET    /admin/tickets        every support ticket, last changed first (?status=, ?category=), each with unread (a
 //                                message from the install the admin hasn't opened), lastAuthor (user | admin) and
 //                                lastMessageAt, and unread: how many tickets have one
@@ -456,11 +465,14 @@ async function admin(req, url, env) {
       return get ? history(env, now) : text('GET only', 405);
     case '/admin/installs':
       return get ? installs(url, env, now) : text('GET only', 405);
+    case '/admin/installs/expiring':
+      return get ? expiring(env, now) : text('GET only', 405);
     case '/admin/downloads':
       return get ? downloads() : text('GET only', 405);
   }
   const one = /^\/admin\/installs\/([^/]+)$/.exec(url.pathname)?.[1];
-  if (one) return req.method === 'DELETE' ? remove(env, one) : text('DELETE only', 405);
+  if (one && req.method === 'DELETE') return remove(env, one);
+  if (one) return req.method === 'PATCH' ? keep(req, env, one, now) : text('DELETE or PATCH only', 405);
   return text('Not found', 404);
 }
 
@@ -503,7 +515,7 @@ async function history(env, now) {
 }
 
 // Shaped like a ping: { id, version, installed, open, kick, twitch, privacy, diag } (diag null: its last ping had none)
-// plus online, live, firstSeen, lastSeen.
+// plus online, live, firstSeen, lastSeen and keep (the cleanup never deletes it).
 const channel = (name, picture, live) => (name === null ? null : { name, picture, live: live === null ? null : live === 1 });
 const diag = (r) =>
   r.kick_connect === null
@@ -516,6 +528,24 @@ const diag = (r) =>
         proxy: r.proxy_mode,
         vpn: r.vpn_found === null ? null : r.vpn_found === 1,
       };
+const installOf = (r, now) => {
+  const online = r.is_open === 1 && r.last_seen > iso(now - ONLINE_MS);
+  return {
+    id: r.id,
+    version: r.version,
+    installed: r.installed === 1,
+    open: r.is_open === 1,
+    online,
+    live: online && (r.kick_live === 1 || r.twitch_live === 1),
+    kick: channel(r.kick_name, r.kick_picture, r.kick_live),
+    twitch: channel(r.twitch_name, r.twitch_picture, r.twitch_live),
+    firstSeen: r.first_seen,
+    lastSeen: r.last_seen,
+    privacy: { version: r.privacy_version, acceptedAt: r.privacy_accepted_at },
+    diag: diag(r),
+    keep: r.keep === 1,
+  };
+};
 const LIST = `SELECT * FROM installs WHERE ?1 = '' OR kick_name LIKE ?2 ESCAPE '\\' OR twitch_name LIKE ?2 ESCAPE '\\'`;
 
 /** @param {Env} env */
@@ -528,29 +558,7 @@ async function installs(url, env, now) {
     env.DB.prepare(LIST.replace('*', 'COUNT(*) AS n')).bind(q, like).first(),
     env.DB.prepare(`${LIST} ORDER BY first_seen DESC, id LIMIT ?3 OFFSET ?4`).bind(q, like, limit, offset).all(),
   ]);
-  const since = iso(now - ONLINE_MS);
-  return json({
-    total: total.n,
-    limit,
-    offset,
-    installs: rows.results.map((r) => {
-      const online = r.is_open === 1 && r.last_seen > since;
-      return {
-        id: r.id,
-        version: r.version,
-        installed: r.installed === 1,
-        open: r.is_open === 1,
-        online,
-        live: online && (r.kick_live === 1 || r.twitch_live === 1),
-        kick: channel(r.kick_name, r.kick_picture, r.kick_live),
-        twitch: channel(r.twitch_name, r.twitch_picture, r.twitch_live),
-        firstSeen: r.first_seen,
-        lastSeen: r.last_seen,
-        privacy: { version: r.privacy_version, acceptedAt: r.privacy_accepted_at },
-        diag: diag(r),
-      };
-    }),
-  });
+  return json({ total: total.n, limit, offset, installs: rows.results.map((r) => installOf(r, now)) });
 }
 
 // One repo's releases; downloads: the installer's.
@@ -586,12 +594,77 @@ async function downloads() {
 }
 
 /** @param {Env} env */
-async function remove(env, id) {
-  const [, { meta }] = await env.DB.batch([
-    env.DB.prepare('DELETE FROM team_message_views WHERE install_id = ?1').bind(id),
-    env.DB.prepare('DELETE FROM installs WHERE id = ?1').bind(id),
+const remove = async (env, id) => ((await removeInstalls(env, [id])) ? json({ deleted: id }) : text('Not found', 404));
+
+// ---------- Cleanup ----------
+// Once a day (wrangler.toml [triggers], scheduled above) the relay deletes every install whose Jarchi hasn't pinged for
+// IDLE_MS, unless the admin marked it keep (installs.keep, migrations/0009_install_keep.sql), and the wrong admin keys
+// (admin_fails) and design-code tries (redeem_tries) whose last window began more than TRIES_MS ago. An install deleted
+// here or by hand (DELETE /admin/installs/<id>) goes with everything of its (removeInstalls). A Jarchi that comes back
+// later is a new install from its next ping on; the designs it redeemed stay in it (Jarchi keeps them on disk).
+const IDLE_MS = 184 * DAY_MS, // 6 months: 184 days is the longest 6 calendar months, so never sooner
+  TRIES_MS = 30 * DAY_MS,
+  EXPIRING_MS = 7 * DAY_MS;
+const IDLE = 'keep = 0 AND last_seen < ?1'; // ?1: now - IDLE_MS
+
+/** @param {Env} env */
+async function cleanup(env, now) {
+  const { results } = await env.DB.prepare(`SELECT id FROM installs WHERE ${IDLE}`)
+    .bind(iso(now - IDLE_MS))
+    .all();
+  if (results.length) await removeInstalls(env, /** @type {string[]} */ (results.map((r) => r.id)));
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM admin_fails WHERE window_start < ?1').bind(now - TRIES_MS),
+    env.DB.prepare('DELETE FROM redeem_tries WHERE window_start < ?1').bind(now - TRIES_MS),
   ]);
-  return meta.changes ? json({ deleted: id }) : text('Not found', 404);
+}
+
+// Installs (ids) and everything of theirs: their tickets with messages and screenshots, which team messages they saw,
+// team messages sent to them alone, their code and bot-ticket tries, and the link to their design codes (redeemed by or
+// sent to one of them): the code stays on the admin's list, revoked, so nobody redeems it again. Also what an install
+// deleted before all this left (its tickets stayed then). -> how many installs were deleted.
+// ponytail: a screenshot delete that fails (KV's free 1,000 a day) is let go, as in deleteTicket; those from 2026-12-11
+// on expire within SHOT_DAYS anyway.
+const OF = (column) => `${column} IN (SELECT value FROM json_each(?1))`;
+/** @param {Env} env @param {string[]} ids */
+async function removeInstalls(env, ids) {
+  const list = JSON.stringify(ids),
+    q = (sql) => env.DB.prepare(sql).bind(list);
+  const { results } = await q(`SELECT m.ticket_id, m.images FROM ticket_messages m JOIN tickets t ON t.id = m.ticket_id WHERE ${OF('t.install_id')}`).all();
+  await Promise.all(results.map((m) => dropShots(env, m.ticket_id, JSON.parse(/** @type {string} */ (m.images)))));
+  const done = await env.DB.batch([
+    q(`DELETE FROM ticket_messages WHERE ticket_id IN (SELECT id FROM tickets WHERE ${OF('install_id')})`),
+    q(`DELETE FROM tickets WHERE ${OF('install_id')}`),
+    q(
+      `DELETE FROM team_message_views WHERE ${OF('install_id')} OR message_id IN (SELECT id FROM team_messages WHERE target = 'install' AND ${OF('target_value')})`,
+    ),
+    q(`DELETE FROM team_messages WHERE target = 'install' AND ${OF('target_value')}`),
+    env.DB.prepare(
+      `UPDATE design_codes SET install_id = NULL, for_install = NULL, revoked_at = COALESCE(revoked_at, ?2) WHERE ${OF('install_id')} OR ${OF('for_install')}`,
+    ).bind(list, iso(Date.now())),
+    q(`DELETE FROM redeem_tries WHERE ${OF('install_id')}`),
+    q("DELETE FROM bot_ticket_tries WHERE who IN (SELECT 'install:' || value FROM json_each(?1))"),
+    q(`DELETE FROM installs WHERE ${OF('id')}`),
+  ]);
+  return done.at(-1).meta.changes;
+}
+
+// ponytail: every expiring install in one answer, no paging; page it like /admin/installs if there are ever hundreds.
+/** @param {Env} env */
+async function expiring(env, now) {
+  const { results } = await env.DB.prepare(`SELECT * FROM installs WHERE ${IDLE} ORDER BY last_seen, id`)
+    .bind(iso(now + EXPIRING_MS - IDLE_MS))
+    .all();
+  // deleteAfter: when it's due; the next daily cleanup deletes it.
+  return json({ installs: results.map((r) => ({ ...installOf(r, now), deleteAfter: iso(Date.parse(/** @type {string} */ (r.last_seen)) + IDLE_MS) })) });
+}
+
+/** @param {Env} env */
+async function keep(req, env, id, now) {
+  const b = await req.json().catch(() => null);
+  if (!exactly(b, ['keep']) || !bool(b.keep)) return fail('bad_request');
+  const r = await env.DB.prepare('UPDATE installs SET keep = ?2 WHERE id = ?1 RETURNING *').bind(id, Number(b.keep)).first();
+  return r ? json(installOf(r, now)) : fail('not_found', 404);
 }
 
 // ---------- Support tickets ----------

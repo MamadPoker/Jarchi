@@ -27,3 +27,7 @@ id = "d0533d1efe274a4bad17836059b56b4a"
 # through here, see worker.mjs). Live `wrangler tail` still shows requests while it runs.
 [observability]
 enabled = false
+
+# The daily data cleanup (worker.mjs "Cleanup"): 03:30 UTC, 07:00 in Tehran.
+[triggers]
+crons = ["30 3 * * *"]
