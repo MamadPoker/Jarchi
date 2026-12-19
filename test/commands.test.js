@@ -1,6 +1,6 @@
 // The streamer's own chat commands (core/commands.js): what a name and a text can be, what saving does with the bot's
 // answer (refused, unsafe, not known yet, the bot away), asking again later, and a use from Kick chat: who may, the wait,
-// on / off, whose chat, TheJarchi's own messages, and a link found unsafe then. The bot is a stand-in (test/bot.test.js
+// on / off, whose chat, TheJarchi's own messages, a link found unsafe then, and !commands. The bot is a stand-in (test/bot.test.js
 // has what goes over the wire).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,7 +59,7 @@ test('names: letters and digits in any script, with or without "!", none of Jarc
   );
   for (const name of ['', '!', 'a b', 'a-b', '!!hi', 'x'.repeat(21), 'hi!', '/hi', null, 5])
     await assert.rejects(save({ name }), { code: 'cmd_name' }, String(name));
-  for (const name of ['sr', '!SONG', 'queue', 'wrongsong', 'skip', 'vol', 'pause', 'play', 'remove', 'block', 'clipq', 'join'])
+  for (const name of ['sr', '!SONG', 'queue', 'wrongsong', 'skip', 'vol', 'pause', 'play', 'remove', 'block', 'clipq', 'join', '!Commands'])
     await assert.rejects(save({ name }), { code: 'cmd_reserved' }, name);
   await assert.rejects(save({ name: 'DISCORD2' }), { code: 'cmd_taken' });
   for (const bad of [{ mode: 'shout' }, { who: 'all' }, { wait: 5 }, { wait: '30' }]) await assert.rejects(save(bad), { code: 'bad_request' });
@@ -202,11 +202,13 @@ test('the wait between uses: for everyone but mods, each command its own; a link
   assert.equal((await say('!hi')).length, 0);
 });
 
-test('a link found unsafe when the command is used: shown on it, until the bot posts it again', async () => {
+test('a link found unsafe when the command is used: shown on it, until the bot posts it again', async (t) => {
   fresh();
   await save({ text: 'x.com' });
-  const seen = [];
-  commands.events.on('change', (list) => seen.push(list[0].check));
+  const seen = [],
+    heard = (list) => seen.push(list[0].check);
+  commands.events.on('change', heard);
+  t.after(() => commands.events.off('change', heard));
   fake.said = { ok: true, skipped: 'unsafe' };
   await say('!hi');
   await say('!hi');
@@ -219,4 +221,40 @@ test('a link found unsafe when the command is used: shown on it, until the bot p
   fake.said = { ok: true };
   await say('!hi');
   assert.equal(named('hi').check, 'unknown'); // asked again later
+});
+
+test('!commands: the switched-on ones in as few messages as fit, 30 s apart for everyone, nothing when none is on', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 2e12 });
+  fresh();
+  assert.deepEqual(await say('!commands'), [], 'none yet');
+  await save({ name: 'pc' });
+  const { id } = await save({ name: 'insta' });
+  await save({ name: 'discord' });
+  commands.setOn(id, false);
+  assert.deepEqual(await say('  !COMMANDS please'), [{ text: 'Commands: !discord !pc', user: 'Sara_K', target: null, mode: 'plain', reply_to: ID }]);
+  assert.deepEqual(await say('!commands', { badges: ['moderator'] }), [], 'mods wait too');
+  t.mock.timers.tick(29_999);
+  assert.deepEqual(await say('!commands', { user: 'Someone' }), []);
+  t.mock.timers.tick(1);
+  assert.equal((await say('!commands')).length, 1);
+  t.mock.timers.tick(30_000);
+  for (const c of commands.list()) commands.setOn(c.id, false);
+  assert.deepEqual(await say('!commands'), [], 'none on: nothing, and no turn taken');
+  commands.setOn(id, true);
+  assert.deepEqual(
+    (await say('!commands')).map((c) => c.text),
+    ['Commands: !insta'],
+  );
+  // 50 names of 20 letters: 1,100 characters in three messages of at most 400, none starting with "!".
+  fresh();
+  for (let i = 10; i < 60; i++) await save({ name: `${i}`.padEnd(20, 'x') });
+  t.mock.timers.tick(30_000);
+  const texts = (await say('!commands')).map((c) => c.text);
+  assert.equal(texts.length, 3);
+  assert.ok(texts.every((x) => x.startsWith('Commands: !') && x.length <= 400));
+  assert.equal(texts.join(' ').match(/!/g)?.length, 50);
+  // The bot can't take one: the rest aren't sent.
+  fake.said = undefined;
+  t.mock.timers.tick(30_000);
+  assert.equal((await say('!commands')).length, 1);
 });

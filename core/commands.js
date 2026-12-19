@@ -19,8 +19,8 @@ const { isSub } = require('./luck');
 const FILE = path.join(DATA_DIR, 'commands.json');
 const MAX = 50;
 const TEXT_MAX = 400; // the bot's, in characters
-// Jarchi's own: Song Request's, ClipQ's, and the word that joins a giveaway (unless the streamer changed it).
-const RESERVED = [...songRequest.COMMANDS, 'remove', 'block', 'clipq', 'join'];
+// Jarchi's own: Song Request's, ClipQ's, the word that joins a giveaway (unless the streamer changed it), and !commands.
+const RESERVED = [...songRequest.COMMANDS, 'remove', 'block', 'clipq', 'join', 'commands'];
 const MODES = ['reply', 'tag', 'plain']; // how TheJarchi answers: a reply to their message, their @name in front, or just the text
 const WHO = ['everyone', 'sub', 'vip', 'mod']; // each one, and the ones after it
 const WAITS = [0, 10, 30, 60, 300]; // seconds between two uses
@@ -126,13 +126,16 @@ setInterval(recheck, AGAIN_MS).unref();
 // ---------- Chat ----------
 const rank = (m) => (clipq.isMod(m) ? 3 : m.user.badges.some((b) => b.type === 'vip') ? 2 : isSub(m) ? 1 : 0); // in WHO
 const used = new Map(); // command id -> when it was last answered
+const LIST_WAIT = 30_000; // !commands: for everyone, mods too
+let listed = -Infinity; // when !commands was last answered
 // A command in the Kick chat, only the bot's own channel's: TheJarchi posts in the streamer's channel, so another
 // channel's chat shown in Jarchi is never answered there. A mod doesn't wait, but their use starts the wait for others.
 async function heard(m) {
   if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || m.user.login === SELF || !bot.ours(m.channel)) return;
   const [, word = '', target = ''] = /^!(\S+)(?:\s+(\S+))?/.exec(m.text.trim()) ?? [],
-    name = nameOf(word),
-    c = list.find((x) => x.on && x.name === name);
+    name = nameOf(word);
+  if (name === 'commands') return listAll(m);
+  const c = list.find((x) => x.on && x.name === name);
   if (!c || c.check === 'bad_text') return;
   const r = rank(m),
     now = Date.now();
@@ -145,5 +148,21 @@ async function heard(m) {
   else if (!said.skipped && c.check === 'unsafe') mark(c, { check: 'unknown' }); // posted again: no longer listed, asked again later
 }
 bus.on('chat', heard);
+
+// !commands, Jarchi's own, always on: the names of the commands switched on, in as few messages as the bot's limit
+// allows, each starting with "Commands:" (one starting with "!" would be taken for a command). None on: nothing.
+async function listAll(m) {
+  const now = Date.now(),
+    texts = [];
+  for (const c of list) {
+    if (!c.on) continue;
+    const last = texts.length - 1;
+    if (last >= 0 && texts[last].length + c.name.length + 2 <= TEXT_MAX) texts[last] += ` !${c.name}`;
+    else texts.push(`Commands: !${c.name}`);
+  }
+  if (!texts.length || now - listed < LIST_WAIT) return;
+  listed = now;
+  for (const text of texts) if (!(await bot.command({ text, user: m.user.name, target: null, mode: 'plain', reply_to: m.id }))) return; // in order; stops when the bot can't take one
+}
 
 module.exports = { list: () => list, save, setOn, remove, recheck, heard, events };
