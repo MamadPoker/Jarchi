@@ -176,6 +176,7 @@
     "botFeaturesHint": "When you press Post the link in chat on the Song Battle page, TheJarchi posts it in your Kick chat. When TheJarchi is off, it's posted from your own account. The giveaway's start and winner, ClipQ opening and closing, and the wheel's result are coming soon.",
     "botCmds": "Commands",
     "botCmdsHint": "Make your own commands. When someone types one in your Kick chat, TheJarchi answers.",
+    "botCmdsList": "Viewers can type !commands to see your switched-on commands.",
     "botCmdNote": "Links are checked with Google Safe Browsing when you save. The check can miss a bad link or flag a good one, so only use links you trust. Jarchi's own commands, like !sr and !skip, can't be used.",
     "botCmdEmpty": "No commands yet. Make one, for example !discord with your server's link.",
     "botCmdAdd": "+ New command",

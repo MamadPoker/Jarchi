@@ -3131,6 +3131,9 @@ main {
 .cmd-head .lk-sub {
   margin: 0;
 }
+.cmd-head .cmd-list-hint {
+  margin-top: 4px;
+}
 .cmd-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
