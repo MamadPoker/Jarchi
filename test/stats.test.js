@@ -421,7 +421,7 @@ test('relay /admin: key, lockout, stats, installs, downloads, delete, requests p
 
   // Delete one install (a data-deletion request); a wrong key deletes nothing.
   assert.equal((await call(`/admin/installs/${id.B}`, { method: 'DELETE', key: 'nope' })).status, 401);
-  assert.deepEqual(await get(`/admin/installs/${id.A}`, { method: 'DELETE' }), { deleted: id.A });
+  assert.deepEqual(await get(`/admin/installs/${id.A}`, { method: 'DELETE' }), { deleted: id.A, bot: false });
   assert.equal((await call(`/admin/installs/${id.A}`, { method: 'DELETE' })).status, 404);
   assert.deepEqual(
     db

@@ -151,7 +151,7 @@ test('relay cleanup: 6 months away unless keep, everything of an install with it
   assert.deepEqual(Object.keys(await keeps()).sort(), [id.K, id.B, id.C].sort());
 
   // By hand: C and everything of its (a data-deletion request), the same way.
-  assert.deepEqual(await get(`/admin/installs/${id.C}`, 'DELETE'), { deleted: id.C });
+  assert.deepEqual(await get(`/admin/installs/${id.C}`, 'DELETE'), { deleted: id.C, bot: false });
   assert.deepEqual(left(id.C, 2), NONE);
   assert.equal((await call(`/admin/installs/${id.C}`, 'DELETE')).status, 404);
 
