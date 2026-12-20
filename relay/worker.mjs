@@ -388,7 +388,8 @@ async function ping(req, url, env) {
 //                                deleteAfter (see "Cleanup" below)
 //   GET    /admin/downloads      download counts per release and file, from GitHub (REPOS), cached RELEASES_MS
 //   PATCH  /admin/installs/<id>  { keep: true | false }: never deleted by the cleanup / back to normal
-//   DELETE /admin/installs/<id>  one install and everything of its (a data-deletion request, see "Cleanup" below)
+//   DELETE /admin/installs/<id>  one install and everything of its (a data-deletion request, see "Cleanup" below);
+//                                Jarchi Bot is told too (botForget) -> { deleted, bot }
 //   GET    /admin/tickets        every support ticket, last changed first (?status=, ?category=), each with unread (a
 //                                message from the install the admin hasn't opened), lastAuthor (user | admin) and
 //                                lastMessageAt, and unread: how many tickets have one
@@ -593,8 +594,9 @@ async function downloads() {
   return json({ fetchedAt: iso(releases.at), downloads: releases.value.reduce((n, rel) => n + rel.downloads, 0), releases: releases.value });
 }
 
+// -> { deleted, bot }: bot is whether Jarchi Bot said it left that install's channel too (botForget, "Bot tickets").
 /** @param {Env} env */
-const remove = async (env, id) => ((await removeInstalls(env, [id])) ? json({ deleted: id }) : text('Not found', 404));
+const remove = async (env, id) => ((await removeInstalls(env, [id])) ? json({ deleted: id, bot: await botForget(env, id) }) : text('Not found', 404));
 
 // ---------- Cleanup ----------
 // Once a day (wrangler.toml [triggers], scheduled above) the relay deletes every install whose Jarchi hasn't pinged for
@@ -1340,11 +1342,41 @@ async function botTicket(req, env) {
   const me = r?.ok ? (await r.json().catch(() => null))?.data?.[0] : null;
   if (!Number.isSafeInteger(me?.user_id) || me.user_id < 1 || typeof me.name !== 'string' || !me.name) return fail('unauthorized', 401);
   if ((await tries(`user:${me.user_id}`)) > USER_TICKETS) return fail('rate', 429);
-  const payload = { aud: 'bot.jarchi.app', sub: String(me.user_id), name: me.name, install, iat: now, exp: now + TICKET_MS };
-  const body = `jt1.${base64url(new TextEncoder().encode(JSON.stringify(payload)))}`;
+  return json({
+    ticket: await signNote(env, 'jt1', { aud: 'bot.jarchi.app', sub: String(me.user_id), name: me.name, install, iat: now, exp: now + TICKET_MS }),
+  });
+}
+
+// "<tag>.<payload>.<signature>": the payload's JSON in base64url, signed (Ed25519, over "<tag>.<payload>") with BOT_TICKET_KEY.
+/** @param {Env} env */
+async function signNote(env, tag, payload) {
+  const body = `${tag}.${base64url(new TextEncoder().encode(JSON.stringify(payload)))}`;
   const key = await crypto.subtle.importKey('jwk', JSON.parse(env.BOT_TICKET_KEY), { name: 'Ed25519' }, false, ['sign']);
-  const signature = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, key, new TextEncoder().encode(body)));
-  return json({ ticket: `${body}.${base64url(signature)}` });
+  return `${body}.${base64url(new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, key, new TextEncoder().encode(body))))}`;
+}
+
+// The admin deleted an install by hand (DELETE /admin/installs/<id>): the bot leaves that install's channel too. DELETE
+// bot.jarchi.app/v1/channel with { note }, a note signed like a ticket: "jd1.<payload>.<signature>", the payload
+// { aud: "bot.jarchi.app", install, iat, exp } (ms, TICKET_MS apart). -> whether the bot said 200 ({ ok, left }); no key,
+// no answer in BOT_MS or any other answer is false, and the install is deleted either way. Neither the note nor the
+// bot's answer is logged or kept. The daily cleanup doesn't tell the bot: it has its own 184-day rule.
+const BOT_MS = 5000;
+/** @param {Env} env */
+async function botForget(env, install) {
+  if (!env.BOT_TICKET_KEY) return false;
+  try {
+    const now = Date.now();
+    const note = await signNote(env, 'jd1', { aud: 'bot.jarchi.app', install, iat: now, exp: now + TICKET_MS });
+    const r = await fetch('https://bot.jarchi.app/v1/channel', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ note }),
+      signal: AbortSignal.timeout(BOT_MS),
+    });
+    return r.status === 200;
+  } catch {
+    return false; // a bad key, the bot not reached, or too slow
+  }
 }
 
 // One channel: the Jarchi sockets open for it (usually one), handed each of its events. Hibernates between them; the

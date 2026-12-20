@@ -102,3 +102,77 @@ test("relay bot tickets: pinged installs only, the token owner's channel, signed
   assert.equal((await as(x, 'good')).status, 200, 'an hour later');
   assert.deepEqual(rows(), [`install:${x}`, 'user:42']);
 });
+
+// DELETE /admin/installs/<id> tells the bot (botForget) with a note signed like a ticket; whatever the bot does, the
+// install is deleted, and "bot" says only whether the bot answered 200.
+test('relay install delete: the bot is told with a signed note, never fails the delete', async (t) => {
+  const { default: worker } = await import('../relay/worker.mjs');
+  const pair = nodeCrypto.generateKeyPairSync('ed25519');
+  const KEY = 'k'.repeat(96),
+    { db, DB } = d1(),
+    env = { DB, ADMIN_KEY: KEY, BOT_TICKET_KEY: JSON.stringify(pair.privateKey.export({ format: 'jwk' })) };
+  const realFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = realFetch));
+  const sent = [];
+  let answer;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url: String(url), ...init });
+    return answer();
+  };
+  const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((n) => `${n.repeat(8)}-1111-4111-8111-111111111111`);
+  for (const id of [a, b, c, d, e]) {
+    const r = await worker.fetch(
+      new Request('https://relay.test/ping', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ping(id)) }),
+      env,
+      ctx,
+    );
+    assert.equal(r.status, 200);
+  }
+  const del = async (id, e2 = env) => {
+    const r = await worker.fetch(
+      new Request(`https://relay.test/admin/installs/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${KEY}`, 'cf-connecting-ip': '10.0.0.1' } }),
+      e2,
+      ctx,
+    );
+    return { status: r.status, body: r.status === 200 ? await r.json() : null };
+  };
+  const there = (id) => db.prepare('SELECT COUNT(*) AS n FROM installs WHERE id = ?').get(id).n;
+
+  // The bot left: the note it got is for that install, signed with the key, and nothing else is sent.
+  answer = () => Response.json({ ok: true, left: 1 });
+  assert.deepEqual(await del(a), { status: 200, body: { deleted: a, bot: true } });
+  assert.equal(there(a), 0);
+  assert.equal(sent.length, 1);
+  const [s] = sent;
+  assert.equal(s.url, 'https://bot.jarchi.app/v1/channel');
+  assert.equal(s.method, 'DELETE');
+  assert.deepEqual(s.headers, { 'content-type': 'application/json' }, 'no Authorization');
+  assert.ok(s.signal instanceof AbortSignal);
+  const sentBody = JSON.parse(s.body);
+  assert.deepEqual(Object.keys(sentBody), ['note']);
+  const [tag, payload, signature, ...rest] = sentBody.note.split('.');
+  assert.equal(tag, 'jd1');
+  assert.equal(rest.length, 0);
+  assert.ok(/^[\w-]+$/.test(payload) && /^[\w-]+$/.test(signature), 'base64url without =');
+  assert.ok(nodeCrypto.verify(null, Buffer.from(`jd1.${payload}`), pair.publicKey, Buffer.from(signature, 'base64url')), 'signed with the key');
+  const p = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  assert.deepEqual(Object.keys(p), ['aud', 'install', 'iat', 'exp']);
+  assert.equal(p.aud, 'bot.jarchi.app');
+  assert.equal(p.install, a);
+  assert.ok(Math.abs(p.iat - Date.now()) < 5000);
+  assert.equal(p.exp - p.iat, 5 * 60 * 1000);
+
+  // The bot refused, didn't answer in time, or there's no key (nothing sent): deleted anyway, bot false.
+  answer = () => Response.json({ error: 'bad_note' }, { status: 401 });
+  assert.deepEqual(await del(b), { status: 200, body: { deleted: b, bot: false } });
+  answer = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
+  assert.deepEqual(await del(c), { status: 200, body: { deleted: c, bot: false } });
+  assert.equal(sent.length, 3);
+  assert.deepEqual(await del(d, { DB, ADMIN_KEY: KEY }), { status: 200, body: { deleted: d, bot: false } });
+  assert.deepEqual(await del(e, { ...env, BOT_TICKET_KEY: 'not json' }), { status: 200, body: { deleted: e, bot: false } });
+  assert.deepEqual([b, c, d, e].map(there), [0, 0, 0, 0]);
+
+  // Not there: 404, and the bot isn't told.
+  assert.deepEqual(await del(a), { status: 404, body: null });
+  assert.equal(sent.length, 3);
+});
