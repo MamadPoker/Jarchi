@@ -8,8 +8,8 @@ const CMD_MODES = ['reply', 'tag', 'plain'];
 const CMD_WHO = ['everyone', 'sub', 'vip', 'mod'];
 const CMD_WAITS = [0, 10, 30, 60, 300]; // seconds
 const CMD_MAX = 400; // characters, the bot's
-const CMD_NAMES = ['user', 'target', 'channel']; // what a text can use in { }
-// The Variables list (core/commands.js fills them in; ${...} works too): what each one adds to the text.
+// The Variables list (core/commands.js fills them in; ${...} works too): what each one adds to the text. The bot's own
+// {user}, {target} and {channel} still work (older commands have them), but aren't offered.
 const CMD_VARS = {
   user: '$(user)',
   touser: '$(touser)',
@@ -113,7 +113,7 @@ const cmdFill = (text) =>
     if (name === 'count') return '42';
     return Object.hasOwn(CMD_BOT_VARS, name) ? CMD_BOT_VARS[name] : typed;
   });
-const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdPh.channel });
+const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdChannel });
 
 // The answer as it will read in chat, the way the bot puts it together (its thanks.js command()): a reply to the viewer's
 // message, their @name in front unless {user} is in the text already, or just the text.
@@ -169,20 +169,6 @@ function cmdEditor(c) {
     onpointerdown: () => (touched = true),
     onkeydown: () => (touched = true),
   });
-  const insert = (n) =>
-    el(
-      'button',
-      {
-        className: 'ghost bot-ins',
-        onclick: () => {
-          text.setRangeText(`{${n}}`, text.selectionStart, text.selectionEnd, 'end');
-          text.focus();
-          typed(textErr)();
-        },
-      },
-      el('bdi', { dir: 'ltr', textContent: `{${n}}` }),
-      ` ${S.panel.botCmdPh[n]}`,
-    );
   // The Variables list, closed until it's clicked; NEW until it's first opened (settings.seenNew). A variable goes in with
   // a space before and after it where it would touch a word.
   const addVar = (v) => {
@@ -268,7 +254,6 @@ function cmdEditor(c) {
       { className: 'bot-editor' },
       el('span', { className: 'lk-l', textContent: S.panel.botCmdText }),
       text,
-      el('div', { className: 'bot-ins-row' }, ...CMD_NAMES.map(insert)),
       el('div', { className: 'bot-check' }, textErr, count),
       soonNote,
       vars,

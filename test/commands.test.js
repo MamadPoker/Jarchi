@@ -283,6 +283,7 @@ test('variables: $(random 1-30) and ${random.1-30}, a pick, the viewer, the targ
   assert.match(await one("${random.pick 'red wine' \"blue\" 'green'}"), /^(red wine|blue|green)$/);
   assert.match(await one('$(random.pick a, b c)'), /^(a|b c)$/);
   assert.equal(await one('$(user) hugs ${touser} on ${CHANNEL}, ${sender}'), '{user} hugs {target} on {channel}, {user}'); // the bot fills these in
+  assert.equal(await one('{user} hugs {target} on {channel}, $(touser)'), '{user} hugs {target} on {channel}, {target}', "the bot's own style still works");
   for (const t of [
     '$(urlfetch https://x.com/a)',
     '${eval 1+1}',
@@ -347,7 +348,7 @@ test("the editor (panel/js/commands.js, run here as it is): the note on a variab
   for (const t of ['$(uptime)', 'x ${Title} y', '$( game )']) assert.equal(cmdSoon(t), true, t);
   for (const t of ['uptime', '$(uptimes)', '${game.name}', '$(user) $(random 1-30)', '{title}']) assert.equal(cmdSoon(t), false, t);
   assert.equal(
-    cmdFill("$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) $(nope)"),
-    '30 Cm b {user} {target} {target} [] 42 2 $(uptime) $(nope)',
+    cmdFill("$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) $(nope) {user} {target} {channel}"),
+    '30 Cm b {user} {target} {target} [] 42 2 $(uptime) $(nope) {user} {target} {channel}',
   );
 });
