@@ -598,6 +598,33 @@ test('another chat design: the shared settings stay as they are, each design kee
   await chat({ style: 'classic', fontSize: 18, avatars: false, hideAfter: 0, showBadges: true, hideBots: true, replies: 'line' });
 });
 
+test('Style effects: on in every style; off is kept for that style alone, like its Background', async () => {
+  if (!server.listening) await new Promise((r) => server.once('listening', r));
+  const chat = async (fields) => (await (await call('PATCH', '/api/settings', { chat: fields })).json()).chat;
+  const { styles } = await (await call('GET', '/api/chat/styles')).json();
+  assert.ok(
+    Object.values(styles).every((s) => s.styleFx === true),
+    'on by default: nothing changes for anyone',
+  );
+  assert.equal((await call('PATCH', '/api/settings', { chat: { styleFx: 'off' } })).status, 400);
+  await chat({ style: 'cyberpunk' });
+  assert.equal((await chat({ styleFx: false })).styleFx, false);
+  assert.equal((await chat({ style: 'galaxy' })).styleFx, true, 'another style has its own');
+  assert.equal((await chat({ style: 'cyberpunk' })).styleFx, false, 'and this one is still off');
+  assert.equal((await (await call('POST', '/api/chat/reset-style', { own: true })).json()).chat.styleFx, true, 'Reset <style> turns it on again');
+  // A class name with a typo would hide nothing, silently.
+  const css = fs.readFileSync(path.join(__dirname, '..', 'widgets/chat/chat.css'), 'utf8');
+  const named = [...new Set([...css.matchAll(/\.plain\.style-([\w-]+)/g)].map((m) => m[1]))];
+  assert.ok(named.length > 20);
+  assert.deepEqual(
+    named.filter((id) => !(id in styles)),
+    [],
+    'the .plain rules name real styles',
+  );
+  await call('POST', '/api/chat/reset-style');
+  await chat({ style: 'classic' });
+});
+
 test("profile pictures: the message never waits for a lookup; a returning chatter's picture comes with the message", async () => {
   if (!server.listening) await new Promise((r) => server.once('listening', r));
   const PIC = 'https://files.kick.com/images/user/1/profile_image/conversion/a-fullsize.webp';

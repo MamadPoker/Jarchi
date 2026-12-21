@@ -3249,6 +3249,13 @@ main {
 .cmd-vars .nav-new {
   margin: 0;
 }
+.toggle-row .nav-new {
+  margin-inline-start: 8px;
+} /* a new switch (the Chat page's Style effects) */
+.toggle-row > .stack {
+  flex: 1;
+  min-width: 0;
+} /* a switch with a line under its name: the switch stays beside them */
 .cmd-vars .lk-sub {
   margin: 8px 0 6px;
 }

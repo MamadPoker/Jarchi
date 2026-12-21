@@ -411,7 +411,7 @@ function build() {
       ),
     );
   }
-  wireTabs(chatEd, 'jarchi.chatTab');
+  wireTabs(chatEd, 'jarchi.chatTab', styleFxSeen);
   buildChatTiles();
   $$('[name=styleGroup]').forEach((r) => (r.onchange = () => showStyleGroup(r.value)));
   $$('[data-f]', chatEd).forEach((inp) =>

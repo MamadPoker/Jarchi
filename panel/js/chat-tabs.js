@@ -1,5 +1,6 @@
 // The Chat page's tabs, built from this list: tab -> [[box title, [[kind, field, options]...]]...].
 // kind: toggle | range | seg | select | color | text | number. options.only: shown only when renderChat()'s show[only] is true.
+// A toggle's options.hint: a line under its name; options.new: its NEW tag's id in settings.seenNew (shown until seen).
 const CHAT_TABS = () => ({
   text: [
     [
@@ -79,7 +80,7 @@ const CHAT_TABS = () => ({
           },
         ],
         ['toggle', 'showPlatform'],
-        ['toggle', 'avatars', { hint: 'avatarsHint' }],
+        ['toggle', 'avatars'],
         ['toggle', 'fxRainbowVip'],
         ['text', 'rainbowUsers', { hint: 'listHint' }],
       ],
@@ -229,6 +230,7 @@ const CHAT_TABS = () => ({
         ],
         ['color', 'bgColor', { only: 'bgColor' }],
         ['range', 'bgOpacity', { min: 0, max: 1, step: 0.05, only: 'bgColor' }],
+        ['toggle', 'styleFx', { hint: 'styleFxHint', new: 'stylefx', only: 'styleFx' }],
         ['toggle', 'bubbles', { label: 'bubblesOpt' }],
         ['toggle', 'border'],
         ['color', 'borderColor', { only: 'borderOn' }],

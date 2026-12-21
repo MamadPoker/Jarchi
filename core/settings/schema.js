@@ -364,6 +364,7 @@ const CHAT_BASE = {
   bg: 'color',
   bgColor: '#14141c',
   bgOpacity: 0.6,
+  styleFx: true, // the style's own decorations (corners, frames, glows, scanlines, stars...); off: only its text and name look
   bubbles: false,
   border: false,
   borderColor: '#8b5cf6',
@@ -648,6 +649,7 @@ const CHAT_OWN = [
   'bg',
   'bgColor',
   'bgOpacity',
+  'styleFx',
   'bubbles',
   'border',
   'borderColor',
@@ -768,6 +770,7 @@ const CHAT_RULES = {
   bg: oneOf('color', 'transparent', 'off'),
   bgColor: hex,
   bgOpacity: num(0, 1),
+  styleFx: bool,
   bubbles: bool,
   border: bool,
   borderColor: hex,
