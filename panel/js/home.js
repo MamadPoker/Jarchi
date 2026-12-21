@@ -407,3 +407,19 @@ function twoClick(btn, label, idle, confirm, action) {
     label.textContent = confirm;
   };
 }
+
+// Are you sure (#sure): the question and the two buttons' words -> true for Yes (No or Escape: false).
+function sure(text, yes, no = S.panel.cryptoSureNo) {
+  const d = $('#sure');
+  $('#sureText').textContent = text;
+  $('#sureYes').textContent = yes;
+  $('#sureNo').textContent = no;
+  $('#sureNo').onclick = () => d.close();
+  $('#sureYes').onclick = () => d.close('yes');
+  d.returnValue = '';
+  d.showModal();
+  return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }));
+}
+
+// A page's Reset button asks first: one click by mistake would throw away the streamer's own look or picture.
+const askReset = (action) => async () => (await sure(S.panel.resetSure, S.panel.resetSureGo, S.panel.twCancel)) && action();

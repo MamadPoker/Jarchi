@@ -1,7 +1,7 @@
 [
   {
     "version": "unreleased",
-    "types": ["improve", "improve", "feature", "improve", "feature", "fix", "security"],
+    "types": ["improve", "improve", "feature", "improve", "feature", "fix", "security", "improve"],
     "en": [
       "Updates: new versions now install by themselves when you quit Jarchi or after you restart Windows. If one has waited 24 hours, Jarchi restarts quietly to install it, never while you're live on Kick or Twitch. After an update, a small note links to what's new",
       "Fair picks: the Giveaway draw, the Wheel, the coin flip, Song Battle's bracket and its lucky coin for ties now use secure random numbers, so every entry has exactly the same chance",
@@ -9,7 +9,8 @@
       "Chat bot: the page now has three tabs, Commands, Thank-yous and Jarchi features, each with a count, so you see one part at a time. TheJarchi's switch and Send a test stay on top, and Jarchi features also lists Song Request replies and the stream start message, which are always on",
       "Chat bot: viewers can type !commands in your Kick chat, and TheJarchi lists your commands that are switched on. It's always on and works once every 30 seconds",
       "Alerts: if you use a separate OBS link for each alert type, or crypto alerts on their own link, alerts no longer play at the same time. They now take turns across all your links, with the same gap between them, and each still shows only on its own link",
-      "Privacy Policy: a new part says how long your data is kept: deleted if you don't open Jarchi for 6 months, and Support can delete all of it on request. Jarchi asks you to accept the updated policy once"
+      "Privacy Policy: a new part says how long your data is kept: deleted if you don't open Jarchi for 6 months, and Support can delete all of it on request. Jarchi asks you to accept the updated policy once",
+      "Reset buttons: Reset this alert, Reset chat look, Reset style and the other Reset buttons now ask \"Are you sure?\" first, so a click by mistake no longer loses your settings"
     ],
     "fa": [
       "آپدیت: نسخه‌های جدید حالا خودشون نصب می‌شن، وقتی کامل از جارچی خارج بشید یا بعد از ری‌استارت ویندوز. اگه آپدیتی ۲۴ ساعت منتظر بمونه، جارچی بی‌سروصدا ری‌استارت می‌شه تا نصبش کنه، ولی هیچ‌وقت وقتی رو Kick یا Twitch لایو هستید. بعد از آپدیت هم یه پیام کوچیک با لینک تازه‌ها می‌بینید",
@@ -18,7 +19,8 @@
       "ربات چت: صفحه حالا سه تا تب داره، دستورها، پیام‌های تشکر و امکانات جارچی، هر کدوم با یه عدد، تا هر بار فقط یه بخش رو ببینید. کلید TheJarchi و ارسال آزمایشی همیشه بالا می‌مونن، و تو امکانات جارچی جواب‌های درخواست آهنگ و پیام شروع استریم هم هستن که همیشه روشنن",
       "ربات چت: بیننده‌ها می‌تونن تو چت کیک شما !commands بزنن تا TheJarchi دستورهای روشن شما رو بگه. این دستور همیشه روشنه و هر ۳۰ ثانیه یه بار جواب می‌ده",
       "الرت‌ها: اگه برای هر نوع الرت یه لینک OBS جدا دارید، یا الرت‌های کریپتو رو روی لینک خودشون گذاشتید، دیگه الرت‌ها هم‌زمان پخش نمی‌شن. حالا تو همه‌ی لینک‌ها به نوبت پخش می‌شن، با همون فاصله‌ی همیشگی بینشون، و هر کدوم هنوز فقط روی لینک خودش نشون داده می‌شه",
-      "سیاست حریم خصوصی: یه بخش جدید می‌گه اطلاعاتتون تا کی نگه داشته می‌شه: اگه ۶ ماه جارچی رو باز نکنید پاک می‌شه، و با یه درخواست از پشتیبانی می‌تونید همه‌ش رو پاک کنید. جارچی یه بار ازتون می‌خواد سیاست جدید رو قبول کنید"
+      "سیاست حریم خصوصی: یه بخش جدید می‌گه اطلاعاتتون تا کی نگه داشته می‌شه: اگه ۶ ماه جارچی رو باز نکنید پاک می‌شه، و با یه درخواست از پشتیبانی می‌تونید همه‌ش رو پاک کنید. جارچی یه بار ازتون می‌خواد سیاست جدید رو قبول کنید",
+      "دکمه‌های ریست: «بازنشانی این الرت»، «برگشت ظاهر چت به پیش‌فرض»، «بازنشانی سبک» و بقیه‌ی دکمه‌های ریست حالا اول می‌پرسن «مطمئنی؟»، پس با یه کلیک اشتباهی دیگه تنظیماتتون از دست نمی‌ره"
     ]
   },
   {
