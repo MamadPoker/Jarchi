@@ -510,6 +510,7 @@
     "luckHeads": "Heads",
     "luckTails": "Tails",
     "luckReset": "Reset",
+    "luckResetSure": "Are you sure you want to reset the score to 0?",
     "luckRecentFlips": "Recent flips",
     "luckNoFlips": "No flips yet",
     "luckHeadsWon": "Heads!",

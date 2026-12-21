@@ -421,5 +421,9 @@ function sure(text, yes, no = S.panel.cryptoSureNo) {
   return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }));
 }
 
-// A page's Reset button asks first: one click by mistake would throw away the streamer's own look or picture.
-const askReset = (action) => async () => (await sure(S.panel.resetSure, S.panel.resetSureGo, S.panel.twCancel)) && action();
+// A page's Reset button asks first: one click by mistake would throw away the streamer's own look or picture. text: its
+// own question (the coin flip's score); the others ask about settings.
+const askReset =
+  (action, text = S.panel.resetSure) =>
+  async () =>
+    (await sure(text, S.panel.resetSureGo, S.panel.twCancel)) && action();
