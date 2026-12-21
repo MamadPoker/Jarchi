@@ -30,7 +30,7 @@ test("ticket token sealed at rest, never lost or replaced by a run that can't op
 
   // One from before: sealed at the first start, still the same token.
   const token = 'ab'.repeat(32);
-  fs.writeFileSync(file, JSON.stringify({ version: 9, privacyAccepted: 1, supportToken: token }));
+  fs.writeFileSync(file, JSON.stringify({ version: 9, privacyAccepted: 3, supportToken: token }));
   settings = start(KEY);
   assert.equal(settings.supportToken(), token);
   const sealed = disk().supportToken;

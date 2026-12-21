@@ -45,7 +45,7 @@ test('A test copy is one: the test runner, JARCHI_TEST=1, a data folder in the t
 
 test("A test copy sends nothing to Jarchi's relay, even with the policy accepted and KICK_RELAY_URL naming it", async () => {
   assert.equal(kickAccount.RELAY, '');
-  settings.update({ privacyAccepted: 2 });
+  settings.update({ privacyAccepted: 3 });
   await stats.ping();
   await stats.ping(false);
   await assert.rejects(support.call('POST', '/support/tickets', '{}', 'application/json'), { code: 'support_offline' });

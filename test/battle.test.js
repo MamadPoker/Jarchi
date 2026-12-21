@@ -106,7 +106,7 @@ test('Song Battle: connect once, a battle with its live song list, start, cancel
   assert.equal(jb.asked.length, 0);
 
   // Accepted, but Connect not pressed: still nothing asked.
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   battle = start();
   const installId = require('../core/settings').installId(),
     installSecret = require('../core/settings').battleSecret();

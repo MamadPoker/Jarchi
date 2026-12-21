@@ -1,29 +1,49 @@
 {
-  "version": 2,
-  "minAccepted": 1,
-  "icons": ["collect", "never", "bot", "why", "where", "choice"],
+  "version": 3,
+  "minAccepted": 3,
+  "icons": ["collect", "never", "bot", "why", "where", "choice", "keep"],
   "en": {
     "title": "Jarchi Privacy Policy",
     "intro": "Jarchi runs on your own computer. To understand how Jarchi is used and to improve it, Jarchi sends a small amount of information to the Jarchi server:",
     "items": [
       ["What we collect", "your Kick/Twitch channel name and profile picture, which platforms you connected, your Jarchi version, whether Jarchi is open and you are live, a random ID for your Jarchi install, whether it's the installed app, whether connecting Kick/Twitch worked or the type of error (network, cancelled, other), your proxy setting, whether the VPN finder found a proxy, and when you accepted this policy."],
-      ["What we never collect", "chat messages, passwords, login tokens, your viewers' data (other than the names the chat bot thanks), your donations, or files on your computer."],
-      ["Chat bot", "only if you turn it on: Jarchi sends your Kick channel name and the names of viewers who follow, sub, gift or raid to Jarchi's bot server, only to post its messages in your chat."],
+      ["What we never collect", "chat messages (other than a command a viewer uses and the word after it), passwords, login tokens, your viewers' data (other than the names the chat bot thanks or answers), your donations, or files on your computer."],
+      ["Chat bot", "only if you turn it on: Jarchi sends your Kick channel name, your chat bot settings and commands, and the names of viewers who follow, sub, gift, raid or use one of your commands (with the word they type after it) to Jarchi's bot server, only to post its messages in your chat."],
       ["Why", "to count users, see which versions are in use, and improve Jarchi."],
-      ["Where", "stored securely on Cloudflare. We never sell or share it."],
-      ["Your data", "to see or delete your data, send a ticket from the Support page in Jarchi. Uninstalling Jarchi stops the app from sending anything."]
+      ["Where", "stored securely on Cloudflare and on Jarchi's own bot server. We never sell or share it; the only exception is the links in your chat bot commands, which are checked with Google's safety service."],
+      ["Your data", "to see or delete your data, send a ticket from the Support page in Jarchi. Uninstalling Jarchi stops the app from sending anything."],
+      [
+        "How long we keep your data",
+        [
+          "Your channel info (name, profile picture, Jarchi version, chat bot settings and the links in your commands) is kept while you use Jarchi. If you don't open Jarchi for 6 months, all of it is deleted automatically. If you'd like us to keep it, just tell Support.",
+          "Support tickets are removed from our server once handled; only the Jarchi team keeps a copy, to help you better if the problem comes back.",
+          "For security, some technical data may be kept briefly and is deleted after 30 days.",
+          "Chat bot commands you create are stored on your own PC. Links in them are checked with Google's safety service so harmful links don't reach your chat.",
+          "To have all your data deleted, just send a request from Support in Jarchi."
+        ]
+      ]
     ]
   },
   "fa": {
     "title": "سیاست حریم خصوصی جارچی",
-    "intro": "جارچی روی کامپیوتر خود شما اجرا می‌شود. برای اینکه بدانیم جارچی چطور استفاده می‌شود و بهترش کنیم، مقدار کمی اطلاعات به سرور جارچی فرستاده می‌شود:",
+    "intro": "جارچی روی کامپیوتر خودتون اجرا می‌شه. برای اینکه بفهمیم جارچی چطور استفاده می‌شه و بهترش کنیم، جارچی یه مقدار کمی اطلاعات به سرور جارچی می‌فرسته:",
     "items": [
-      ["چه چیزی جمع می‌شود", "نام و عکس کانال Kick یا Twitch، پلتفرم‌هایی که وصل کرده‌اید، نسخهٔ جارچی، باز بودن جارچی و لایو بودن شما، یک شناسهٔ تصادفی برای جارچی شما، نصبی بودن برنامه، اینکه اتصال Kick یا Twitch موفق بوده یا نوع خطا (شبکه، لغو، سایر)، تنظیم پراکسی شما، اینکه جست‌وجوی VPN پراکسی پیدا کرده یا نه، و زمان پذیرش این سیاست."],
-      ["چه چیزی هرگز جمع نمی‌شود", "پیام‌های چت، رمزها، توکن‌های ورود، اطلاعات بیننده‌ها (جز نام‌هایی که ربات چت از آن‌ها تشکر می‌کند)، دونیت‌ها و فایل‌های کامپیوتر شما."],
-      ["ربات چت", "فقط اگر روشنش کنید: جارچی نام کانال کیک شما و نام بیننده‌هایی را که فالو، ساب، هدیه یا رید می‌کنند به سرور ربات جارچی می‌فرستد، فقط برای اینکه پیام‌هایش را در چت شما بگذارد."],
-      ["چرا", "برای شمارش کاربران، دیدن نسخه‌های در حال استفاده و بهتر کردن جارچی."],
-      ["کجا", "به‌صورت امن روی کلادفلر ذخیره می‌شود. هرگز فروخته یا با کسی به اشتراک گذاشته نمی‌شود."],
-      ["اطلاعات شما", "برای دیدن یا حذف اطلاعاتتان، از صفحهٔ پشتیبانی در جارچی تیکت بفرستید. با حذف جارچی، برنامه دیگر هیچ چیزی نمی‌فرستد."]
+      ["چی جمع می‌کنیم", "اسم و عکس پروفایل کانال Kick یا Twitch شما، پلتفرم‌هایی که وصل کردید، نسخه‌ی جارچی، اینکه جارچی بازه و لایو هستید یا نه، یه شناسه‌ی تصادفی برای جارچی شما، اینکه برنامه نصبیه یا نه، اینکه وصل شدن به Kick یا Twitch جواب داده یا نوع خطا (شبکه، لغو، بقیه)، تنظیم پراکسی‌تون، اینکه جست‌وجوی VPN پراکسی پیدا کرده یا نه، و زمانی که این سیاست رو قبول کردید."],
+      ["چی هیچ‌وقت جمع نمی‌کنیم", "پیام‌های چت (جز دستوری که یه بیننده می‌زنه و کلمه‌ی بعدش)، رمزها، توکن‌های ورود، اطلاعات بیننده‌هاتون (جز اسم‌هایی که ربات چت ازشون تشکر می‌کنه یا بهشون جواب می‌ده)، دونیت‌هاتون یا فایل‌های کامپیوترتون."],
+      ["ربات چت", "فقط اگه روشنش کنید: جارچی اسم کانال کیک شما، تنظیمات ربات چت و دستورهاتون، و اسم بیننده‌هایی که فالو، ساب، هدیه یا رید می‌کنن یا یکی از دستورهاتون رو می‌زنن (با کلمه‌ای که بعدش می‌نویسن) رو به سرور ربات جارچی می‌فرسته، فقط برای اینکه پیام‌هاش رو توی چت شما بذاره."],
+      ["چرا", "برای شمردن کاربرها، دیدن نسخه‌هایی که استفاده می‌شن و بهتر کردن جارچی."],
+      ["کجا", "امن روی کلادفلر و سرور ربات خود جارچی ذخیره می‌شه. هیچ‌وقت نه می‌فروشیمش نه با کسی به اشتراک می‌ذاریمش؛ تنها استثنا لینک‌های دستورهای ربات چته که با سرویس امنیتی گوگل چک می‌شن."],
+      ["اطلاعات شما", "برای دیدن یا پاک کردن اطلاعاتتون، از صفحه‌ی پشتیبانی توی جارچی تیکت بفرستید. اگه جارچی رو حذف کنید، برنامه دیگه هیچی نمی‌فرسته."],
+      [
+        "اطلاعات شما تا کی نگه داشته می‌شه؟",
+        [
+          "اطلاعات کانال شما (اسم، عکس پروفایل، نسخه‌ی جارچی، تنظیمات ربات چت و لینک‌های دستورهاتون) تا وقتی از جارچی استفاده می‌کنید نگه داشته می‌شه. اگه ۶ ماه جارچی رو باز نکنید، همه‌ش خودکار پاک می‌شه. اگه بخواید نگهش داریم، کافیه به پشتیبانی بگید.",
+          "تیکت‌های پشتیبانی بعد از رسیدگی از سرور پاک می‌شن و فقط یه نسخه ازشون پیش تیم جارچی می‌مونه، تا اگه دوباره به مشکل خوردید، بهتر کمکتون کنیم.",
+          "برای امنیت، بعضی اطلاعات فنی ممکنه موقتاً ثبت بشه و بعد از ۳۰ روز پاک می‌شه.",
+          "دستورهایی که برای ربات چت می‌سازید روی کامپیوتر خودتون ذخیره می‌شن. لینک‌های داخلشون با سرویس امنیتی گوگل چک می‌شن تا لینک خطرناک توی چت نره.",
+          "اگه بخواید همه‌ی اطلاعاتتون پاک بشه، کافیه از بخش پشتیبانی توی جارچی یه درخواست بفرستید."
+        ]
+      ]
     ]
   }
 }

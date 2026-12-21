@@ -34,8 +34,13 @@ test('the Privacy Policy has a version and the same parts in English and Persian
   assert.ok(Number.isInteger(version) && version > 0);
   // The oldest version an install may have accepted and still count as accepted (core/stats.js, panel/js/help.js).
   assert.ok(Number.isInteger(minAccepted) && minAccepted >= 1 && minAccepted <= version);
-  for (const p of [e, f]) assert.ok(p.title && p.intro && p.items.every(([what, text]) => what && text));
-  assert.equal(f.items.length, e.items.length);
+  // A point's text: one string, or a list of lines (bullets), the same number in both languages.
+  const lines = (text) => [text].flat();
+  for (const p of [e, f]) {
+    assert.ok(p.title && p.intro && p.items.every(([what, text]) => what && lines(text).length && lines(text).every((l) => typeof l === 'string' && l)));
+  }
+  const bullets = (p) => p.items.map(([, text]) => Array.isArray(text) && text.length);
+  assert.deepEqual(bullets(f), bullets(e));
   const js = panelJs(),
     drawn = js.slice(js.indexOf('const POINT_ICON'), js.indexOf('async function showPrivacy'));
   assert.deepEqual(

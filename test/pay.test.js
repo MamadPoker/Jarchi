@@ -74,7 +74,7 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
   assert.equal(jp.asked.length, 0);
 
   // The request: only with the terms ticked; Jarchi Pay's link, for the browser.
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   pay = start(KEY);
   const installId = require('../core/settings').installId(),
     installSecret = require('../core/settings').installSecret();
@@ -174,7 +174,7 @@ test('Jarchi Pay: request, token once and sealed, 401 = not active, dev runs nev
 // opens); blocked = no new requests for this channel (in any state; a request answers 403 blocked); the channels Chat is
 // on go with every status call, and a new or changed one asks again (after an ask already on its way).
 test('a rejection told once, blocked, the connected channels with every status call', async () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   fs.rmSync(path.join(dir, 'pay.json'), { force: true });
   let pay = start(KEY);
   const statuses = () => jp.asked.filter((c) => c.at === 'POST /api/app/status').map((c) => c.body.accounts);
@@ -246,7 +246,7 @@ test("the Crypto page: why it wasn't approved, until when (hours under a day), b
 // hidden, a private message never goes on stream, one paid over 10 minutes ago is skipped), the cursor survives a
 // restart; the settings pick the look (the highest amount alert reached, else the card) and its time on screen.
 test('crypto alerts: cursor, once each, hidden names and private messages, the look and its duration', async () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   jp.live = true;
   jp.status = { status: 'approved', channel: 'mamadpoker', token: TOKEN };
   let pay = start(KEY);
@@ -331,7 +331,7 @@ test('crypto alerts: cursor, once each, hidden names and private messages, the l
 // The donation page's look: the line and links as given, a wrong one named (field); a picture is looked at here first
 // (PNG / JPG / WebP, 2 MB, avatar or banner only: none of those reach Jarchi Pay) and sent as it is; 10 an hour; Reset.
 test('donation page: looks, a wrong field named, pictures looked at first', async () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   jp.live = true;
   jp.status = { status: 'approved', channel: 'mamadpoker', token: TOKEN };
   const pay = start(KEY);
@@ -373,7 +373,7 @@ test('a waiting wallet change: the new address, adding a network not used now, r
 // alert, which then stays on as long as before plus the emoji's lead (the same in widgets/alerts/emoji.js); the
 // donation page's emoji settings go to Jarchi Pay as they are (only those three keys).
 test('donation emoji: checked, played first (the alert stays on that much longer), its settings saved on the page', async () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   jp.live = true;
   jp.status = { status: 'approved', channel: 'mamadpoker', token: TOKEN };
   const pay = start(KEY);
@@ -413,7 +413,7 @@ test('donation emoji: checked, played first (the alert stays on that much longer
 
 // Every call to Jarchi Pay has a timeout, an upload too: a slow Jarchi Pay ends as offline, never a request left hanging.
 test('every Jarchi Pay call can time out, a picture upload too', async () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   jp.live = true;
   jp.status = { status: 'approved', channel: 'mamadpoker', token: TOKEN };
   const pay = start(KEY);
@@ -433,7 +433,7 @@ test('every Jarchi Pay call can time out, a picture upload too', async () => {
 // the install id: beside it in settings.json, through a restart, an undo and Reset everything, and never in the panel's
 // settings. Pay's (installSecret) and Battle's (battleSecret) are two, so neither can pass for this install with the other.
 test("the install secrets are made once and kept beside the install id; never in the panel's settings", () => {
-  settingsFile({ privacyAccepted: 1 });
+  settingsFile({ privacyAccepted: 3 });
   start(KEY);
   let settings = require('../core/settings');
   settings.update({ proxyMode: 'manual' });

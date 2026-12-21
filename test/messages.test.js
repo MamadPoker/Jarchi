@@ -399,7 +399,7 @@ test('Jarchi: team messages from the relay, to the panel only; seen, closed for 
   await real('http://127.0.0.1:3995/api/settings', {
     method: 'PATCH',
     headers: { 'x-jarchi': '1', 'content-type': 'application/json' },
-    body: '{"privacyAccepted":1}',
+    body: '{"privacyAccepted":3}',
   });
   await until(() => ids().length === 3, 'brought by the first ping');
   assert.deepEqual(ids(), [mine, dev, all]);
