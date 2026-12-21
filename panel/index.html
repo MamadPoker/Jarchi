@@ -2634,12 +2634,13 @@
         </div>
       </div>
     </dialog>
-    <!-- Are you sure (cryptoSure): closing donations, starting a wallet change, cancelling one. -->
-    <dialog id="cryptoSure" class="profile-dialog" aria-labelledby="cryptoSureText">
-      <p id="cryptoSureText"></p>
+    <!-- Are you sure (sure in js/home.js): closing donations, starting a wallet change, cancelling one, and every page's
+       Reset buttons (askReset) but Start over's, which has its own two clicks. -->
+    <dialog id="sure" class="profile-dialog" aria-labelledby="sureText">
+      <p id="sureText"></p>
       <div class="profile-actions">
-        <button id="cryptoSureNo" class="ghost" data-i18n="cryptoSureNo"></button>
-        <button id="cryptoSureYes" class="primary strong"></button>
+        <button id="sureNo" class="ghost"></button>
+        <button id="sureYes" class="primary strong"></button>
       </div>
     </dialog>
     <!-- A crypto look's editor (openLook): Your own alert, or one amount alert. A live preview (the real overlay) and every

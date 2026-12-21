@@ -1166,7 +1166,7 @@ function wireLuck(socket) {
   // Coin
   wireCoin2();
   $('#lkFlip').onclick = flipCoin;
-  $('#lkReset').onclick = resetCoin;
+  $('#lkReset').onclick = askReset(resetCoin);
 
   // Space: spin / flip / the next name. Not while typing, nor with another popup open.
   addEventListener('keydown', (e) => {

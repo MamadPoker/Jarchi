@@ -233,7 +233,7 @@ function build() {
   for (const f of ['nameColor', 'textColor']) {
     $$(`[name=${f}Mode]`).forEach((r) => (r.onchange = () => patchAlert(cur, { [f]: r.value === 'custom' ? $(`[data-f=${f}]`, editor).value : null })));
   }
-  $('#resetText').onclick = () => send('POST', `/api/alerts/${cur}/reset-text`);
+  $('#resetText').onclick = askReset(() => send('POST', `/api/alerts/${cur}/reset-text`));
   // Alert size (Style tab): this alert's size, given to every alert in one save.
   $('#sizeAll').onclick = () =>
     send('PATCH', '/api/settings', { alerts: Object.fromEntries(Object.keys(settings.alerts).map((t) => [t, { size: settings.alerts[cur].size }])) });
@@ -256,7 +256,7 @@ function build() {
       () => toast(S.panel.testSent),
       (err) => toast(err.message, true),
     );
-  $('#reset').onclick = () => send('POST', `/api/reset/${cur}`);
+  $('#reset').onclick = askReset(() => send('POST', `/api/reset/${cur}`));
   $('#preview').onload = () => preview();
 
   // Goal editor: [data-f] inputs save the selected goal's settings; the count has its own buttons.
@@ -274,7 +274,7 @@ function build() {
   $('#goalMinus').onclick = () => goalCount({ add: -GOAL_STEP[curGoal] });
   $('#goalCurrent').onchange = (e) => goalCount({ set: Math.max(0, Math.round(Number(e.target.value) || 0)) });
   twoClick($('#goalZero'), $('#goalZero'), S.panel.goalZero, S.panel.confirmZero, () => goalCount({ set: 0 }));
-  $('#goalResetStyle').onclick = () => send('POST', `/api/goals/${curGoal}/reset-style`);
+  $('#goalResetStyle').onclick = askReset(() => send('POST', `/api/goals/${curGoal}/reset-style`));
   $$('[name=goalSizeMode]').forEach((r) => (r.onchange = () => patchGoal(curGoal, { autoSize: r.value === 'auto' }))); // font size: Auto or Custom
   $('#kickSync').onchange = (e) => send('PATCH', '/api/settings', { kickGoalSync: e.target.checked });
   $$('.from-kick', goalEd).forEach((m) => (m.innerHTML = KICK_K)); // Target / Current: Kick's K (tooltip from data-title)
@@ -452,10 +452,10 @@ function build() {
   $('#chatBurst').onclick = () => sendTest('burst');
   $('#chatAllFx').onclick = () => sendTest('all');
   wireMenu($('#chatTestMore'), $('#chatTestMenu'));
-  $('#chatResetStyle').onclick = () => send('POST', '/api/chat/reset-style', { chat: curChat });
+  $('#chatResetStyle').onclick = askReset(() => send('POST', '/api/chat/reset-style', { chat: curChat }));
   const [before, after] = S.panel.chatStyleHint.split('{mark}');
   $('#chatStyleHint').replaceChildren(before, ownMark(), after);
-  $('#chatResetOwn').onclick = () => send('POST', '/api/chat/reset-style', { own: true, chat: curChat }); // the shared settings stay
+  $('#chatResetOwn').onclick = askReset(() => send('POST', '/api/chat/reset-style', { own: true, chat: curChat })); // the shared settings stay
   $('#chatUndo').onclick = () => undoRedo('undo');
   $('#chatCopy').title = S.panel.chatCopyHint;
   $('#chatCopy').onclick = () => copyLink(chatUrl(curChat), S.panel.chatCopied);

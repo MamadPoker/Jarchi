@@ -332,14 +332,14 @@ function wireCrypto() {
   $('#cryptoMore').onclick = () => loadDonations(true);
   // A change (an address is set) starts working 24 hours after it's saved on Jarchi Pay: said before the link opens.
   $('#cryptoWalletSet').onclick = $('#cryptoWalletChange').onclick = async () => {
-    if ((pay.wallets?.bep20 || pay.wallets?.trc20) && !(await cryptoSure(S.panel.cryptoWalletSure, S.panel.cryptoWalletSureGo))) return;
+    if ((pay.wallets?.bep20 || pay.wallets?.trc20) && !(await sure(S.panel.cryptoWalletSure, S.panel.cryptoWalletSureGo))) return;
     api('POST', '/api/crypto/wallets/link').then(
       ({ url }) => window.open(url, '_blank', 'noopener'),
       (err) => toast(err.message, true),
     );
   };
   $('#cryptoChangeCancel').onclick = async () =>
-    (await cryptoSure(S.panel.cryptoChangeCancelSure, S.panel.cryptoChangeCancel)) &&
+    (await sure(S.panel.cryptoChangeCancelSure, S.panel.cryptoChangeCancel)) &&
     api('POST', '/api/crypto/wallets/cancel').then(
       (st) => {
         gotCrypto(st);
@@ -352,7 +352,7 @@ function wireCrypto() {
   $('#cryptoOpen').onchange = async (e) => {
     const open = e.target.checked,
       locks = pay.pause?.changes >= LOCK_AT;
-    if ((locks || !open) && !(await cryptoSure(...(locks ? [S.panel.cryptoLockSure, S.panel.cryptoLockGo] : [S.panel.cryptoCloseSure, S.panel.cryptoCloseGo]))))
+    if ((locks || !open) && !(await sure(...(locks ? [S.panel.cryptoLockSure, S.panel.cryptoLockGo] : [S.panel.cryptoCloseSure, S.panel.cryptoCloseGo]))))
       return renderCrypto();
     e.target.disabled = true;
     api('POST', `/api/crypto/${open ? 'resume' : 'pause'}`).then(gotCrypto, (err) => {
@@ -371,22 +371,10 @@ function wireCrypto() {
     f.subject.value = S.panel.cryptoLockSubject;
     f.message.value = tpl(S.panel.cryptoLockMessage, { channel: pay.channel });
   };
-  $('#cryptoSureNo').onclick = () => $('#cryptoSure').close();
-  $('#cryptoSureYes').onclick = () => $('#cryptoSure').close('yes');
   addEventListener('focus', () => view === 'donations' && loadCrypto()); // back from the browser: the request sent, the wallets set
   wireCryptoAlerts();
   wireCryptoPage();
   wireCryptoHello();
-}
-
-// Are you sure: the question and the Yes button's words -> true for Yes (Not now or Escape: false).
-function cryptoSure(text, yes) {
-  const d = $('#cryptoSure');
-  $('#cryptoSureText').textContent = text;
-  $('#cryptoSureYes').textContent = yes;
-  d.returnValue = '';
-  d.showModal();
-  return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }));
 }
 
 // ---------- The gateway approved: a welcome and a tour, once ----------

@@ -1186,6 +1186,8 @@
     "resetHint": "Removes every custom setting and uploaded file.",
     "resetAll": "Reset everything",
     "confirmResetAll": "Click again to confirm",
+    "resetSure": "Are you sure you want to reset these settings?",
+    "resetSureGo": "Reset",
     "uninstallApp": "Uninstall Jarchi",
     "devTitle": "Developer (dev runs only)",
     "devKickBlocked": "Test as if Kick were blocked",

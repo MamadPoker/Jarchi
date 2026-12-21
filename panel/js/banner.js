@@ -293,6 +293,6 @@ function wireCryptoPage() {
       up.disabled = true;
       after(api('PUT', `/api/crypto/page/${kind}`, f));
     };
-    $('.remove', box).onclick = () => after(api('DELETE', `/api/crypto/page/${kind}`));
+    $('.remove', box).onclick = askReset(() => after(api('DELETE', `/api/crypto/page/${kind}`)));
   }
 }
