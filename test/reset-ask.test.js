@@ -9,7 +9,7 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', 'panel', ...p)
 test('Reset asks first: Cancel or Escape change nothing, Reset resets', async () => {
   // The panel's code, run here as it is, with a stand-in for the <dialog>: close() fires 'close' once, like the real one.
   const src = read('js', 'home.js');
-  const code = src.slice(src.indexOf('function sure('), src.indexOf('\n', src.indexOf('const askReset')));
+  const code = src.slice(src.indexOf('function sure('), src.indexOf('action();', src.indexOf('const askReset')) + 9);
   const d = {
     returnValue: '',
     showModal() {
@@ -43,6 +43,11 @@ test('Reset asks first: Cancel or Escape change nothing, Reset resets', async ()
   els['#sureYes'].onclick();
   await asked;
   assert.equal(resets, 1);
+  asked = askReset(() => resets++, 'Reset the score to 0?')();
+  assert.equal(els['#sureText'].textContent, 'Reset the score to 0?'); // its own question
+  els['#sureYes'].onclick();
+  await asked;
+  assert.equal(resets, 2);
 });
 
 test("every page's one-click Reset button goes through askReset", () => {
@@ -50,4 +55,5 @@ test("every page's one-click Reset button goes through askReset", () => {
   for (const id of ['reset', 'resetText', 'goalResetStyle', 'chatResetStyle', 'chatResetOwn', 'lkReset'])
     assert.match(js, new RegExp(`\\$\\('#${id}'\\)\\.onclick = askReset\\(`), id);
   assert.match(js, /\$\('\.remove', box\)\.onclick = askReset\(/, 'Donations page pictures');
+  assert.match(js, /askReset\(resetCoin, S\.panel\.luckResetSure\)/, 'the coin flip asks about the score');
 });
