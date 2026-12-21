@@ -783,7 +783,7 @@ test('alert queue: one at a time to every overlay, survives refreshes and OBS cl
   queue.leave();
 });
 
-test("alert links: a type's own link plays only that type, the main link skips it while it's open; each link has its own queue", (t) => {
+test("alert links: a type's own link plays only that type, the main link skips it while it's open; one queue for all links, never two at once", (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   queue.clear();
   const plays = [];
@@ -800,14 +800,22 @@ test("alert links: a type's own link plays only that type, the main link skips i
   fire('A', 'follow');
   fire('B', 'sub');
   fire('C', 'sub');
-  assert.deepEqual([plays, queue.state().overlays], [['all:A', 'sub:B'], 2], 'side by side, each on its own link');
-  tick(4.6 + gap + 0.1);
-  assert.deepEqual([plays.length, queue.state().list.map((a) => a.user)], [2, ['C']], 'the main link is free but skips subs: C waits for the Sub link');
-  queue.leave('sub'); // the Sub link closes: the main link plays subs again, the waiting one too
-  assert.deepEqual(plays.slice(2), ['all:C']);
-  fire('D', 'sub');
+  assert.deepEqual([plays, queue.state().overlays], [['all:A'], 2], 'one at a time, also on two links');
+  tick(4.6 + gap - 0.2);
+  assert.deepEqual(plays, ['all:A'], 'B waits for A and the gap after it');
+  tick(0.3);
+  assert.deepEqual(plays, ['all:A', 'sub:B'], 'then B, on the Sub link');
+  fire('E', 'follow');
+  tick(6.6 + gap - 0.2);
+  assert.deepEqual([plays.length, queue.state().list.map((a) => a.user)], [2, ['C', 'E']], 'the main link is free, but E waits for B');
+  tick(0.3);
+  assert.deepEqual(plays.slice(2), ['sub:C'], 'in order: C first');
   tick(6.6 + gap + 0.1);
-  assert.deepEqual(plays.slice(2), ['all:C', 'all:D']);
+  assert.deepEqual(plays.slice(2), ['sub:C', 'all:E']);
+  queue.leave('sub'); // the Sub link closes: the main link plays subs again, after the alert on now
+  fire('D', 'sub');
+  tick(4.6 + gap + 0.1);
+  assert.deepEqual(plays.slice(2), ['sub:C', 'all:E', 'all:D']);
   tick(6.6 + gap + 0.1);
   queue.leave();
   queue.events.off('play', onPlay);
@@ -839,15 +847,24 @@ test("crypto alerts' own link: off (the default), the main link plays them; on, 
   tick(after);
 
   turn(true);
+  const follow = (user) => emitEvent({ platform: 'test', type: 'follow', user, test: true });
+  follow('F');
   donate('B');
-  assert.deepEqual(plays, ['all:A', 'crypto:B'], 'on: only the crypto link');
+  assert.deepEqual(plays, ['all:A', 'all:F'], 'B waits for the follow on the main link');
+  tick(4.6 + settings.get().alertGap + 0.1);
+  assert.deepEqual(plays, ['all:A', 'all:F', 'crypto:B'], 'on: only the crypto link');
   tick(after);
   queue.leave('crypto');
   donate('C');
-  tick(after);
-  assert.deepEqual([plays.length, queue.state().list.map((a) => a.user)], [2, ['C']], "its link closed: C waits, the main link doesn't take it");
+  follow('G');
+  assert.deepEqual(
+    [plays.slice(3), queue.state().list.map((a) => a.user)],
+    [['all:G'], ['C']],
+    "its link closed: C waits, the main link doesn't take it, and G doesn't wait for it",
+  );
+  tick(4.6 + settings.get().alertGap + 0.1);
   turn(false);
-  assert.deepEqual(plays.slice(2), ['all:C'], 'switched off: the main link plays it');
+  assert.deepEqual(plays.slice(3), ['all:G', 'all:C'], 'switched off: the main link plays it');
   tick(after);
   queue.leave();
   queue.events.off('play', onPlay);
