@@ -1,7 +1,7 @@
 // The streamer's own chat commands (the Bot page's Chat commands, panel/js/commands.js), Kick only: a viewer types one in
 // the Kick chat and TheJarchi answers with its text. Jarchi keeps them (data/commands.json), finds them in chat and
-// decides who may use one and how often; the bot (core/bot.js) fills in {user}, {target} and {channel}, checks the text
-// and its links (Google Safe Browsing), and posts the answer.
+// decides who may use one and how often, fills in its variables ($(random 1-30)... below); the bot (core/bot.js) fills in
+// {user}, {target} and {channel}, checks the text and its links (Google Safe Browsing), and posts the answer.
 // check: what the bot last said about a command's text: 'ok'; 'unknown' (the bot, or Google, couldn't be asked yet: asked
 // again later); 'unsafe' (a link Google lists, also found when the command is used: the panel says so on it); 'bad_text'
 // (it was saved while the bot was away, and the bot refuses it: why).
@@ -15,6 +15,7 @@ const bot = require('./bot');
 const clipq = require('./clipq');
 const songRequest = require('./songrequest');
 const { isSub } = require('./luck');
+const { randInt } = require('./fair');
 
 const FILE = path.join(DATA_DIR, 'commands.json');
 const MAX = 50;
@@ -26,7 +27,7 @@ const WHO = ['everyone', 'sub', 'vip', 'mod']; // each one, and the ones after i
 const WAITS = [0, 10, 30, 60, 300]; // seconds between two uses
 const SELF = 'thejarchi'; // the bot's own Kick account
 
-/** @typedef {{ id: string, name: string, text: string, mode: string, who: string, wait: number, on: boolean, check: string, why?: string }} Command */
+/** @typedef {{ id: string, name: string, text: string, mode: string, who: string, wait: number, on: boolean, check: string, why?: string, count?: number }} Command */
 
 const saved = store.load(FILE);
 /** @type {Command[]} */
@@ -62,11 +63,71 @@ function clean(id, b) {
   return { name, text, mode: b.mode, who: b.who, wait: b.wait };
 }
 
-// What the bot says about a text -> { check, why? }, or null when it can't be asked now.
+// ---------- Variables ----------
+// The ones streamers know from StreamElements and Nightbot, in either style, $(name) or ${name}, so a command copied from
+// there works here as it is: $(random 1-30) / ${random.1-30}, ${random.pick 'a' 'b'}, user (sender), touser, 1 to 9 (a
+// word after the command), 1: (from that word on), query (all of them), count and channel. Jarchi fills them in before the
+// bot gets the text, except user, touser and channel: those become the bot's own {user}, {target} and {channel}, which it
+// fills in and may tag (no target: the viewer). Nothing that fetches a website or runs code (urlfetch, eval, customapi...):
+// an unknown one stays as typed.
+const VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
+const BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
+// Known but not working yet: Kick's channel API needs a scope Jarchi's Kick login doesn't ask for. A command with one isn't
+// answered at all, so nothing half filled in is posted; the editor says so (panel/js/commands.js).
+const SOON = ['uptime', 'title', 'game'];
+const soon = (text) => [...text.matchAll(VAR)].some(([, a, b]) => SOON.includes((a ?? b).trim().toLowerCase()));
+// A value from outside (a viewer's word): nothing in it may become a link, an @mention or a { } for the bot, so after NFKC
+// (the bot checks with it too) its dots, colons, slashes, @ and braces go.
+const plain = (s) =>
+  s
+    .normalize('NFKC')
+    .replace(/[.:/\\@{}]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** @typedef {{ args: string[], count: number, int: (n: number) => number, pick: (items: string[]) => string }} Values */
+// A command's text with its variables filled in, at most TEXT_MAX characters (the bot's). args: the words after the
+// command, plain(); int: a whole number from 0 to n - 1; pick: one of a list. SOON ones are left empty (only the save's
+// check sees them: a use with one isn't answered).
+/** @param {string} text @param {Values} v */
+function fill(text, v) {
+  const out = text.replace(VAR, (typed, a, b) => {
+    const s = (a ?? b).trim(),
+      name = s.toLowerCase(),
+      d = clipq.digits(s); // ۱-۳۰ typed on a Persian keyboard
+    let m;
+    if ((m = /^random[\s.]+(\d{1,9})\s*-\s*(\d{1,9})$/i.exec(d))) {
+      const [lo, hi] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+      return String(lo + v.int(hi - lo + 1));
+    }
+    if ((m = /^random\.pick\s+(.+)$/i.exec(s))) {
+      const quoted = [...m[1].matchAll(/'([^']*)'|"([^"]*)"/g)].map((q) => q[1] ?? q[2]),
+        items = (quoted.length ? quoted : m[1].split(',')).map((x) => x.trim()).filter(Boolean);
+      return items.length ? v.pick(items) : typed;
+    }
+    if ((m = /^([1-9])(:?)$/.exec(d))) return m[2] ? v.args.slice(Number(m[1]) - 1).join(' ') : (v.args[Number(m[1]) - 1] ?? '');
+    if (name === 'query') return v.args.join(' ');
+    if (name === 'count') return String(v.count);
+    if (SOON.includes(name)) return '';
+    return Object.hasOwn(BOT_VARS, name) ? BOT_VARS[name] : typed;
+  });
+  return [...out.replace(/\s+/g, ' ').trim()].slice(0, TEXT_MAX).join('').trim();
+}
+// What the bot checks when a text is saved: every value as long as it gets, every pick's items at once (so all their
+// links and words are checked). ponytail: a long pick list can read as too long or too many links here though each answer
+// isn't; check the items one by one if streamers hit it.
+const SAMPLE = {
+  args: Array(9).fill('someone'),
+  count: 1000,
+  int: (n) => n - 1,
+  pick: (items) => items.join(' '),
+};
+
+// What the bot says about a text -> { check, why? }, or null when it can't be asked now. It sees the text filled in.
 /** @param {string} text @returns {Promise<{ check: string, why?: string } | null>} */
 async function ask(text) {
   try {
-    const links = await bot.links(text);
+    const links = await bot.links(fill(text, SAMPLE));
     return { check: ['unsafe', 'unknown'].find((s) => links.some((l) => l.status === s)) ?? 'ok' };
   } catch (err) {
     return err.code === 'bot_bad_text' ? { check: 'bad_text', why: err.field } : null;
@@ -83,7 +144,7 @@ async function save(id, b) {
   const c = clean(id, b), // again: another window may have saved one meanwhile
     old = list.find((x) => x.id === id),
     known = old?.text === c.text ? { check: old.check, why: old.why } : { check: 'unknown' };
-  const cmd = { id: id ?? randomUUID(), on: old?.on ?? true, ...c, ...(said ?? known) };
+  const cmd = { id: id ?? randomUUID(), on: old?.on ?? true, ...c, ...(said ?? known), ...(old?.count && { count: old.count }) };
   list = old ? list.map((x) => (x === old ? cmd : x)) : [cmd, ...list];
   keep();
   return cmd;
@@ -130,18 +191,25 @@ const LIST_WAIT = 30_000; // !commands: for everyone, mods too
 let listed = -Infinity; // when !commands was last answered
 // A command in the Kick chat, only the bot's own channel's: TheJarchi posts in the streamer's channel, so another
 // channel's chat shown in Jarchi is never answered there. A mod doesn't wait, but their use starts the wait for others.
+// Each use counts ($(count)), kept with the command. One with a variable that doesn't work yet (SOON) isn't answered.
 async function heard(m) {
   if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || m.user.login === SELF || !bot.ours(m.channel)) return;
-  const [, word = '', target = ''] = /^!(\S+)(?:\s+(\S+))?/.exec(m.text.trim()) ?? [],
+  const [, word = '', rest = ''] = /^!(\S+)\s*(.*)$/s.exec(m.text.trim()) ?? [],
+    args = rest.split(/\s+/).filter(Boolean),
+    target = args[0] ?? '',
     name = nameOf(word);
   if (name === 'commands') return listAll(m);
   const c = list.find((x) => x.on && x.name === name);
-  if (!c || c.check === 'bad_text') return;
+  if (!c || c.check === 'bad_text' || soon(c.text)) return;
   const r = rank(m),
     now = Date.now();
   if (r < WHO.indexOf(c.who) || (r < 3 && now - (used.get(c.id) ?? -Infinity) < c.wait * 1000)) return;
   used.set(c.id, now);
-  const said = await bot.command({ text: c.text, user: m.user.name, target: target.slice(0, 64) || null, mode: c.mode, reply_to: m.id });
+  c.count = (c.count ?? 0) + 1;
+  store.save(FILE, { list });
+  const text = fill(c.text, { args: args.map(plain), count: c.count, int: randInt, pick: (items) => items[randInt(items.length)] });
+  if (!text) return; // only variables, none of them with anything in it
+  const said = await bot.command({ text, user: m.user.name, target: target.slice(0, 64) || null, mode: c.mode, reply_to: m.id });
   if (!said) return; // TheJarchi is off, or the bot couldn't take it
   if (said.skipped === 'unchecked') used.delete(c.id); // a link the bot had to ask Google about first: the next use works
   if (said.skipped === 'unsafe') mark(c, { check: 'unsafe' });

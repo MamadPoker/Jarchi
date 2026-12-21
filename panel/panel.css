@@ -3212,6 +3212,61 @@ main {
 .cmd-checking {
   color: var(--muted);
 }
+/* A variable in the text that doesn't work yet */
+.cmd-soon {
+  padding: 4px 10px;
+  border: 1px solid var(--warn-line);
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+/* The Variables list under the text: closed until it's clicked */
+.cmd-vars > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.cmd-vars > summary::-webkit-details-marker {
+  display: none;
+}
+.cmd-vars > summary::after {
+  content: '▾';
+}
+.cmd-vars[open] > summary::after {
+  content: '▴';
+}
+.cmd-vars > summary:hover {
+  border-color: var(--border-hi);
+  background: var(--hover);
+}
+.cmd-vars .nav-new {
+  margin: 0;
+}
+.cmd-vars .lk-sub {
+  margin: 8px 0 6px;
+}
+.cmd-var-list {
+  display: grid;
+  gap: 4px;
+}
+.cmd-var {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  padding: 6px 10px;
+  font-weight: 500;
+  text-align: start;
+}
+.cmd-var small {
+  color: var(--muted);
+}
 /* The viewer's message a reply answers, over it like Kick's */
 .cmd-reply {
   margin: 0 0 4px;

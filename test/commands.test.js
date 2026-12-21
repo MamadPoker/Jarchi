@@ -1,12 +1,14 @@
 // The streamer's own chat commands (core/commands.js): what a name and a text can be, what saving does with the bot's
 // answer (refused, unsafe, not known yet, the bot away), asking again later, and a use from Kick chat: who may, the wait,
-// on / off, whose chat, TheJarchi's own messages, a link found unsafe then, and !commands. The bot is a stand-in (test/bot.test.js
+// on / off, whose chat, TheJarchi's own messages, a link found unsafe then, !commands, and the variables
+// (StreamElements' and Nightbot's) filled in. The bot is a stand-in (test/bot.test.js
 // has what goes over the wire).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 process.env.JARCHI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-cmd-'));
 // The bot: links() answers with `links` (an Error: throws it); command() keeps what it's sent and answers with `said`.
@@ -257,4 +259,95 @@ test('!commands: the switched-on ones in as few messages as fit, 30 s apart for 
   fake.said = undefined;
   t.mock.timers.tick(30_000);
   assert.equal((await say('!commands')).length, 1);
+});
+
+test('variables: $(random 1-30) and ${random.1-30}, a pick, the viewer, the target, the channel; unknown ones stay as typed', async () => {
+  fresh();
+  await save({ name: 'size', text: '$(random 1-30) Cm', mode: 'tag' });
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    const [{ text, mode }] = await say('!size');
+    assert.equal(mode, 'tag'); // the bot puts "@Sara_K " in front
+    const n = Number(/^(\d+) Cm$/.exec(text)?.[1]);
+    assert.ok(n >= 1 && n <= 30, text);
+    seen.add(n);
+  }
+  assert.equal(seen.size, 30, 'every number comes up');
+  const one = async (text, said = '!t') => {
+    await save({ name: 't', text }, named('t')?.id);
+    return (await say(said))[0]?.text;
+  };
+  assert.match(await one('${random.5-7}'), /^[5-7]$/);
+  assert.match(await one('$( random 9 - 8 )'), /^[89]$/);
+  assert.match(await one('$(random ۱-۲)'), /^[12]$/); // a Persian keyboard's digits
+  assert.match(await one("${random.pick 'red wine' \"blue\" 'green'}"), /^(red wine|blue|green)$/);
+  assert.match(await one('$(random.pick a, b c)'), /^(a|b c)$/);
+  assert.equal(await one('$(user) hugs ${touser} on ${CHANNEL}, ${sender}'), '{user} hugs {target} on {channel}, {user}'); // the bot fills these in
+  for (const t of [
+    '$(urlfetch https://x.com/a)',
+    '${eval 1+1}',
+    '$(customapi x.com)',
+    '${random.chatter}',
+    '$(random 1-x)',
+    '$(random.pick)',
+    '$(nope)',
+    '$(constructor)',
+    '${__proto__}',
+  ])
+    assert.equal(await one(t), t);
+});
+
+test('variables: the words after the command, made safe; the count; what the bot checks when a command is saved', async () => {
+  fresh();
+  const one = async (text, said) => {
+    await save({ name: 't', text }, named('t')?.id);
+    return (await say(said))[0];
+  };
+  assert.equal((await one('$(1) and ${2}: ${2:}', '!t @Ali_Gamer  b   c d')).text, 'Ali_Gamer and b: b c d');
+  assert.equal((await one('$(query)!', '!t  x  y ')).text, 'x y!');
+  assert.equal((await one('[$(1)] [$(3)]', '!t')).text, '[] []');
+  assert.equal(await one('$(1)', '!t'), undefined, 'nothing to say');
+  // No link, @mention or { } can come from a viewer.
+  assert.equal((await one('$(query)', '!t evil.com/x http://a.b @someone {channel} سلام‌دنیا 😀')).text, 'evil com x http a b someone channel سلام‌دنیا 😀');
+  assert.equal((await one('x $(query)', `!t ${'y'.repeat(500)}`)).text.length, 400);
+
+  await save({ name: 'c', text: 'Used $(count) times' });
+  assert.equal((await say('!c'))[0].text, 'Used 1 times');
+  assert.equal((await say('!c'))[0].text, 'Used 2 times');
+  await save({ name: 'c', text: '${count}!' }, named('c').id);
+  assert.equal((await say('!c'))[0].text, '3!', 'an edit keeps the count');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).list.find((c) => c.name === 'c').count, 3);
+
+  fake.asked.length = 0;
+  await save({ name: 'chk', text: "${random.1-30} @$(touser) $(1) ${random.pick 'x.com' 'y.com'} !" });
+  assert.deepEqual(fake.asked, ['30 @{target} someone x.com y.com !'], 'the bot checks every value, every pick');
+});
+
+test("variables: uptime, title and game are known in both styles but don't work yet: such a command is never answered", async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 3e12 });
+  fresh();
+  for (const text of ['Live for $(uptime)', '${title}', 'Playing $( GAME ) now', 'Hi $(user), ${Uptime}']) {
+    await save({ name: 'soon', text, wait: 30 }, named('soon')?.id);
+    fake.asked.length = 0;
+    await save({ name: 'soon', text: `${text} ` }, named('soon').id); // saved, checked without them
+    assert.equal(fake.asked.length, 1);
+    assert.ok(!/uptime|title|game/i.test(fake.asked[0]), fake.asked[0]);
+    assert.deepEqual(await say('!soon'), [], text);
+    assert.equal(named('soon').count, undefined, 'not counted');
+  }
+  await save({ name: 'soon', text: 'Back: $(count)', wait: 30 }, named('soon').id);
+  assert.equal((await say('!soon'))[0]?.text, 'Back: 1', 'and took no turn of the wait');
+  await save({ name: 'soon', text: '$(uptimes) $(subtitle) ${game.name}' }, named('soon').id);
+  assert.equal((await say('!soon', { badges: ['moderator'] }))[0]?.text, '$(uptimes) $(subtitle) ${game.name}', 'other names stay as typed');
+});
+
+test("the editor (panel/js/commands.js, run here as it is): the note on a variable that doesn't work yet, and the preview", () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', 'commands.js'), 'utf8');
+  const { cmdSoon, cmdFill } = vm.runInNewContext(`${code}\n;({ cmdSoon, cmdFill })`, { randInt: (n) => n - 1 });
+  for (const t of ['$(uptime)', 'x ${Title} y', '$( game )']) assert.equal(cmdSoon(t), true, t);
+  for (const t of ['uptime', '$(uptimes)', '${game.name}', '$(user) $(random 1-30)', '{title}']) assert.equal(cmdSoon(t), false, t);
+  assert.equal(
+    cmdFill("$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) $(nope)"),
+    '30 Cm b {user} {target} {target} [] 42 2 $(uptime) $(nope)',
+  );
 });

@@ -186,6 +186,19 @@
     "botCmdName": "اسم دستور",
     "botCmdText": "TheJarchi چی بگه",
     "botCmdPh": { "user": "اسم بیننده", "target": "اسمی که می‌نویسه", "channel": "کانال تو" },
+    "botCmdVars": "متغیرها",
+    "botCmdVarsHint": "دستورهای StreamElements و Nightbot همون‌جوری کار می‌کنن: هم \u2066$(...)\u2069 هم \u2066${...}\u2069. روی هر کدوم بزن تا اضافه بشه.",
+    "botCmdVar": {
+      "user": "کسی که دستور رو زده",
+      "touser": "اسمی که بعد از دستور می‌نویسه، اگه ننوشت خودش",
+      "arg": "کلمه‌ی اول بعد از دستور. \u2066$(2)\u2069 کلمه‌ی دوم، و همین‌طور بقیه",
+      "query": "هرچی بعد از دستور نوشته",
+      "random": "یه عدد شانسی از ۱ تا ۳۰",
+      "pick": "یکی از این‌ها، شانسی",
+      "count": "چند بار این دستور زده شده",
+      "channel": "اسم کانالت"
+    },
+    "botCmdVarSoon": "این متغیر هنوز توی جارچی کار نمی‌کنه",
     "botCmdHow": "TheJarchi چطوری جواب بده",
     "botCmdMode": { "reply": "ریپلای به اون شخص", "tag": "تگ کردن", "plain": "فقط بگه" },
     "botCmdModeIs": { "reply": "ریپلای", "tag": "تگ", "plain": "ساده" },
@@ -201,7 +214,7 @@
     "botCmdAdvisory": "Advisory provided by Google",
     "botCmdWhy": {
       "empty": "بنویس TheJarchi چی بگه.",
-      "placeholder": "داخل { } فقط {user} و {target} و {channel} کار می‌کنه.",
+      "placeholder": "داخل { } فقط {user} و {target} و {channel} و لیست «متغیرها» کار می‌کنن.",
       "mention": "نمیشه کسی رو با اسمش تگ کرد. از @{user} یا @{target} یا @{channel} استفاده کن.",
       "command": "جواب نمی‌تونه با / یا ! شروع بشه.",
       "too_many_links": "حداکثر ۲ تا لینک می‌تونی بذاری.",
