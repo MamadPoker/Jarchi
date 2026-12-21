@@ -52,8 +52,12 @@ test('usage ping: only after the Privacy Policy, only its fields, silent when th
   assert.equal(calls.length, 0, 'nothing at all before it is accepted, not even Kick or Twitch asked');
   assert.ok(!('installId' in JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8') || '{}')), 'no install id made yet');
 
+  settings.update({ privacyAccepted: 2 }); // version 2 no longer counts: version 3 asks everyone again (privacy.json minAccepted)
+  await stats.ping();
+  assert.equal(calls.length, 0, 'nothing either with an older policy accepted');
+
   const before = Date.now();
-  settings.update({ privacyAccepted: 1 }); // version 1: still counts under version 2 (privacy.json minAccepted)
+  settings.update({ privacyAccepted: 3 });
   await stats.ping();
   assert.equal(pings().length, 1);
   assert.equal(pings()[0].query, '?messages=1', 'the team messages come back with it');
@@ -64,7 +68,7 @@ test('usage ping: only after the Privacy Policy, only its fields, silent when th
   assert.deepEqual(sent.kick, { name: 'Mamad_Poker', picture: 'https://files.kick.com/images/user/42/p.webp', live: false });
   assert.deepEqual(sent.twitch, { name: 'mamadpoker', picture: 'https://static-cdn.jtvnw.net/jtv_user_pictures/p.png', live: true });
   assert.deepEqual(kickAsked, ['/api/v2/channels/mamad-poker']);
-  assert.equal(sent.privacy.version, 1);
+  assert.equal(sent.privacy.version, 3);
   assert.ok(Date.parse(sent.privacy.acceptedAt) >= before - 1000 && sent.privacy.acceptedAt.endsWith('Z'), 'when it was accepted, UTC');
 
   // The quit ping: open false, what Kick and Twitch said last (no new question to them), the same install.
@@ -155,7 +159,7 @@ test('relay POST /ping: one row per install, UTC times, refusals, rate limit', a
       twitch_name: 'mamadpoker',
       twitch_picture: sent.twitch.picture,
       twitch_live: 1,
-      privacy_version: 1,
+      privacy_version: 3,
       privacy_accepted_at: sent.privacy.acceptedAt,
       window_start: Date.parse('2026-10-23T09:00:00.000Z'),
       window_pings: 1,

@@ -28,7 +28,7 @@ const SETTINGS = {
 // Jarchi started afresh on this data folder: the installed app (its key) or a dev run, with this Kick login.
 function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } = {}) {
   for (const k of Object.keys(require.cache)) if (!k.includes('node_modules')) delete require.cache[k];
-  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 9, privacyAccepted: 1, installId: '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' }));
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 9, privacyAccepted: 3, installId: '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' }));
   fs.writeFileSync(path.join(dir, 'kick.json'), JSON.stringify({ access: 'acc', refresh: 'ref', expires: Date.now() + 3600e3, userId: 7, login }));
   Object.assign(process.env, { JARCHI_DATA_DIR: dir, JARCHI_SECRET_KEY: key, KICK_RELAY_URL: RELAY, JARCHI_BOT_URL: bot, JARCHI_INSTALLED: installed });
   const kick = require('../connectors/kick-account');

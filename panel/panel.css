@@ -1174,7 +1174,7 @@ button.link:focus-visible {
   padding: 0;
   list-style: none;
 }
-.privacy-points li {
+.privacy-points > li {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -1182,9 +1182,16 @@ button.link:focus-visible {
 .privacy-points .stack {
   gap: 0;
 }
-.privacy-points .stack span {
+.privacy-points .stack span,
+.privacy-points .stack ul {
   color: var(--muted);
   font-size: 14px;
+}
+.privacy-points .stack ul {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding-inline-start: 18px;
 }
 .pt-icon {
   width: 32px;

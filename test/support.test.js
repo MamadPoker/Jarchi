@@ -379,7 +379,7 @@ test('panel /api/support through Jarchi: Privacy Policy first, the token never s
   // Nothing before the Privacy Policy is accepted.
   assert.deepEqual(await call('GET', '/support/tickets'), { status: 403, type: 'application/json; charset=utf-8', body: { error: 'support_privacy' } });
   assert.equal(asked.length, 0);
-  await call('PATCH', '/settings', '{"privacyAccepted":1}');
+  await call('PATCH', '/settings', '{"privacyAccepted":3}');
   // No ticket yet: the list is empty without asking the relay, and there's no token.
   assert.deepEqual((await call('GET', '/support/tickets')).body, []);
   assert.deepEqual([support().length, settings.supportToken()], [0, null]);
@@ -421,7 +421,7 @@ test('panel /api/support through Jarchi: Privacy Policy first, the token never s
   assert.deepEqual((await call('PATCH', `/support/tickets/${id}`, '{"hidden":true}')).body, { error: 'support_not_closed' });
 
   // The relay's errors in the panel's words; addresses that aren't the relay's tickets never go there.
-  await call('PATCH', '/settings', '{"privacyAccepted":1}'); // (no change)
+  await call('PATCH', '/settings', '{"privacyAccepted":3}'); // (no change)
   db.prepare("UPDATE tickets SET status = 'closed'").run();
   assert.deepEqual((await call('POST', `/support/tickets/${id}/messages`, form({ message: 'x' }))).body, { error: 'support_closed' });
   assert.deepEqual((await call('POST', '/support/tickets', form({ category: 'bug', subject: 's', message: 'm' }, [Buffer.from('nope')]))).body, {
@@ -441,7 +441,7 @@ test('panel /api/support through Jarchi: Privacy Policy first, the token never s
   // Reset everything: still this install's tickets.
   await call('POST', '/reset');
   assert.equal(settings.supportToken(), token);
-  await call('PATCH', '/settings', '{"privacyAccepted":1}');
+  await call('PATCH', '/settings', '{"privacyAccepted":3}');
   assert.deepEqual(
     (await call('GET', '/support/tickets')).body.map((x) => x.id),
     [id],

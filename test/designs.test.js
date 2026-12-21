@@ -282,7 +282,7 @@ test('Jarchi: a code unlocks a design, kept and a chat or viewer count style; un
 
   // Before the Privacy Policy: nothing goes to the relay.
   assert.deepEqual((await api('POST', '/api/designs/redeem', { code: first }))[2], { error: 'designs_privacy' });
-  await api('PATCH', '/api/settings', { privacyAccepted: 1 });
+  await api('PATCH', '/api/settings', { privacyAccepted: 3 });
   const until = async (ok) => {
     for (let i = 0; i < 300 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 10));
   };
