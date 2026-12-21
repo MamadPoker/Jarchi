@@ -185,9 +185,9 @@
     "botCmdSample": "discord",
     "botCmdName": "اسم دستور",
     "botCmdText": "TheJarchi چی بگه",
-    "botCmdPh": { "user": "اسم بیننده", "target": "اسمی که می‌نویسه", "channel": "کانال تو" },
+    "botCmdChannel": "کانال تو",
     "botCmdVars": "متغیرها",
-    "botCmdVarsHint": "دستورهای StreamElements و Nightbot همون‌جوری کار می‌کنن: هم \u2066$(...)\u2069 هم \u2066${...}\u2069. روی هر کدوم بزن تا اضافه بشه.",
+    "botCmdVarsHint": "دستورهای StreamElements و Nightbot همون‌جوری کار می‌کنن: هم \u2066$(...)\u2069 هم \u2066${...}\u2069، و \u2066{user}\u2069 و \u2066{target}\u2069 و \u2066{channel}\u2069 هم. روی هر کدوم بزن تا اضافه بشه.",
     "botCmdVar": {
       "user": "کسی که دستور رو زده",
       "touser": "اسمی که بعد از دستور می‌نویسه، اگه ننوشت خودش",

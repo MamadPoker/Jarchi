@@ -185,9 +185,9 @@
     "botCmdSample": "discord",
     "botCmdName": "Command name",
     "botCmdText": "What TheJarchi says",
-    "botCmdPh": { "user": "Viewer's name", "target": "Name they type", "channel": "Your channel" },
+    "botCmdChannel": "Your channel",
     "botCmdVars": "Variables",
-    "botCmdVarsHint": "Commands from StreamElements or Nightbot work as they are: $(...) and ${...} both work. Click one to add it.",
+    "botCmdVarsHint": "Commands from StreamElements or Nightbot work as they are: $(...) and ${...} both work, and so do {user}, {target} and {channel}. Click one to add it.",
     "botCmdVar": {
       "user": "Who typed the command",
       "touser": "The name typed after the command, or the viewer if none",

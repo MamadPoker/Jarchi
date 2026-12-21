@@ -2,8 +2,8 @@
   {
     "version": "unreleased",
     "types": ["feature"],
-    "en": ["Chat commands: copy your commands from StreamElements or Nightbot and they just work, with variables like $(random 1-30), $(touser) and $(count)"],
-    "fa": ["دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن، با متغیرهایی مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069"]
+    "en": ["Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)"],
+    "fa": ["دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069"]
   },
   {
     "version": "1.0.19",
