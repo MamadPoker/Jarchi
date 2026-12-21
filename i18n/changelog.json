@@ -3,24 +3,24 @@
     "version": "unreleased",
     "types": ["improve", "improve", "feature", "improve", "feature", "fix", "security", "improve"],
     "en": [
-      "Updates: Jarchi now updates by itself when you close it, or after 24 hours if you're not live.",
-      "Fair picks: the Giveaway, Wheel, coin flip and Song Battle now pick more fairly.",
-      "Chat bot: make your own chat commands like !discord, and TheJarchi answers them in your Kick chat.",
-      "Chat bot: the page now has three tabs and is easier to use.",
-      "Chat bot: viewers can type !commands to see your commands.",
-      "Alerts: with several alert links in OBS, alerts no longer play at the same time.",
-      "Privacy Policy: a new part says how long your data is kept. Please accept it once.",
-      "Reset buttons now ask \"Are you sure?\" first, so a misclick doesn't lose your work."
+      "Updates: Jarchi now updates by itself when you close it, or after 24 hours if you're not live",
+      "Fair picks: the Giveaway, Wheel, coin flip and Song Battle now pick more fairly",
+      "Chat bot: make your own chat commands like !discord, and TheJarchi answers them in your Kick chat",
+      "Chat bot: the page now has three tabs and is easier to use",
+      "Chat bot: viewers can type !commands to see your commands",
+      "Alerts: with several alert links in OBS, alerts no longer play at the same time",
+      "Privacy Policy: a new part says how long your data is kept. Please accept it once",
+      "Reset buttons now ask \"Are you sure?\" first, so a misclick doesn't lose your work"
     ],
     "fa": [
-      "آپدیت: جارچی حالا خودش آپدیت می‌شه، وقتی ببندیدش یا بعد از ۲۴ ساعت اگه لایو نباشید.",
-      "انتخاب منصفانه: گیووی، گردونه، شیر یا خط و سانگ بتل حالا منصفانه‌تر انتخاب می‌کنن.",
-      "ربات چت: دستورهای خودتون رو بسازید، مثل !discord، و TheJarchi توی چت کیک جواب می‌ده.",
-      "ربات چت: صفحه‌ش حالا سه تا تب داره و مرتب‌تره.",
-      "ربات چت: بیننده‌ها با زدن !commands لیست دستورهاتون رو می‌بینن.",
-      "آلرت‌ها: اگه توی OBS چند تا لینک آلرت دارید، دیگه آلرت‌ها با هم پخش نمی‌شن.",
-      "حریم خصوصی: یه بخش جدید می‌گه اطلاعاتتون تا کی نگه داشته می‌شه. یه بار قبولش کنید.",
-      "دکمه‌های ریست حالا اول می‌پرسن «مطمئنی؟»، که با یه کلیک اشتباهی کارتون از دست نره."
+      "آپدیت: جارچی حالا خودش آپدیت می‌شه، وقتی ببندیدش یا بعد از ۲۴ ساعت اگه لایو نباشید",
+      "انتخاب منصفانه: گیووی، گردونه، شیر یا خط و سانگ بتل حالا منصفانه‌تر انتخاب می‌کنن",
+      "ربات چت: دستورهای خودتون رو بسازید، مثل !discord، و TheJarchi توی چت کیک جواب می‌ده",
+      "ربات چت: صفحه‌ش حالا سه تا تب داره و مرتب‌تره",
+      "ربات چت: بیننده‌ها با زدن !commands لیست دستورهاتون رو می‌بینن",
+      "الرت‌ها: اگه توی OBS چند تا لینک الرت دارید، دیگه الرت‌ها با هم پخش نمی‌شن",
+      "حریم خصوصی: یه بخش جدید می‌گه اطلاعاتتون تا کی نگه داشته می‌شه. یه بار قبولش کنید",
+      "دکمه‌های ریست حالا اول می‌پرسن «مطمئنی؟»، که با یه کلیک اشتباهی کارتون از دست نره"
     ]
   },
   {
