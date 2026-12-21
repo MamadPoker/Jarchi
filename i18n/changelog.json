@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.19",
     "types": ["improve", "improve", "feature", "improve", "feature", "fix", "security", "improve"],
     "en": [
       "Updates: Jarchi now updates by itself when you close it, or after 24 hours if you're not live",
