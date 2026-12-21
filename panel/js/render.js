@@ -106,8 +106,10 @@ function renderChat() {
     evKicks: c.eventKicks,
     evGifts: c.eventGifts,
     evBits: c.eventBits,
+    styleFx: !c.style.startsWith('x-'), // an exclusive design's CSS comes from the relay, with no plain version
   };
   $$('[data-only]', ed).forEach((e) => (e.hidden = !show[e.dataset.only]));
+  styleFxSeen();
   ed.dataset.layout = c.layout; // a bar's preview spans the page (panel.css .chat-page)
   fitChat();
 }

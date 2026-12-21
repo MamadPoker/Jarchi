@@ -1508,3 +1508,97 @@ body.bar-bottom {
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
     0 8px 24px rgba(0, 0, 0, 0.25);
 }
+
+/* ---------- "Style effects" off (.plain): only the style's text and name look ---------- */
+/* Its font, colors (turn colors, Cyberpunk's yellow newest message), name box, badges and text glows stay, and so does
+   what the options draw (Background, Border, Blur, Enter animation, Effects, special lines). What goes is what the style
+   draws around them: corners, frames, tails, window bars, box shadows and glows, sheens, dots, scanlines, stars, bands
+   and its own moving effects. Every rule repeats the style's own selector with .plain, so it always wins. */
+.chat.plain.style-classic.boxed,
+.chat.plain.style-bubbles.bubbles .msg,
+.chat.plain.style-neon.boxed.bordered,
+.chat.plain.style-neon.bubbles.bordered .msg,
+.chat.plain.style-retro.boxed.bordered,
+.chat.plain.style-retro.bubbles.bordered .msg,
+.chat.plain.style-glass.boxed,
+.chat.plain.style-glass.bubbles .msg,
+.chat.plain.style-popin.bubbles .msg,
+.chat.plain.style-comic.bubbles .msg,
+.chat.plain.style-hud.boxed,
+.chat.plain.style-sticky.bubbles .msg,
+.chat.plain.style-pastel.bubbles .msg,
+.chat.plain.style-galaxy.boxed,
+.chat.plain.style-rpg.bubbles .msg,
+.chat.plain.style-news.layout-horizontal,
+.chat.plain.style-neonstrip.layout-horizontal,
+.chat.plain.style-pills.bubbles .tick .msg,
+.chat.plain.style-led.boxed,
+.chat.plain.style-candy.boxed,
+.chat.plain.style-glassbar.boxed {
+  background-image: none;
+  box-shadow: none;
+}
+/* Whole-chat overlays: Cyberpunk's scanlines, Gamer HUD's corner brackets and moving scan band, Galaxy's twinkling
+   stars, Persian tile's tile frame and gold star */
+.chat.plain.style-cyberpunk::after,
+.chat.plain.style-hud::before,
+.chat.plain.style-hud::after,
+.chat.plain.style-galaxy::before,
+.chat.plain.style-galaxy::after,
+.chat.plain.style-persian.bordered::before,
+.chat.plain.style-persian::after {
+  content: none;
+}
+/* Window bars: Terminal's three dots and title, News ticker's red LIVE CHAT label */
+.chat.plain.style-terminal .bar,
+.chat.plain.style-news .bar {
+  display: none;
+}
+/* Bubbles: no tail, so no room for it and no pointed corner */
+.chat.plain.style-bubbles.bubbles .msg {
+  margin-left: 0;
+  max-width: 100%;
+  border-bottom-left-radius: var(--radius);
+}
+.chat.plain.style-bubbles.bubbles .msg::after,
+.chat.plain.style-comic.bubbles .msg::before,
+.chat.plain.style-comic.bubbles .msg::after {
+  content: none;
+}
+/* Comic: no tail or hard shadow to make room for */
+.chat.plain.style-comic.bubbles .msg {
+  margin: 0;
+}
+/* Cyberpunk: square strips, no glitch; Cyberpunk bar: square tags */
+.chat.plain.style-cyberpunk .msg,
+.chat.plain.style-cyberbar .tick .msg::before {
+  clip-path: none;
+}
+.chat.plain.style-cyberpunk .arrive .msg:not(.glow),
+.chat.plain.style-popin .arrive .msg:not(.glow) {
+  animation: none;
+}
+/* Cyberpunk bar: the yellow line along the bottom is its Border; the glow under it goes */
+.chat.plain.style-cyberbar.boxed.bordered {
+  box-shadow: inset 0 calc(var(--bw) * -1) 0 var(--bd);
+}
+/* Sticky notes: straight notes, square corners, no tape */
+.chat.plain.style-sticky.bubbles .msg {
+  transform: none;
+  border-bottom-right-radius: var(--radius);
+}
+.chat.plain.style-sticky.new-bottom .row:last-child .msg::before,
+.chat.plain.style-sticky.new-top .row:first-child .msg::before,
+.chat.plain.style-sticky .tick:last-child .msg::before {
+  content: none;
+}
+/* RPG dialog: no blinking arrow */
+.chat.plain.style-rpg.new-bottom .row:last-child .body::after,
+.chat.plain.style-rpg.new-top .row:first-child .body::after,
+.chat.plain.style-rpg .tick:last-child .body::after {
+  content: none;
+}
+/* Persian tile: its Border as a plain line instead of the tile frame */
+.chat.plain.style-persian.boxed.bordered {
+  border: var(--bw) solid var(--bd);
+}

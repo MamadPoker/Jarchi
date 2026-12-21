@@ -6,12 +6,14 @@ function chatControl(kind, f, o) {
     i.dataset.f = f;
     return i;
   };
-  let node;
+  let node, head;
   if (kind === 'toggle') {
+    const tag = o.new && !settings.seenNew.includes(o.new) ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '';
+    head = el('span', { textContent: label }, tag);
     node = el(
       'label',
       { className: 'row between toggle-row' },
-      el('span', { textContent: label }),
+      o.hint ? el('span', { className: 'stack' }, head, el('small', { textContent: S.panel[o.hint] })) : head,
       el('span', { className: 'switch' }, input({ type: 'checkbox' }), el('span')),
     );
   } else if (kind === 'range') {
@@ -58,10 +60,17 @@ function chatControl(kind, f, o) {
       o.hint ? el('small', { textContent: S.panel[o.hint] }) : '',
     );
   }
-  node.firstChild.dataset.help = `chat.${f}`; // the label: build() adds its "?"
-  if (f in chatStyles.kick) node.firstChild.prepend(ownMark()); // saved for each style: a style from /api/chat/styles has just those
+  head ??= node.firstChild; // the label: build() adds its "?"
+  head.dataset.help = `chat.${f}`;
+  if (f in chatStyles.kick) head.prepend(ownMark()); // saved for each style: a style from /api/chat/styles has just those
   if (o.only) node.dataset.only = o.only;
   return node;
+}
+
+// The Style effects row's NEW tag is seen once the Layout tab shows it; it stays until the panel reloads.
+function styleFxSeen() {
+  const row = $('[data-only=styleFx]');
+  if (view === 'chat' && !row.hidden && !row.closest('.pane').hidden) seen('stylefx');
 }
 
 // The gold palette before a Chat setting that's saved for each style (and in the note under the style grid).

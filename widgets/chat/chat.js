@@ -238,6 +238,7 @@ function apply(still = false) {
     still && vertical() && 'still',
     `ev-${cfg.eventLook}`,
     cfg.blur > 0 && 'blurred', // only then: a backdrop filter puts each message on its own layer, which can blur its text
+    cfg.styleFx === false && 'plain', // "Style effects" off: the style's text and name look without its decorations (chat.css)
     light && 'light', // light boxes: light names get an outline (chat.css)
   ]
     .filter(Boolean)

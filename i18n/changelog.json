@@ -1,9 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": ["feature"],
-    "en": ["Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)"],
-    "fa": ["دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069"]
+    "types": ["feature", "feature"],
+    "en": [
+      "Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)",
+      "Chat: a new Style effects switch under Background. Turn it off to keep a style's text and name look without its corners, frames, glows and moving effects"
+    ],
+    "fa": [
+      "دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069",
+      "چت: یه کلید جدید «افکت‌های استایل» زیر «پس‌زمینه». خاموشش کنید تا فقط شکل متن و اسم استایل بمونه، بدون گوشه‌ها، فریم، درخشش و افکت‌های متحرک"
+    ]
   },
   {
     "version": "1.0.19",
