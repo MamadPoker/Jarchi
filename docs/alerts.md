@@ -64,4 +64,5 @@ Alerts play one after another from Jarchi itself, not from the OBS page:
 - If OBS is closed, alerts wait; when OBS opens the overlay again they continue in order. An alert that was playing when OBS closed plays again.
 - If the overlay refreshes, it picks up the alert that's on now with the time it has left (no sound again), so nothing replays.
 - Several alerts overlays (e.g. two scenes) each play every alert once, in the same order, at the same time.
+- Separate links (a type's own link, or crypto alerts on their own link) still share one queue: each alert shows only on its link, but never two at once, with the gap after each.
 - **Settings → Gap between alerts** (seconds). The panel's **Alert queue** page shows the queue and has **Pause / Resume**, **Skip**, **Clear queue**, × per waiting alert and **Replay** for the last 10.

@@ -4,9 +4,10 @@
 // - while no overlay is open (OBS closed) alerts wait; an alert that ends with no overlay open goes back to the front.
 // The panel can skip the current alert, clear or remove waiting ones, pause / resume, and replay one of the last played
 // or of the saved events (the Home page's live feed, the History page).
-// Each OBS link plays its own alerts one at a time, next to the others: the main link ('all') and one per alert type
-// (/widgets/alerts/<type>, only that type). While a type's own link is open the main link skips that type; once it's
-// closed, the main link plays it again (also what was waiting for it). Who plays an alert is decided when it starts.
+// Each OBS link plays only its own alerts: the main link ('all') and one per alert type (/widgets/alerts/<type>, only
+// that type). While a type's own link is open the main link skips that type; once it's closed, the main link plays it
+// again (also what was waiting for it). Who plays an alert is decided when it starts. All links share one queue: one
+// alert at a time on all of them together, with the gap after it, so two links never play at once on stream.
 // Crypto alerts play on the main link, or, with "Crypto alerts on their own link" on, only on /widgets/alerts/crypto
 // (they wait while it's closed, like the main link's when OBS is closed).
 const path = require('node:path');
@@ -34,11 +35,12 @@ const history = []; // the last played, newest first: { id, ev }
 const FEED_FILE = path.join(DATA_DIR, 'feed.json');
 const savedFeed = store.load(FEED_FILE);
 const feed = (Array.isArray(savedFeed) ? savedFeed : []).filter((e) => TYPES.includes(e?.type) && PLATFORMS.includes(e.platform)).slice(0, FEED);
-// A lane per link. playing: { id, ev, ms, started }; busy: an alert is playing, or it's the gap after one.
-const lanes = Object.fromEntries(['all', ...TYPES, 'crypto'].map((l) => [l, { playing: null, busy: false, overlays: 0, goneAt: 0, timer: null }]));
+// A lane per link. playing: { id, ev, ms, started }, on one lane at most.
+const lanes = Object.fromEntries(['all', ...TYPES, 'crypto'].map((l) => [l, { playing: null, overlays: 0, goneAt: 0, timer: null }]));
 const laneOf = (ev, cryptoOwn) => (ev.type === 'crypto' ? (cryptoOwn ? 'crypto' : 'all') : lanes[ev.type].overlays ? ev.type : 'all');
-const showing = () => Object.values(lanes).find((l) => l.playing); // the one the panel shows (and skips): the main link's first
-let paused = false;
+const showing = () => Object.values(lanes).find((l) => l.playing); // the one playing: the panel shows it (and skips it)
+let paused = false,
+  busy = false; // an alert is playing on some link, or it's the gap after one
 
 // A crypto donor's emoji (core/pay.js alertOf) plays first; its alert comes in this long after (ms), by its animation.
 // The same in widgets/alerts/emoji.js (LEAD), which plays it.
@@ -92,14 +94,16 @@ bus.on('event', (ev) => {
   next();
 });
 
-// Every free lane with an open overlay starts its first waiting alert. 'play' names the lane: only its overlays show it.
+// Once the alert before and its gap are over, the first waiting alert whose link has an open overlay starts; one whose
+// link is closed waits without holding up the rest. 'play' names the lane: only its overlays show it.
 // Also after the crypto link switch changes (server/routes/settings.js): waiting crypto alerts move to the other link.
 function next() {
   const cryptoOwn = settings.get().crypto.ownLink;
-  for (const [name, lane] of Object.entries(lanes)) {
-    const i = lane.busy || paused || !lane.overlays ? -1 : queue.findIndex((it) => laneOf(it.ev, cryptoOwn) === name);
-    if (i < 0) continue;
-    lane.busy = true;
+  const i = busy || paused ? -1 : queue.findIndex((it) => lanes[laneOf(it.ev, cryptoOwn)].overlays);
+  if (i >= 0) {
+    const name = laneOf(queue[i].ev, cryptoOwn),
+      lane = lanes[name];
+    busy = true;
     lane.playing = { ...queue.splice(i, 1)[0], started: Date.now() };
     const { ev } = lane.playing;
     // A crypto alert plays with the look the settings pick now (unless it names one), a hidden name in the panel's language.
@@ -125,7 +129,7 @@ function rest(lane, extraMs) {
   changed();
   lane.timer = setTimeout(
     () => {
-      lane.busy = false;
+      busy = false;
       next();
     },
     extraMs + settings.get().alertGap * 1000,
