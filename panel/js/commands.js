@@ -9,6 +9,22 @@ const CMD_WHO = ['everyone', 'sub', 'vip', 'mod'];
 const CMD_WAITS = [0, 10, 30, 60, 300]; // seconds
 const CMD_MAX = 400; // characters, the bot's
 const CMD_NAMES = ['user', 'target', 'channel']; // what a text can use in { }
+// The Variables list (core/commands.js fills them in; ${...} works too): what each one adds to the text.
+const CMD_VARS = {
+  user: '$(user)',
+  touser: '$(touser)',
+  arg: '$(1)',
+  query: '$(query)',
+  random: '$(random 1-30)',
+  pick: "${random.pick 'a' 'b' 'c'}",
+  count: '$(count)',
+  channel: '$(channel)',
+};
+const CMD_BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
+const CMD_VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
+// Known but not working yet (core/commands.js SOON): a command with one is never answered, so the editor says so.
+const CMD_SOON = ['uptime', 'title', 'game'];
+const cmdSoon = (text) => [...text.matchAll(CMD_VAR)].some(([, a, b]) => CMD_SOON.includes((a ?? b).trim().toLowerCase()));
 const CMD_NAME_ERRORS = ['cmd_name', 'cmd_reserved', 'cmd_taken']; // under the name; any other goes under the text
 
 const loadCommands = () => api('GET', '/api/bot/commands').then(gotCommands, (err) => toast(err.message, true));
@@ -75,14 +91,39 @@ function cmdRow(c) {
   );
 }
 
+// A text with its variables filled in the way core/commands.js fill() does (the same rules), for the preview: the words
+// after the command are the sample target's; {user}, {target} and {channel} stay for botLine; a SOON one stays as typed.
+const cmdFill = (text) =>
+  text.replace(CMD_VAR, (typed, a, b) => {
+    const s = (a ?? b).trim(),
+      name = s.toLowerCase(),
+      d = s.replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660));
+    let m;
+    if ((m = /^random[\s.]+(\d{1,9})\s*-\s*(\d{1,9})$/i.exec(d))) {
+      const [lo, hi] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+      return String(lo + randInt(hi - lo + 1));
+    }
+    if ((m = /^random\.pick\s+(.+)$/i.exec(s))) {
+      const quoted = [...m[1].matchAll(/'([^']*)'|"([^"]*)"/g)].map((q) => q[1] ?? q[2]),
+        items = (quoted.length ? quoted : m[1].split(',')).map((x) => x.trim()).filter(Boolean);
+      return items.length ? items[randInt(items.length)] : typed;
+    }
+    if (/^1:?$/.test(d) || name === 'query') return '{target}';
+    if (/^[2-9]:?$/.test(d)) return '';
+    if (name === 'count') return '42';
+    return Object.hasOwn(CMD_BOT_VARS, name) ? CMD_BOT_VARS[name] : typed;
+  });
+const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdPh.channel });
+
 // The answer as it will read in chat, the way the bot puts it together (its thanks.js command()): a reply to the viewer's
 // message, their @name in front unless {user} is in the text already, or just the text.
 function cmdPreview({ name, text, mode }) {
   const user = BOT_SAMPLE.user,
-    said = mode === 'tag' && !text.includes('{user}') ? `@{user} ${text}` : text;
+    filled = cmdFill(text),
+    said = mode === 'tag' && !filled.includes('{user}') ? `@{user} ${filled}` : filled;
   return [
     mode === 'reply' ? el('p', { className: 'cmd-reply', dir: 'ltr' }, `${user}: `, el('bdi', { textContent: `!${name || S.panel.botCmdSample}` })) : '',
-    botLine(said || ' ', { user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdPh.channel }),
+    botLine(said || ' ', cmdSample()),
   ];
 }
 
@@ -93,6 +134,7 @@ function cmdEditor(c) {
   const nameErr = el('small', { className: 'bot-why', role: 'alert' }),
     textErr = el('small', { className: 'bot-why', role: 'alert' }),
     count = el('small', { className: 'bot-count' }),
+    soonNote = el('small', { className: 'cmd-soon', textContent: S.panel.botCmdVarSoon }),
     preview = el('div');
   const draw = () => {
     cmd.name = name.value.trim().replace(/^!/, '');
@@ -100,6 +142,7 @@ function cmdEditor(c) {
     const n = [...cmd.text].length;
     count.textContent = `${n}/${CMD_MAX}`;
     count.classList.toggle('over', n > CMD_MAX);
+    soonNote.hidden = !cmdSoon(cmd.text);
     preview.replaceChildren(...cmdPreview(cmd));
   };
   const typed = (err) => () => {
@@ -115,7 +158,17 @@ function cmdEditor(c) {
     ariaLabel: S.panel.botCmdName,
     oninput: typed(nameErr),
   });
-  const text = el('textarea', { className: 'bot-text', rows: 3, dir: 'auto', value: cmd.text, ariaLabel: S.panel.botCmdText, oninput: typed(textErr) });
+  let touched = false; // the box was clicked or typed in: a variable goes at its cursor, else at the end
+  const text = el('textarea', {
+    className: 'bot-text',
+    rows: 3,
+    dir: 'auto',
+    value: cmd.text,
+    ariaLabel: S.panel.botCmdText,
+    oninput: typed(textErr),
+    onpointerdown: () => (touched = true),
+    onkeydown: () => (touched = true),
+  });
   const insert = (n) =>
     el(
       'button',
@@ -130,6 +183,38 @@ function cmdEditor(c) {
       el('bdi', { dir: 'ltr', textContent: `{${n}}` }),
       ` ${S.panel.botCmdPh[n]}`,
     );
+  // The Variables list, closed until it's clicked; NEW until it's first opened (settings.seenNew). A variable goes in with
+  // a space before and after it where it would touch a word.
+  const addVar = (v) => {
+    const from = touched ? text.selectionStart : text.value.length,
+      to = touched ? text.selectionEnd : from,
+      before = text.value.slice(0, from),
+      after = text.value.slice(to);
+    text.setRangeText(`${/\S$/.test(before) ? ' ' : ''}${v}${/^\S/.test(after) ? ' ' : ''}`, from, to, 'end');
+    touched = true; // the next one goes after it
+    text.focus();
+    typed(textErr)();
+  };
+  const tag = !settings.seenNew.includes('cmdvars') ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '';
+  const vars = el(
+    'details',
+    { className: 'cmd-vars', ontoggle: () => vars.open && tag && (seen('cmdvars'), tag.remove()) },
+    el('summary', {}, S.panel.botCmdVars, tag),
+    el('p', { className: 'lk-sub', textContent: S.panel.botCmdVarsHint }),
+    el(
+      'div',
+      { className: 'cmd-var-list' },
+      ...Object.entries(CMD_VARS).map(([k, v]) =>
+        el(
+          'button',
+          { className: 'ghost cmd-var', onclick: () => addVar(v) },
+          el('code', { dir: 'ltr', textContent: v }),
+          el('span', { textContent: S.panel.botCmdVar[k] }),
+          el('small', { dir: 'auto', textContent: tpl(cmdFill(v), cmdSample()) }),
+        ),
+      ),
+    ),
+  );
   const choice = (key, label, values, names) =>
     el(
       'div',
@@ -185,6 +270,8 @@ function cmdEditor(c) {
       text,
       el('div', { className: 'bot-ins-row' }, ...CMD_NAMES.map(insert)),
       el('div', { className: 'bot-check' }, textErr, count),
+      soonNote,
+      vars,
     ),
     choice('mode', S.panel.botCmdHow, CMD_MODES, S.panel.botCmdMode),
     el('div', {}, el('span', { className: 'lk-l', textContent: S.panel.botPreview }), preview),
