@@ -107,7 +107,9 @@ test('release: the Unreleased entry gets the version under a new empty one; the 
 
 test('release version: feat / fix / perf, even breaking, are a patch; only a big-update PR is a minor', async () => {
   const { analyzeCommits: analyzer } = await import('@semantic-release/commit-analyzer');
-  const [[, config]] = require('../release.config').plugins;
+  const { plugins } = require('../release.config');
+  const [[, config]] = plugins;
+  assert.ok(!plugins.flat().includes('@semantic-release/npm'), 'package.json overrides it with a package that is no plugin');
   const logger = { log() {} },
     cwd = process.cwd();
   const bump = (...messages) => analyzer(config, { commits: messages.map((message, i) => ({ message, hash: `${i}` })), logger, cwd });
