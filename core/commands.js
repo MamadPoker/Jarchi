@@ -113,6 +113,8 @@ function fill(text, v) {
   });
   return [...out.replace(/\s+/g, ' ').trim()].slice(0, TEXT_MAX).join('').trim();
 }
+// Real use: a fair pick each time.
+const roll = { int: randInt, pick: (items) => items[randInt(items.length)] };
 // What the bot checks when a text is saved: every value as long as it gets, every pick's items at once (so all their
 // links and words are checked). ponytail: a long pick list can read as too long or too many links here though each answer
 // isn't; check the items one by one if streamers hit it.
@@ -171,17 +173,19 @@ function mark(c, { check, why }) {
 // longest ago first. The bot takes 60 of these an hour per channel, saves included, so at most ROUND at a time.
 const AGAIN_MS = 10 * 60 * 1000,
   ROUND = 5;
-const asked = new WeakMap(); // command -> when
-async function recheck() {
+const asked = new WeakMap(); // command, or a timer's message -> when
+// items: commands, or the timed messages (core/timers.js); tell(item, said): what the bot said about one.
+async function askAgain(items, round, tell) {
   const when = (c) => asked.get(c) ?? 0,
-    due = list.filter((c) => c.check === 'unknown' || c.check === 'unsafe').sort((a, b) => when(a) - when(b));
-  for (const c of due.slice(0, ROUND)) {
+    due = items.filter((c) => c.check === 'unknown' || c.check === 'unsafe').sort((a, b) => when(a) - when(b));
+  for (const c of due.slice(0, round)) {
     const said = bot.ready() && (await ask(c.text));
     if (!said) return; // the bot is away: next time
     asked.set(c, Date.now());
-    mark(c, said);
+    tell(c, said);
   }
 }
+const recheck = () => askAgain(list, ROUND, mark);
 setInterval(recheck, AGAIN_MS).unref();
 
 // ---------- Chat ----------
@@ -207,7 +211,7 @@ async function heard(m) {
   used.set(c.id, now);
   c.count = (c.count ?? 0) + 1;
   store.save(FILE, { list });
-  const text = fill(c.text, { args: args.map(plain), count: c.count, int: randInt, pick: (items) => items[randInt(items.length)] });
+  const text = fill(c.text, { args: args.map(plain), count: c.count, ...roll });
   if (!text) return; // only variables, none of them with anything in it
   const said = await bot.command({ text, user: m.user.name, target: target.slice(0, 64) || null, mode: c.mode, reply_to: m.id });
   if (!said) return; // TheJarchi is off, or the bot couldn't take it
@@ -233,4 +237,5 @@ async function listAll(m) {
   for (const text of texts) if (!(await bot.command({ text, user: m.user.name, target: null, mode: 'plain', reply_to: m.id }))) return; // in order; stops when the bot can't take one
 }
 
-module.exports = { list: () => list, save, setOn, remove, recheck, heard, events };
+// ask to TEXT_MAX: for the timed messages (core/timers.js)
+module.exports = { list: () => list, save, setOn, remove, recheck, heard, events, ask, askAgain, fill, soon, roll, SELF, TEXT_MAX };

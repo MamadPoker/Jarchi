@@ -1,13 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": ["feature", "feature", "fix"],
+    "types": ["feature", "feature", "feature", "fix"],
     "en": [
+      "Chat bot: new Timed messages. TheJarchi posts your links and reminders in your Kick chat on its own, every few minutes and only when chat is active",
       "Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)",
       "Chat: a new Style effects switch under Background. Turn it off to keep a style's text and name look without its corners, frames, glows and moving effects",
       "Song Request: Pause now always pauses the song, also after you move the volume or use YouTube's own buttons"
     ],
     "fa": [
+      "ربات چت: «پیام‌های زمان‌دار» اضافه شد. TheJarchi لینک‌ها و یادآوری‌هاتون رو خودش هر چند دقیقه یه بار توی چت کیک می‌فرسته، فقط وقتی چت فعاله",
       "دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069",
       "چت: یه کلید جدید «افکت‌های استایل» زیر «پس‌زمینه». خاموشش کنید تا فقط شکل متن و اسم استایل بمونه، بدون گوشه‌ها، فریم، درخشش و افکت‌های متحرک",
       "درخواست آهنگ: دکمه‌ی «مکث» حالا همیشه آهنگ رو نگه می‌داره، حتی بعد از تغییر صدا یا استفاده از دکمه‌های خود یوتیوب"

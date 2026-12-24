@@ -543,6 +543,7 @@ function build() {
   wireSongRequest(socket);
   wireBot();
   wireCommands(socket);
+  wireTimers(socket);
   wireChatPop(socket);
 
   $$('[data-i18n]').forEach((e) => (e.textContent = S.panel[e.dataset.i18n]));

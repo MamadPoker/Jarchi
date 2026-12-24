@@ -54,7 +54,6 @@ function renderCommands() {
   botCmdsNew ??= !settings.seenNew.includes('botcmd');
   $('#cmdNew').hidden = !botCmdsNew;
   seen('botcmd');
-  renderNew(); // the sidebar's tag goes
 }
 function cmdRow(c) {
   const sw = el('input', {

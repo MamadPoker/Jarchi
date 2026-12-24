@@ -1,8 +1,10 @@
 // The Bot page (core/bot.js talks to TheJarchi, bot.jarchi.app): the main switch, the /mod notice, the thank-you
 // messages' switches and texts, and Send a test. The bot's key stays in core/bot.js. And the streamer's own chat commands
 // (core/commands.js): the list, save one (new, or its id), on / off, delete. The list also goes out by socket ('botCommands').
+// The timed messages (core/timers.js): the same routes ('botTimers').
 const bot = require('../../core/bot');
 const commands = require('../../core/commands');
+const timers = require('../../core/timers');
 
 module.exports = function register(app) {
   app.get('/api/bot', async (req, res) => res.json(await bot.state()));
@@ -20,4 +22,14 @@ module.exports = function register(app) {
   app.put('/api/bot/commands/:id', save);
   app.post('/api/bot/commands/:id/on', (req, res) => res.json(commands.setOn(req.params.id, req.body?.on)));
   app.delete('/api/bot/commands/:id', (req, res) => res.json(commands.remove(req.params.id)));
+  app.get('/api/bot/timers', (req, res) => res.json(timers.list()));
+  // -> { timers, saved: the one saved, as it's kept }
+  const saveTimer = async (req, res) => {
+    const saved = await timers.save(req.params.id, req.body);
+    res.json({ timers: timers.list(), saved });
+  };
+  app.post('/api/bot/timers', saveTimer);
+  app.put('/api/bot/timers/:id', saveTimer);
+  app.post('/api/bot/timers/:id/on', (req, res) => res.json(timers.setOn(req.params.id, req.body?.on)));
+  app.delete('/api/bot/timers/:id', (req, res) => res.json(timers.remove(req.params.id)));
 };

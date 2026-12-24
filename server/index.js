@@ -97,7 +97,9 @@ for (const routes of [
 app.use((err, req, res, next) => {
   if (!err.status) console.error(err);
   const code = err.status === 413 ? 'too_large' : err.status ? err.code || 'bad_request' : 'server_error';
-  res.status(err.status || 500).json({ error: code, ...(err.status && err.field && { field: err.field }) }); // field: core/pay.js
+  res
+    .status(err.status || 500)
+    .json({ error: code, ...(err.status && err.field && { field: err.field }), ...(err.status && err.at !== undefined && { at: err.at }) }); // field: core/pay.js; at: core/timers.js
 });
 
 require('./sockets')(ctx);

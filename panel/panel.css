@@ -2264,7 +2264,7 @@ main {
    (over the page too: overflow visible). Reduce animations (Windows' or the panel's): all still, no confetti (js/home.js). */
 .team-msg {
   --c: var(--info);
-  width: min(460px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   padding: 28px 24px 20px;
   overflow: visible;
   text-align: center;
@@ -3189,7 +3189,7 @@ main {
   color: var(--muted);
   text-align: center;
 }
-.cmd-note {
+.bot-page .cmd-note {
   margin: 12px 0 0;
 }
 .cmd-dialog {
@@ -3284,13 +3284,103 @@ main {
 .cmd-reply::before {
   content: '↱ ';
 }
-.bot-later h2 {
+/* Timed messages (js/timers.js): the rows are the commands'; the editor, one setting under another */
+.timer-name {
+  font-size: 14px;
+}
+.timer-name small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.cmd-row.off .timer-name {
+  opacity: 0.45;
+}
+.timer-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+.timer-dialog[open] {
+  gap: 18px;
+}
+.timer-top,
+.timer-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
 }
-.bot-later .lk-sub {
+.timer-top h2,
+.timer-line .lk-l {
   margin: 0;
+}
+.timer-x,
+.timer-x:hover {
+  flex: none;
+  padding: 2px 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1.2;
+}
+.timer-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.timer-hint {
+  margin: 0 0 8px;
+}
+.timer-msg {
+  margin-bottom: 8px;
+}
+.timer-msg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timer-msg textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+}
+.timer-msg small {
+  display: block;
+  margin-top: 4px;
+}
+.timer-msg small:is(:empty, [hidden]) {
+  display: none;
+}
+.timer-dialog button.link {
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.timer-dialog .timer-chips {
+  align-items: center;
+}
+.timer-dialog .timer-chips span {
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+.timer-dialog .timer-chips input:checked + span {
+  background: var(--teal);
+  color: var(--card);
+}
+.timer-dialog .timer-chips input[type='number'] {
+  position: static;
+  width: 74px;
+  appearance: textfield; /* no arrows: they'd cut the word Custom */
+  height: auto;
+  padding: 5px 8px;
+  border-style: dashed;
+  border-radius: 999px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 1;
+}
+.timer-dialog .timer-chips input[type='number'].on {
+  border-color: var(--teal);
+  border-style: solid;
 }
 .about img {
   width: 160px;
@@ -5783,7 +5873,7 @@ dialog.crypto-hello {
 }
 
 .crypto-ask {
-  width: min(460px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
 }
 .crypto-pane {
   display: grid;

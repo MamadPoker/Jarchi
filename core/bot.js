@@ -1,7 +1,7 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
 // Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
 // ending, the Song Battle link to post; Song Request's replies and the streamer's own commands' texts (core/commands.js)
-// come from Jarchi); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
+// and timed messages (core/timers.js) come from Jarchi); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -169,7 +169,20 @@ function songReply(text, channel) {
 // 'ok' | 'unsafe' | 'unknown' }; throws failed() when the bot refuses the text (bot_bad_text) or can't be asked. command:
 // one a viewer used -> the bot's answer. ready: there's a key for this channel, so asking again later spends no ticket.
 const links = async (text) => (await noted(call('POST', '/v1/links', { text }))).links;
-const command = (c) => send({ type: 'cmd', ...c });
+const answered = []; // when the last minute's commands went to the bot
+function command(c) {
+  answered.push(Date.now());
+  return send({ type: 'cmd', ...c });
+}
+// A timed message (core/timers.js), its variables filled in: to the bot a command's answer nobody asked for, so {user} is
+// the streamer. It shares the commands' allowance there (20 a minute, 3 waiting), so it only goes while they're quiet: none
+// in the last 5 seconds, and not many in the last minute.
+const timed = (text) => send({ type: 'cmd', text, user: kickAccount.status().login, target: null, mode: 'plain', reply_to: null });
+function quiet() {
+  const now = Date.now();
+  while (answered.length && now - answered[0] >= 60_000) answered.shift();
+  return answered.length < 15 && !(now - answered.at(-1) < 5000);
+}
 const ready = () => !!keyFor() && error !== 'blocked';
 
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
@@ -204,6 +217,8 @@ async function checkStream() {
   if (wasLive !== null && now !== wasLive) tell(now);
   wasLive = now;
 }
+// Is the channel live? null while TheJarchi is off, or before the first answer (core/timers.js).
+const live = () => (watching() ? wasLive : null);
 setInterval(checkStream, CHECK_MS).unref();
 checkStream();
 
@@ -253,4 +268,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, ready };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, timed, quiet, live, ready };
