@@ -5,7 +5,8 @@
 // link, each with its own switch and its message as it will read in chat, sample names filled in. A crypto tip has one
 // switch and two messages: with the donor's name, and without (hidden, or one the bot won't post). Edit: a text box with
 // insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot
-// checks it again. Three tabs (the commands, js/commands.js; the thank-yous; Jarchi features), one open at a time.
+// checks it again. Four tabs (the commands, js/commands.js; the thank-yous; the timed messages,
+// js/timers.js; Jarchi features), one open at a time.
 // Song Request's replies and the stream-start message have no switch or text here: always on while TheJarchi is
 // (core/songrequest.js say, core/bot.js checkStream), so Jarchi features lists them as such (BOT_ALWAYS).
 let botSt = null; // core/bot.js state(): { on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
@@ -22,7 +23,7 @@ function gotBot(st) {
   botSt = st;
   renderBot();
 }
-const showBot = () => (botSt && renderBot(), loadBot(), loadCommands());
+const showBot = () => (botSt && renderBot(), loadBot(), loadCommands(), loadTimers());
 
 // What the bot would refuse in a text (its safety.js checkText; blocked words only the bot knows), '' when fine.
 // names: the placeholders this message may use; max: the bot's longest text.
@@ -213,7 +214,7 @@ async function botSave(body, closing) {
 function wireBot() {
   // "Connecting to TheJarchi" without its "…": the dots after it blink in turn (panel.css .bot-dots).
   $('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '');
-  wireTabs($('#botPage'), 'jarchi.botTab', botTipSeen);
+  wireTabs($('#botPage'), 'jarchi.botTab', () => (botTipSeen(), timersSeen()));
   $('#botOn').onchange = (e) =>
     api('POST', '/api/bot/on', { on: e.target.checked }).then(gotBot, (err) => {
       toast(err.message, true);

@@ -393,6 +393,35 @@ test('chat commands: the text to /v1/links (why it is refused), a use as { type:
   fake.down = false;
 });
 
+test('timed messages: posted as a command nobody asked for, only while the commands are quiet; live only while TheJarchi is on', async (t) => {
+  const { bot } = start({ login: 'Mamad_Poker' });
+  fake.live = true;
+  await bot.setOn(true);
+  await bot.checkStream();
+  assert.equal(bot.live(), true);
+  assert.deepEqual(await bot.timed('Join {channel}'), { ok: true });
+  assert.deepEqual(fake.events.at(-1), { type: 'cmd', text: 'Join {channel}', user: 'Mamad_Poker', target: null, mode: 'plain', reply_to: null });
+
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const use = { text: 'Hi', user: 'Ali', target: null, mode: 'plain', reply_to: null };
+  assert.equal(bot.quiet(), true, 'a timed message is not a command');
+  await bot.command(use);
+  assert.equal(bot.quiet(), false);
+  now += 5000;
+  assert.equal(bot.quiet(), true);
+  for (let i = 0; i < 14; i++) await bot.command(use);
+  now += 10_000;
+  assert.equal(bot.quiet(), false, '15 in the last minute');
+  now += 50_000;
+  assert.equal(bot.quiet(), true);
+
+  await bot.setOn(false);
+  assert.equal(bot.live(), null);
+  assert.equal(await bot.timed('x'), undefined);
+  fake.live = null;
+});
+
 test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {
   const { bot } = start({ bot: '' }); // the real bot's address, which a test copy never asks
   const asked = fake.asked.length;
@@ -442,11 +471,11 @@ test("the Bot page's tabs: the status card above them, each part in its own tab,
     return page.slice(from, to < 0 ? undefined : to);
   };
   const tabs = page.slice(0, page.indexOf('<div class="pane"'));
-  for (const id of ['botOn', 'botTest', 'botError', 'botMod', 'cmdCount', 'cmdNew', 'botThanksCount', 'botFeaturesCount'])
+  for (const id of ['botOn', 'botTest', 'botError', 'botMod', 'cmdCount', 'cmdNew', 'timerCount', 'timerNew', 'botThanksCount', 'botFeaturesCount'])
     assert.ok(tabs.includes(`id="${id}"`), `${id} above the tabs' panes`);
-  for (const [tab, ids] of Object.entries({ cmds: ['cmdAdd', 'cmdList'], thanks: ['botList'], features: ['botLinkList'] }))
+  for (const [tab, ids] of Object.entries({ cmds: ['cmdAdd', 'cmdList'], thanks: ['botList'], timers: ['timerAdd', 'timerList'], features: ['botLinkList'] }))
     for (const id of ids) assert.ok(pane(tab).includes(`id="${id}"`), `${id} in the ${tab} tab`);
-  assert.equal([...page.matchAll(/role="tab" /g)].length, 3);
+  assert.equal([...page.matchAll(/role="tab" /g)].length, 4);
 
   // What's on: the thank-yous (the tip only once the bot has it), the Song Battle link and the two that are always on.
   const src = read('panel', 'js', 'bot.js');
