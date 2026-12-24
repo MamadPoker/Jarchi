@@ -11,10 +11,11 @@ const SR_PER = [1, 2, 3, 5, 0]; // 0: no limit
 const SR_QUEUE = [25, 50, 100, 0];
 const SR_MAX = [4, 6, 10, 0];
 // This window's player: its song, what it says, what it was told last ({ playing, volume }), YouTube's page when the
-// embed wouldn't play it (page, read every half second: poll), the volume slider being dragged (holding).
-const srP = { song: null, st: {}, told: null, page: null, poll: 0, holding: false };
+// embed wouldn't play it (page, read every half second: poll), the volume slider being dragged (holding), and whether it
+// last said it's playing (true) or paused (false) since it was told to do either (said; null: not yet).
+const srP = { song: null, st: {}, told: null, said: null, page: null, poll: 0, holding: false };
 // YouTube's player on its own video page (#movie_player) takes the calls its embed takes. What it says: an error (the
-// page says the video can't play), or its state (1 playing, 0 ended), not an ad's. Ended too once the page is on
+// page says the video can't play), or its state (1 playing, 2 paused, 0 ended), not an ad's. Ended too once the page is on
 // another video: YouTube's autoplay goes on to one of its own, often before a look every half second sees the end
 // (tested). The page's address, not the player's video, which can be an ad's.
 const srPageSt = (vid) => `(() => {
@@ -22,7 +23,7 @@ const srPageSt = (vid) => `(() => {
   if (r && r.playabilityStatus && r.playabilityStatus.status !== 'OK') return { error: true };
   if (!p || !p.getPlayerState) return {};
   const s = p.getPlayerState(), ad = p.classList.contains('ad-showing'), moved = new URLSearchParams(location.search).get('v') !== ${JSON.stringify(vid)};
-  return { ready: true, playing: s === 1 && !moved, ended: (s === 0 && !ad) || moved, pos: ad ? 0 : p.getCurrentTime(), dur: ad ? 0 : p.getDuration() };
+  return { ready: true, playing: s === 1 && !moved, paused: s === 2 && !moved, ended: (s === 0 && !ad) || moved, pos: ad ? 0 : p.getCurrentTime(), dur: ad ? 0 : p.getDuration() };
 })()`;
 const srRun = async (wv, js) => wv.executeJavaScript(js); // before the page is there it throws: a rejection here
 
@@ -48,17 +49,34 @@ function srSay(m) {
   srRun(srP.page, `(p => { if (p && p.playVideo) { ${js.filter(Boolean).join(' ')} } })(document.getElementById('movie_player'))`).catch(() => {});
 }
 // Play / pause and the volume, when the server's differ from what this player was told last. YouTube's page only once
-// its player is there (it starts by itself: paused, it's paused then).
+// its player is there (it starts by itself: paused, it's paused then). While the slider is dragged only the volume
+// waits. A new volume alone says nothing about playing: a song paused with YouTube's own button stays paused.
 function srTell() {
-  const want = { playing: sr.playing, volume: sr.settings.volume };
-  if (!srP.song || srP.holding || (srP.page && !srP.st.ready) || (srP.told?.playing === want.playing && srP.told?.volume === want.volume)) return;
+  const was = srP.told,
+    want = { playing: sr.playing, volume: srP.holding ? was?.volume : sr.settings.volume },
+    turn = was?.playing !== want.playing;
+  if (!srP.song || (srP.page && !srP.st.ready) || (!turn && was?.volume === want.volume)) return;
   srP.told = want;
-  srSay({ volume: want.volume / 100, ...(want.playing ? { play: true } : { pause: true }) });
+  if (turn) srP.said = null;
+  srSay({ ...(!srP.holding && { volume: want.volume / 100 }), ...(turn && (want.playing ? { play: true } : { pause: true })) });
+}
+// Playing or paused, as the player last said: YouTube's own buttons change it without the server. Not said yet: the
+// server's.
+const srPlaying = () => srP.said ?? sr.playing;
+// Pause / Play does the other of what the player does now. The server may say that already (after YouTube's own
+// buttons): then only the player is told, again.
+function srToggle() {
+  if (!sr) return;
+  const play = !srPlaying();
+  if (play !== sr.playing) return srAct('POST', `/api/songrequest/${play ? 'play' : 'pause'}`);
+  srP.told = null;
+  srTell();
+  srPP();
 }
 // The song on now into the embed (none: an empty player), playing unless paused.
 function srLoad(song) {
   srPageStop();
-  Object.assign(srP, { song, st: {}, told: song && { playing: sr.playing, volume: sr.settings.volume } });
+  Object.assign(srP, { song, st: {}, said: null, told: song && { playing: sr.playing, volume: sr.settings.volume } });
   const q = song && {
     source: 'youtube',
     link: `https://www.youtube.com/watch?v=${song.vid}`,
@@ -75,7 +93,7 @@ function srPage(song) {
     at = Date.now();
   wv.setAttribute('useragent', navigator.userAgent.replace(/ (Electron|jarchi)\/\S+/gi, '')); // Chrome's, as YouTube knows it
   wv.src = `https://www.youtube.com/watch?v=${song.vid}`;
-  Object.assign(srP, { page: wv, st: {}, told: null });
+  Object.assign(srP, { page: wv, st: {}, said: null, told: null });
   $('#srFrame').src = 'about:blank';
   $('#srMedia').append(wv);
   $('#srOnPage').hidden = false;
@@ -109,7 +127,10 @@ function srHeard(st) {
     if (cqP.st.playing) cqSay({ pause: true });
     remember.set('jarchi.clipqPlaying', String(Date.now()));
   }
+  const shown = srPlaying();
+  if (st.playing || st.paused) srP.said = !!st.playing; // loading is neither: the button stays as it is
   srTell();
+  if (srPlaying() !== shown) srPP(); // only then: drawn again under the mouse, a click would be lost
   srTime();
 }
 
@@ -121,11 +142,15 @@ function srPlayer() {
   $('#srMedia').hidden = !c;
   $('#srTitle').replaceChildren(c ? el('bdi', { textContent: c.title }) : '');
   $('#srBy').replaceChildren(...(c ? [lkIco(c.by.platform), el('bdi', { textContent: c.by.name })] : []));
-  $('#srPP').innerHTML = BT_ICONS[sr.playing ? 'battlePause' : 'battlePlay']; // drawn: the ▶ glyph differs from font to font
-  $('#srPP').append(S.panel[sr.playing ? 'srPause' : 'srPlay']);
+  srPP();
   $('#srSkip').disabled = !c;
   if (!srP.holding) srVol(sr.settings.volume);
   srTime();
+}
+function srPP() {
+  const on = srPlaying();
+  $('#srPP').innerHTML = BT_ICONS[on ? 'battlePause' : 'battlePlay']; // drawn: the ▶ glyph differs from font to font
+  $('#srPP').append(S.panel[on ? 'srPause' : 'srPlay']);
 }
 function srTime() {
   const c = sr?.now,
@@ -190,20 +215,25 @@ function wireSongRequest(socket) {
   );
 
   $('#srOn').onchange = (e) => srAct('POST', `/api/songrequest/${e.target.checked ? 'on' : 'off'}`);
-  $('#srPP').onclick = () => srAct('POST', `/api/songrequest/${sr?.playing ? 'pause' : 'play'}`);
+  $('#srPP').onclick = srToggle;
   $('#srSkip').onclick = () => srAct('POST', '/api/songrequest/next', { from: srP.song?.id });
-  // The volume: heard at once while dragging, saved when let go.
+  // The volume: heard at once while dragging, saved when let go. Dragged back to where it was, the slider has no change
+  // event, so the mouse let go anywhere ends the drag too.
   $('#srVol').oninput = () => {
     srP.holding = true;
     srVol(Number($('#srVol').value));
     srSay({ volume: Number($('#srVol').value) / 100 });
   };
-  $('#srVol').onchange = () => {
+  const letGo = () => {
+    if (!srP.holding) return;
     const volume = Number($('#srVol').value);
     srP.holding = false;
     if (srP.told) srP.told.volume = volume;
-    srAct('PATCH', '/api/songrequest', { volume });
+    if (volume !== sr?.settings.volume) srAct('PATCH', '/api/songrequest', { volume });
   };
+  $('#srVol').onchange = letGo;
+  addEventListener('pointerup', letGo);
+  addEventListener('pointercancel', letGo);
   // Full screen: the whole player card, its buttons too (Esc leaves it: js/clipq.js).
   $('#srFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('.sr-player').requestFullscreen()).catch(() => {});
   addEventListener('fullscreenchange', srFullBtn);

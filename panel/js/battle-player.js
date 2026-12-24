@@ -3,7 +3,7 @@
 // Instagram's for a clip Jarchi has no video for), driven by the panel's buttons (js/battle.js, js/clipq.js) over
 // postMessage: { play } or { pause }, { seek: seconds }, { volume: 0..1 }, { muted }, in one message or several. ?vol=
 // and ?muted=1 set the sound, ?play=1 starts it once it's ready. It tells the panel { st: { ready, playing, ended, pos,
-// dur, ar (a video's width / height), error } }. Its own page on http://localhost because YouTube refuses most music videos (error 150) on a page at http://127.0.0.1, where the panel
+// dur, ar (a video's width / height), error } }, and YouTube's paused too: not playing may be only loading. Its own page on http://localhost because YouTube refuses most music videos (error 150) on a page at http://127.0.0.1, where the panel
 // is, and plays them here. It answers only the panel, and does nothing anywhere else.
 const q = new URLSearchParams(location.search),
   box = document.getElementById('p'),
@@ -63,7 +63,13 @@ function youtube(id) {
             })
           ),
           onStateChange: (e) =>
-            tell({ playing: e.data === YT.PlayerState.PLAYING, ended: e.data === YT.PlayerState.ENDED, pos: p.getCurrentTime(), dur: p.getDuration() }),
+            tell({
+              playing: e.data === YT.PlayerState.PLAYING,
+              paused: e.data === YT.PlayerState.PAUSED,
+              ended: e.data === YT.PlayerState.ENDED,
+              pos: p.getCurrentTime(),
+              dur: p.getDuration(),
+            }),
           onError: broken, // 101 / 150: its owner doesn't let it play outside YouTube
         },
       });
