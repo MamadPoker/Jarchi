@@ -37,9 +37,9 @@
 const KICK_ID = 'https://id.kick.com';
 const KICK_API = 'https://api.kick.com/public/v1';
 // chat:write: Jarchi's Song Battle page posts its link in chat. channel:read: the stream's title, category and start time,
-// for chat commands. channel:rewards: the Channel points page's rewards. Each one has to be ticked in the Kick app's
-// settings before the relay is deployed with it (README.md).
-const SCOPES = 'user:read events:subscribe chat:write channel:read channel:rewards:read channel:rewards:write';
+// for chat commands; channel:write: changing the title and category from chat. channel:rewards: the Channel points page's
+// rewards. Each one has to be ticked in the Kick app's settings before the relay is deployed with it (README.md).
+const SCOPES = 'user:read events:subscribe chat:write channel:read channel:write channel:rewards:read channel:rewards:write';
 const STALE_MS = 10 * 60 * 1000; // an older event (Kick trying again much later) is dropped: a late alert is no alert
 const BODY_BYTES = 64 * 1024; // the most any JSON body or Kick event here needs (forms: FORM_BYTES)
 

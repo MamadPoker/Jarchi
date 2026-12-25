@@ -17,7 +17,7 @@ npx wrangler secret put KICK_CLIENT_SECRET
 
 - **Redirect URL**: `https://jarchi-kick.<your-subdomain>.workers.dev/callback`
 - **Enable Webhooks**: on, **Webhook URL**: `https://jarchi-kick.<your-subdomain>.workers.dev/webhook`
-- Scopes: reading user information (`user:read`), subscribing to events (`events:subscribe`), writing to chat (`chat:write`, the Song Battle page's "Post the link in chat"), reading channel information (`channel:read`, the stream's title, category and start time for chat commands), and reading and managing channel points rewards (`channel:rewards:read` and `channel:rewards:write`, the Channel points page). Tick a new one here **before** deploying a relay that asks for it (`SCOPES` in `worker.mjs`), or Kick may refuse new logins. A login from before keeps its old scopes until the streamer connects Kick again
+- Scopes: reading user information (`user:read`), subscribing to events (`events:subscribe`), writing to chat (`chat:write`, the Song Battle page's "Post the link in chat"), reading channel information (`channel:read`, the stream's title, category and start time for chat commands), updating it (`channel:write`, changing the title and category from chat), and reading and managing channel points rewards (`channel:rewards:read` and `channel:rewards:write`, the Channel points page). Tick a new one here **before** deploying a relay that asks for it (`SCOPES` in `worker.mjs`), or Kick may refuse new logins. A login from before keeps its old scopes until the streamer connects Kick again
 
 Then set `JARCHI_RELAY` in `connectors/kick-account.js` to that address (or `KICK_RELAY_URL` in `.env` for a copy of your own).
 
