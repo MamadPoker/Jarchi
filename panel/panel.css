@@ -3212,20 +3212,109 @@ main {
 .cmd-checking {
   color: var(--muted);
 }
-/* Jarchi's own commands: no Edit; the note while the Kick login is too old for them */
+/* Jarchi's own commands: no Edit */
 .cmd-own {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .cmd-own .cmd-text {
   white-space: normal;
 }
-.cmd-old {
-  margin: 0 0 12px;
-  padding: 4px 10px;
-  border: 1px solid var(--warn-line);
-  border-radius: 8px;
-  background: var(--warn-soft);
-  color: var(--warn);
+/* Connect Kick again (js/connections.js): the popup, once, and the gold bar on a page that needs it */
+.kick-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #53fc18;
+  color: #0b1716;
+}
+.kick-tile svg {
+  width: 56%;
+  fill: currentColor;
+}
+.kick-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--gold-line);
+  border-radius: 14px;
+  background: var(--gold-soft);
+}
+.kick-again[hidden] {
+  display: none;
+}
+.kick-again > div {
+  display: grid;
+  flex: 1 1 220px;
+}
+.kick-ask {
+  text-align: center;
+}
+.kick-ask[open] {
+  gap: 14px;
+  justify-items: center;
+}
+.kick-ask::backdrop {
+  background: rgb(2 8 7 / 0.72);
+  backdrop-filter: blur(3px);
+}
+.kick-ask .kick-tile {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+.kick-ask :is(h2, p, ul) {
+  margin: 0;
+}
+.kick-ask p {
+  color: var(--muted);
+}
+.kick-ask ul {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+.kick-ask li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card2);
+}
+.kick-ask :is(li, .kick-safe) svg {
+  flex: none;
+  width: 20px;
+  fill: none;
+  stroke: var(--teal);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kick-ask .kick-safe {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.kick-ask .kick-safe svg {
+  width: 16px;
+  stroke: var(--ok);
+}
+.kick-ask .profile-actions {
+  width: 100%;
+}
+.kick-ask .profile-actions .primary {
+  flex: 1;
+  justify-content: center;
 }
 /* The Variables list under the text: closed until it's clicked */
 .cmd-vars > summary {

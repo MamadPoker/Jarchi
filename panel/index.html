@@ -425,7 +425,18 @@
                 <div class="lk-card">
                   <b data-i18n="botCmdOwn"></b>
                   <p class="lk-sub" data-i18n="botCmdOwnHint"></p>
-                  <p id="cmdOld" class="cmd-old" role="status" data-i18n="botCmdOld" hidden></p>
+                  <!-- For a page that needs the newer Kick permissions, while the login is old (js/connections.js). -->
+                  <div class="kick-again" hidden>
+                    <span class="kick-tile"
+                      ><svg viewBox="0 0 26 26" aria-hidden="true">
+                        <path
+                          fill-rule="evenodd"
+                          d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"
+                        /></svg
+                    ></span>
+                    <div><b data-i18n="kickAgainBar"></b><small data-i18n="kickAgainBarSub"></small></div>
+                    <button class="primary" data-kick-again data-i18n="kickAgainNow"></button>
+                  </div>
                   <ol id="cmdBuiltins" class="bot-list"></ol>
                 </div>
               </div>
@@ -2491,6 +2502,37 @@
     <!-- A timed message, new or changed (js/timers.js timerEditor fills it). -->
     <dialog id="timerDialog" class="profile-dialog cmd-dialog timer-dialog" aria-labelledby="timerTitle"></dialog>
 
+    <!-- Once, for a Kick login from before the newer permissions (js/connections.js renderKickAgain). -->
+    <dialog id="kickAgain" class="profile-dialog kick-ask" aria-labelledby="kickAgainTitle">
+      <span class="kick-tile"
+        ><svg viewBox="0 0 26 26" aria-hidden="true">
+          <path
+            fill-rule="evenodd"
+            d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"
+          /></svg
+      ></span>
+      <h2 id="kickAgainTitle" data-i18n="kickAgainTitle"></h2>
+      <p data-i18n="kickAgainText"></p>
+      <ul>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg
+          ><span data-i18n="kickAgainPoints"></span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span data-i18n="kickAgainCmds"></span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5l-4-4L4 16z" /></svg><span data-i18n="kickAgainMods"></span>
+        </li>
+      </ul>
+      <small class="kick-safe"
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg><span data-i18n="kickAgainSafe"></span
+      ></small>
+      <div class="profile-actions">
+        <button class="primary" data-kick-again data-i18n="kickAgainNow" autofocus></button>
+        <button id="kickAgainLater" class="ghost" data-i18n="kickAgainLater"></button>
+      </div>
+    </dialog>
     <!-- Welcome tour: opens by itself on the first run (settings.welcomed), and from the Guide. The dots show the step; the
        steps are built in js/tour.js (renderTour). The first one picks the language, so the others are in that language. -->
     <dialog id="tour" class="profile-dialog tour">

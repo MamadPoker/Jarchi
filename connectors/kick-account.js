@@ -48,12 +48,14 @@ let saved = store.load(FILE, SECRET); // { access, refresh, expires, userId, log
 // (core/net.js); only the browser's own steps (Kick's page, the way back to /api/kick/callback) don't.
 let st = { state: saved.refresh && RELAY ? 'connecting' : 'off', error: '', why: '', uri: '' };
 // picture: the account's, for the profile chip (Edit profile; Kick's login is already the name as written).
-// old: the login is from before Jarchi asked for the channel permissions, so it has to be connected again for those.
+// old: the login is from before Jarchi asked for these permissions, so it has to be connected again for what needs them
+// (the panel's popup and gold bar); everything else goes on with it.
+const NEWER = ['channel:read', 'channel:write', 'channel:rewards:read', 'channel:rewards:write'];
 const status = () => ({
   ...st,
   login: saved.refresh ? (saved.login ?? '') : '',
   picture: saved.refresh ? (saved.picture ?? '') : '',
-  old: !!saved.refresh && !can('channel:read', 'channel:write'),
+  old: !!saved.refresh && !can(...NEWER),
 });
 function set(next) {
   st = { ...st, uri: '', why: '', ...next };
@@ -86,7 +88,8 @@ let run = 0,
   ws = null,
   retry = 0,
   timer = null,
-  pending = null; // pending: the login waiting for Kick { state, verifier, my }
+  pending = null, // the login waiting for Kick { state, verifier, my, until, again (an old login is kept meanwhile), used }
+  asked = false; // start() asked for a login's permissions, once
 function stop() {
   run++;
   clearTimeout(timer);
@@ -96,19 +99,24 @@ function stop() {
 }
 
 // ---------- Login: Kick's page (OAuth with PKCE), through the relay ----------
+// Over an old login (status() old) it's only a page to open: the old one goes on until Kick gave the new one (again()),
+// so closing that page, or saying no there, loses nothing.
 async function login() {
-  if (st.state !== 'off') return status();
+  const { old } = status();
+  if (st.state !== 'off' && !old) return status();
   if (!RELAY) {
     set({ error: 'relay' });
     return status();
   }
-  stop();
+  if (!old) stop();
   const my = run,
     random = (n) => crypto.randomBytes(n).toString('base64url');
-  pending = { state: `${PORT}.${random(24)}`, verifier: random(48), my };
-  const challenge = crypto.createHash('sha256').update(pending.verifier).digest('base64url');
+  pending = { state: `${PORT}.${random(24)}`, verifier: random(48), my, until: Date.now() + LOGIN_MS, again: old, used: false };
+  const challenge = crypto.createHash('sha256').update(pending.verifier).digest('base64url'),
+    uri = `${RELAY}/login?${new URLSearchParams({ state: pending.state, challenge })}`;
+  if (old) return { ...status(), uri };
   timer = setTimeout(() => my === run && set({ state: 'off', error: 'timeout' }), LOGIN_MS);
-  set({ state: 'waiting', error: '', uri: `${RELAY}/login?${new URLSearchParams({ state: pending.state, challenge })}` });
+  set({ state: 'waiting', error: '', uri });
   return status();
 }
 
@@ -117,7 +125,8 @@ async function login() {
 // for the page the browser shows (server/routes/accounts.js): the token swap through the relay, then who this is on Kick's API.
 async function callback({ code, state }) {
   const p = pending;
-  if (!p || p.my !== run || typeof state !== 'string' || state !== p.state) return { error: 'stale', why: '' };
+  if (!p || p.used || (!p.again && p.my !== run) || typeof state !== 'string' || state !== p.state) return { error: 'stale', why: '' };
+  if (p.again) return again(p, code);
   pending = null;
   clearTimeout(timer);
   if (!code) {
@@ -139,6 +148,24 @@ async function callback({ code, state }) {
     return r;
   }
   return p.my === run ? ((await start()) ?? { ok: true }) : { error: 'stale', why: '' };
+}
+
+// The same, over an old login: whatever goes wrong, that one stays as it is. Disconnect meanwhile, or another try, ends this one.
+async function again(p, code) {
+  p.used = true;
+  if (Date.now() > p.until) return { error: 'timeout', why: '' };
+  if (!code) return { error: 'denied', why: '' };
+  try {
+    const res = await post(`${RELAY}/token`, { code: String(code), code_verifier: p.verifier });
+    if (!res.ok) return { error: res.status >= 500 ? 'network' : 'denied', why: `${RELAY_HOST}: HTTP ${res.status}` };
+    const j = await res.json();
+    if (pending !== p) return { error: 'stale', why: '' };
+    keepTokens(j); // the old login isn't revoked: Kick could end the new one, the same app's, with it
+  } catch (err) {
+    return reason(err, RELAY_HOST);
+  }
+  pending = null;
+  return (await start()) ?? { ok: true };
 }
 
 // Logged out (Disconnect, or Kick no longer takes the login): the tokens go.
@@ -173,16 +200,20 @@ async function disconnect() {
 
 // ---------- Tokens: refreshed (through the relay) before they run out and when Kick says 401 ----------
 const refresh = single(async () => {
-  const res = await post(`${RELAY}/token`, { refresh_token: saved.refresh }).catch((err) => {
+  const mine = saved.refresh;
+  const res = await post(`${RELAY}/token`, { refresh_token: mine }).catch((err) => {
     throw Object.assign(err, { host: RELAY_HOST });
   });
+  const j = res.ok ? await res.json() : null;
+  if (!saved.refresh) throw fail('off'); // disconnected meanwhile
+  if (saved.refresh !== mine) return; // connected again meanwhile: this answer is about the login before
   if (res.status === 400 || res.status === 401) {
     forget('expired');
     throw fail('expired');
   }
   if (!res.ok) throw Object.assign(fail('network'), { status: res.status, host: RELAY_HOST });
   const { old } = status();
-  keepTokens(await res.json());
+  keepTokens(j);
   if (status().old !== old) account.emit('status', status()); // its permissions are known now
 });
 
@@ -221,8 +252,13 @@ async function start() {
   const my = run;
   set({ state: 'connecting', error: ['network', 'blocked'].includes(st.error) ? st.error : '', why: st.why });
   try {
+    if (!saved.scope && !asked) {
+      asked = true; // kept by a Jarchi that didn't note its permissions: Kick says them with a new token
+      await refresh();
+    }
     const me = (await authed(`${API}/users`)).data[0]; // whose channel this is
-    keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '' });
+    // Another account than before (connected again as someone else): what's remembered of the channel goes.
+    keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '', ...(me.user_id !== saved.userId && { info: undefined }) });
     await subscribe();
   } catch (err) {
     if (err.code === 'expired') return { error: 'expired', why: '' };

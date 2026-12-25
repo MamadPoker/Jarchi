@@ -37,11 +37,10 @@ function gotBuiltins(b) {
   botBuiltins = b;
   renderBuiltins();
 }
-// Jarchi's own commands: only a switch each. A Kick login from before Jarchi asked for the channel permissions can't be
-// used for them, and nothing is said in chat then, so it's said here.
+// Jarchi's own commands: only a switch each. An old Kick login can't be used for them: the gold bar above says so
+// (js/connections.js renderKickAgain).
 function renderBuiltins() {
   if (!botBuiltins) return;
-  $('#cmdOld').hidden = !kick?.old;
   $('#cmdBuiltins').replaceChildren(
     ...Object.entries(botBuiltins).map(([name, on]) => {
       const sw = el('input', {
