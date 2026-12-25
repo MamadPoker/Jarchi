@@ -196,9 +196,19 @@
       "random": "A random number from 1 to 30",
       "pick": "One of these, at random",
       "count": "How many times this command was used",
-      "channel": "Your channel's name"
+      "channel": "Your channel's name",
+      "uptime": "How long you've been live",
+      "title": "Your stream's title",
+      "game": "Your stream's category"
     },
-    "botCmdVarSoon": "This variable doesn't work in Jarchi yet",
+    "botCmdOwn": "Ready-made commands",
+    "botCmdOwnHint": "They work while TheJarchi is on. Everyone can see the answer, but only you and your mods can change the title or category. If you make your own command with the same name, yours is used.",
+    "botCmdOwnIs": {
+      "uptime": "Says how long you've been live.",
+      "title": "Says your stream's title. Mods can change it: !title new title",
+      "game": "Says your category (!category works too). Mods can change it: !game CS2"
+    },
+    "botCmdOld": "To use these, connect Kick once more: on the Connections page, disconnect Kick and connect it again.",
     "botCmdHow": "How TheJarchi answers",
     "botCmdMode": { "reply": "Reply to them", "tag": "Tag them", "plain": "Just say it" },
     "botCmdModeIs": { "reply": "Reply", "tag": "Tag", "plain": "Plain" },

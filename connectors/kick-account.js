@@ -46,7 +46,13 @@ let saved = store.load(FILE, SECRET); // { access, refresh, expires, userId, log
 // (core/net.js); only the browser's own steps (Kick's page, the way back to /api/kick/callback) don't.
 let st = { state: saved.refresh && RELAY ? 'connecting' : 'off', error: '', why: '', uri: '' };
 // picture: the account's, for the profile chip (Edit profile; Kick's login is already the name as written).
-const status = () => ({ ...st, login: saved.refresh ? (saved.login ?? '') : '', picture: saved.refresh ? (saved.picture ?? '') : '' });
+// old: the login is from before Jarchi asked for the channel permissions, so it has to be connected again for those.
+const status = () => ({
+  ...st,
+  login: saved.refresh ? (saved.login ?? '') : '',
+  picture: saved.refresh ? (saved.picture ?? '') : '',
+  old: !!saved.refresh && !can('channel:read', 'channel:write'),
+});
 function set(next) {
   st = { ...st, uri: '', why: '', ...next };
   account.emit('status', status());
@@ -66,7 +72,11 @@ function keep(fields) {
   saved = { ...saved, ...fields };
   store.save(FILE, saved, SECRET);
 }
-const keepTokens = (j) => keep(tokens(j));
+// scope: what this login may do, as Kick says it with every token (a login keeps the permissions it was made with).
+const keepTokens = (j) => keep({ ...tokens(j), scope: j.scope });
+// May this login do that? One whose permissions aren't known yet (kept by an older Jarchi) may try: Kick says no then.
+/** @param {...string} scopes */
+const can = (...scopes) => !!saved.refresh && (!saved.scope || scopes.every((s) => String(saved.scope).split(' ').includes(s)));
 
 // Every run (a login, a connection) carries the run number it started with; stop() moves on, so whatever is still
 // under way from before ends quietly.
@@ -169,7 +179,9 @@ const refresh = single(async () => {
     throw fail('expired');
   }
   if (!res.ok) throw Object.assign(fail('network'), { status: res.status, host: RELAY_HOST });
+  const { old } = status();
   keepTokens(await res.json());
+  if (status().old !== old) account.emit('status', status()); // its permissions are known now
 });
 
 async function authed(url, init = {}, again = true) {
@@ -296,6 +308,38 @@ async function say(text) {
   }
 }
 
+// The channel's title, category and stream now (channel:read), only what's needed: Kick's answer also has the stream key,
+// which is never kept or logged. since: when the stream started (ms), NaN when Kick doesn't say.
+async function channel() {
+  if (!can('channel:read')) throw fail(saved.refresh ? 'scope' : 'off');
+  const c = (await authed(`${API}/channels`)).data[0];
+  return {
+    title: String(c.stream_title ?? ''),
+    game: String(c.category?.name ?? ''),
+    live: c.stream?.is_live === true,
+    since: Date.parse(c.stream?.start_time),
+  };
+}
+// Change the title or the category (channel:write). Kick doesn't know who asked: the caller checks that first.
+/** @param {{ stream_title: string } | { category_id: number }} fields */
+async function setChannel(fields) {
+  if (!can('channel:write')) throw fail(saved.refresh ? 'scope' : 'off');
+  await authed(`${API}/channels`, { method: 'PATCH', body: JSON.stringify(fields) });
+}
+// Every category on Kick: { id, name }. ponytail: at most 20 pages of 1000; search by name if Kick ever has more.
+async function categories() {
+  if (!saved.refresh) throw fail('off');
+  const all = [];
+  let cursor = '';
+  for (let page = 0; page < 20; page++) {
+    const { data, pagination } = await authed(`https://api.kick.com/public/v2/categories?${new URLSearchParams({ limit: '1000', ...(cursor && { cursor }) })}`);
+    for (const c of data) all.push({ id: c.id, name: String(c.name) });
+    cursor = pagination?.next_cursor;
+    if (!cursor || !data.length) break;
+  }
+  return all;
+}
+
 // A ticket from the relay saying whose channel this login is, for Jarchi's chat bot (core/bot.js registers with it).
 // install: this install's id, which has to have pinged the relay. Throws like authed() ('off': no login).
 async function botTicket(install) {
@@ -307,4 +351,22 @@ setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('ping'), 30000).u
 // Every hour: the login still works (one Kick no longer takes ends it: refresh() -> forget()), and still subscribed.
 setInterval(() => st.state === 'connected' && subscribe().catch(() => {}), 3600000).unref();
 
-module.exports = { status, login, callback, disconnect, start, handle, live, stream, say, botTicket, slug, RELAY, events: account };
+module.exports = {
+  status,
+  login,
+  callback,
+  disconnect,
+  start,
+  handle,
+  live,
+  stream,
+  say,
+  can,
+  channel,
+  setChannel,
+  categories,
+  botTicket,
+  slug,
+  RELAY,
+  events: account,
+};

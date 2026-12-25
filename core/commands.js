@@ -2,6 +2,7 @@
 // the Kick chat and TheJarchi answers with its text. Jarchi keeps them (data/commands.json), finds them in chat and
 // decides who may use one and how often, fills in its variables ($(random 1-30)... below); the bot (core/bot.js) fills in
 // {user}, {target} and {channel}, checks the text and its links (Google Safe Browsing), and posts the answer.
+// Also Jarchi's own !uptime, !title and !game (below), each with its switch.
 // check: what the bot last said about a command's text: 'ok'; 'unknown' (the bot, or Google, couldn't be asked yet: asked
 // again later); 'unsafe' (a link Google lists, also found when the command is used: the panel says so on it); 'bad_text'
 // (it was saved while the bot was away, and the bot refuses it: why).
@@ -16,6 +17,7 @@ const clipq = require('./clipq');
 const songRequest = require('./songrequest');
 const { isSub } = require('./luck');
 const { randInt } = require('./fair');
+const streaminfo = require('./streaminfo');
 
 const FILE = path.join(DATA_DIR, 'commands.json');
 const MAX = 50;
@@ -32,9 +34,12 @@ const SELF = 'thejarchi'; // the bot's own Kick account
 const saved = store.load(FILE);
 /** @type {Command[]} */
 let list = Array.isArray(saved.list) ? saved.list : []; // the newest first
-const events = new EventEmitter(); // 'change': the list
+/** @type {string[]} */
+let off = Array.isArray(saved.off) ? saved.off : []; // Jarchi's own ones (BUILTINS) switched off
+const events = new EventEmitter(); // 'change': the list; 'builtins': builtins()
+const write = () => store.save(FILE, { list, off });
 function keep() {
-  store.save(FILE, { list });
+  write();
   events.emit('change', list);
   return list;
 }
@@ -72,10 +77,14 @@ function clean(id, b) {
 // an unknown one stays as typed.
 const VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
 const BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
-// Known but not working yet: Kick's channel API needs a scope Jarchi's Kick login doesn't ask for. A command with one isn't
-// answered at all, so nothing half filled in is posted; the editor says so (panel/js/commands.js).
-const SOON = ['uptime', 'title', 'game'];
-const soon = (text) => [...text.matchAll(VAR)].some(([, a, b]) => SOON.includes((a ?? b).trim().toLowerCase()));
+// These come from Kick (core/streaminfo.js). When it doesn't say, or the Kick login is from before Jarchi asked for that
+// permission, a text with one isn't posted at all, so nothing half filled in is.
+const INFO = ['uptime', 'title', 'game'];
+const needsInfo = (text) => [...text.matchAll(VAR)].some(([, a, b]) => INFO.includes((a ?? b).trim().toLowerCase()));
+// Their values for a text: null when it can't be posted now, {} when it has none.
+const infoFor = async (text) => (needsInfo(text) ? streaminfo.values() : {});
+// A text that can't be posted with this Kick login at all (core/timers.js skips it).
+const stuck = (text) => needsInfo(text) && !streaminfo.canRead();
 // A value from outside (a viewer's word): nothing in it may become a link, an @mention or a { } for the bot, so after NFKC
 // (the bot checks with it too) its dots, colons, slashes, @ and braces go.
 const plain = (s) =>
@@ -85,10 +94,9 @@ const plain = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** @typedef {{ args: string[], count: number, int: (n: number) => number, pick: (items: string[]) => string }} Values */
+/** @typedef {{ args: string[], count: number, info?: Record<string, any>, int: (n: number) => number, pick: (items: string[]) => string }} Values */
 // A command's text with its variables filled in, at most TEXT_MAX characters (the bot's). args: the words after the
-// command, plain(); int: a whole number from 0 to n - 1; pick: one of a list. SOON ones are left empty (only the save's
-// check sees them: a use with one isn't answered).
+// command, plain(); info: infoFor(); int: a whole number from 0 to n - 1; pick: one of a list.
 /** @param {string} text @param {Values} v */
 function fill(text, v) {
   const out = text.replace(VAR, (typed, a, b) => {
@@ -108,7 +116,7 @@ function fill(text, v) {
     if ((m = /^([1-9])(:?)$/.exec(d))) return m[2] ? v.args.slice(Number(m[1]) - 1).join(' ') : (v.args[Number(m[1]) - 1] ?? '');
     if (name === 'query') return v.args.join(' ');
     if (name === 'count') return String(v.count);
-    if (SOON.includes(name)) return '';
+    if (INFO.includes(name)) return v.info?.[name] ?? '';
     return Object.hasOwn(BOT_VARS, name) ? BOT_VARS[name] : typed;
   });
   return [...out.replace(/\s+/g, ' ').trim()].slice(0, TEXT_MAX).join('').trim();
@@ -121,6 +129,7 @@ const roll = { int: randInt, pick: (items) => items[randInt(items.length)] };
 const SAMPLE = {
   args: Array(9).fill('someone'),
   count: 1000,
+  info: { uptime: '10h 10m', title: 'Stream title', game: 'Category' },
   int: (n) => n - 1,
   pick: (items) => items.join(' '),
 };
@@ -195,7 +204,8 @@ const LIST_WAIT = 30_000; // !commands: for everyone, mods too
 let listed = -Infinity; // when !commands was last answered
 // A command in the Kick chat, only the bot's own channel's: TheJarchi posts in the streamer's channel, so another
 // channel's chat shown in Jarchi is never answered there. A mod doesn't wait, but their use starts the wait for others.
-// Each use counts ($(count)), kept with the command. One with a variable that doesn't work yet (SOON) isn't answered.
+// Each use counts ($(count)), kept with the command. One Kick has no answer for (INFO) isn't answered, and takes no turn.
+// The streamer's own command goes before Jarchi's of the same name.
 async function heard(m) {
   if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || m.user.login === SELF || !bot.ours(m.channel)) return;
   const [, word = '', rest = ''] = /^!(\S+)\s*(.*)$/s.exec(m.text.trim()) ?? [],
@@ -204,14 +214,18 @@ async function heard(m) {
     name = nameOf(word);
   if (name === 'commands') return listAll(m);
   const c = list.find((x) => x.on && x.name === name);
-  if (!c || c.check === 'bad_text' || soon(c.text)) return;
+  if (!c) return builtin(m, name, rest.trim());
+  if (c.check === 'bad_text' || stuck(c.text)) return;
   const r = rank(m),
     now = Date.now();
-  if (r < WHO.indexOf(c.who) || (r < 3 && now - (used.get(c.id) ?? -Infinity) < c.wait * 1000)) return;
+  const before = used.get(c.id) ?? -Infinity;
+  if (r < WHO.indexOf(c.who) || (r < 3 && now - before < c.wait * 1000)) return;
   used.set(c.id, now);
+  const info = await infoFor(c.text);
+  if (!info) return void used.set(c.id, before);
   c.count = (c.count ?? 0) + 1;
-  store.save(FILE, { list });
-  const text = fill(c.text, { args: args.map(plain), count: c.count, ...roll });
+  write();
+  const text = fill(c.text, { args: args.map(plain), count: c.count, info, ...roll });
   if (!text) return; // only variables, none of them with anything in it
   const said = await bot.command({ text, user: m.user.name, target: target.slice(0, 64) || null, mode: c.mode, reply_to: m.id });
   if (!said) return; // TheJarchi is off, or the bot couldn't take it
@@ -221,16 +235,67 @@ async function heard(m) {
 }
 bus.on('chat', heard);
 
-// !commands, Jarchi's own, always on: the names of the commands switched on, in as few messages as the bot's limit
-// allows, each starting with "Commands:" (one starting with "!" would be taken for a command). None on: nothing.
+// ---------- Jarchi's own: !uptime, !title and !game (!category) ----------
+// On until they're switched off, while TheJarchi is on. Everyone can read; "!title <text>" and "!game <name>" change it,
+// only for a mod or the streamer: Kick would take the change from anyone here, as it's the streamer's login that asks, so
+// the badges Kick put on this very message decide. Anyone else who types more after it just gets the answer. When Kick
+// doesn't take it, or the login is too old, nothing is said in chat (the Commands tab says to connect Kick again).
+const BUILTINS = ['uptime', 'title', 'game'];
+const BUILTIN_WAIT = 10_000; // between two answers, for everyone but mods
+const builtins = () => Object.fromEntries(BUILTINS.map((n) => [n, !off.includes(n)]));
+function setBuiltin(name, on) {
+  if (!BUILTINS.includes(name) || typeof on !== 'boolean') throw fail('bad_request');
+  off = off.filter((n) => n !== name);
+  if (!on) off.push(name);
+  write();
+  events.emit('builtins', builtins());
+  return builtins();
+}
+async function builtin(m, typed, arg) {
+  const name = typed === 'category' ? 'game' : typed;
+  if (!BUILTINS.includes(name) || off.includes(name) || !bot.isOn()) return;
+  const mod = clipq.isMod(m),
+    now = Date.now();
+  let text;
+  if (mod && arg && name !== 'uptime') text = await (name === 'title' ? changeTitle(arg) : changeGame(arg));
+  else {
+    if (!mod && now - (used.get(name) ?? -Infinity) < BUILTIN_WAIT) return;
+    used.set(name, now);
+    text = readOut(name, await streaminfo.values());
+  }
+  if (text) await bot.command({ text: [...text].slice(0, TEXT_MAX).join('').trim(), user: m.user.name, target: null, mode: 'reply', reply_to: m.id });
+}
+function readOut(name, s) {
+  if (!s) return '';
+  if (name === 'uptime') return s.live ? s.uptime && `Live for ${s.uptime}` : 'The stream is offline';
+  if (name === 'title') return s.title ? `Title: ${s.title}` : 'No title set';
+  return s.game ? `Category: ${s.game}` : 'No category set';
+}
+async function changeTitle(arg) {
+  const title = arg
+    .replace(/(?![\u200c\u200d])[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return title && (await streaminfo.setTitle(title)) ? `Title changed to: ${streaminfo.shown(title)}` : '';
+}
+async function changeGame(arg) {
+  const set = await streaminfo.setGame(arg);
+  if (set === null) return '';
+  return set ? `Category changed to: ${set}` : "Couldn't find that category";
+}
+
+// !commands, Jarchi's own, always on: the names of the commands switched on (then Jarchi's own three), in as few messages
+// as the bot's limit allows, each starting with "Commands:" (one starting with "!" would be taken for a command). None on:
+// nothing.
 async function listAll(m) {
   const now = Date.now(),
     texts = [];
-  for (const c of list) {
-    if (!c.on) continue;
+  const mine = list.filter((c) => c.on).map((c) => c.name),
+    own = bot.isOn() && streaminfo.canRead() ? BUILTINS.filter((n) => !off.includes(n) && !mine.includes(n)) : [];
+  for (const name of [...mine, ...own]) {
     const last = texts.length - 1;
-    if (last >= 0 && texts[last].length + c.name.length + 2 <= TEXT_MAX) texts[last] += ` !${c.name}`;
-    else texts.push(`Commands: !${c.name}`);
+    if (last >= 0 && texts[last].length + name.length + 2 <= TEXT_MAX) texts[last] += ` !${name}`;
+    else texts.push(`Commands: !${name}`);
   }
   if (!texts.length || now - listed < LIST_WAIT) return;
   listed = now;
@@ -238,4 +303,22 @@ async function listAll(m) {
 }
 
 // ask to TEXT_MAX: for the timed messages (core/timers.js)
-module.exports = { list: () => list, save, setOn, remove, recheck, heard, events, ask, askAgain, fill, soon, roll, SELF, TEXT_MAX };
+module.exports = {
+  list: () => list,
+  save,
+  setOn,
+  remove,
+  builtins,
+  setBuiltin,
+  recheck,
+  heard,
+  events,
+  ask,
+  askAgain,
+  fill,
+  infoFor,
+  stuck,
+  roll,
+  SELF,
+  TEXT_MAX,
+};

@@ -372,6 +372,7 @@ function build() {
     kick = k;
     renderKick();
     renderProfile();
+    renderBuiltins(); // their "connect Kick again" note
     if (view === 'viewers') renderViewers(); // its Kick link's hint
   });
   // Home: new events (also from the test buttons), today's chat count, widget pages opening and closing.

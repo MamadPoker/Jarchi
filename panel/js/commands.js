@@ -4,6 +4,7 @@
 // reached: they're kept here. A text is checked when it's saved: by the bot, its links by Google.
 let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why }]
 let botCmdsNew = null; // the NEW tag stays while the panel is open, after the Bot page first shows the list (like the Tip row's)
+let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game }
 const CMD_MODES = ['reply', 'tag', 'plain'];
 const CMD_WHO = ['everyone', 'sub', 'vip', 'mod'];
 const CMD_WAITS = [0, 10, 30, 60, 300]; // seconds
@@ -19,15 +20,54 @@ const CMD_VARS = {
   pick: "${random.pick 'a' 'b' 'c'}",
   count: '$(count)',
   channel: '$(channel)',
+  uptime: '$(uptime)',
+  title: '$(title)',
+  game: '$(game)',
 };
 const CMD_BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
 const CMD_VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
-// Known but not working yet (core/commands.js SOON): a command with one is never answered, so the editor says so.
-const CMD_SOON = ['uptime', 'title', 'game'];
-const cmdSoon = (text) => [...text.matchAll(CMD_VAR)].some(([, a, b]) => CMD_SOON.includes((a ?? b).trim().toLowerCase()));
+const CMD_INFO = { uptime: '2h 5m', title: 'Road to Global', game: 'Counter-Strike 2' }; // what Kick says, in the preview
 const CMD_NAME_ERRORS = ['cmd_name', 'cmd_reserved', 'cmd_taken']; // under the name; any other goes under the text
 
-const loadCommands = () => api('GET', '/api/bot/commands').then(gotCommands, (err) => toast(err.message, true));
+const loadCommands = () => {
+  api('GET', '/api/bot/builtins').then(gotBuiltins, (err) => toast(err.message, true));
+  return api('GET', '/api/bot/commands').then(gotCommands, (err) => toast(err.message, true));
+};
+function gotBuiltins(b) {
+  botBuiltins = b;
+  renderBuiltins();
+}
+// Jarchi's own commands: only a switch each. A Kick login from before Jarchi asked for the channel permissions can't be
+// used for them, and nothing is said in chat then, so it's said here.
+function renderBuiltins() {
+  if (!botBuiltins) return;
+  $('#cmdOld').hidden = !kick?.old;
+  $('#cmdBuiltins').replaceChildren(
+    ...Object.entries(botBuiltins).map(([name, on]) => {
+      const sw = el('input', {
+        type: 'checkbox',
+        checked: on,
+        ariaLabel: `!${name}`,
+        onchange: () =>
+          api('POST', `/api/bot/builtins/${name}`, { on: sw.checked }).then(gotBuiltins, (err) => {
+            toast(err.message, true);
+            renderBuiltins();
+          }),
+      });
+      return el(
+        'li',
+        { className: `bot-row cmd-row cmd-own${on ? '' : ' off'}` },
+        el(
+          'div',
+          { className: 'cmd-mid' },
+          el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${name}` }),
+          el('p', { className: 'cmd-text', textContent: S.panel.botCmdOwnIs[name] }),
+        ),
+        el('label', { className: 'switch' }, sw, el('span')),
+      );
+    }),
+  );
+}
 function gotCommands(list) {
   botCmds = list;
   renderCommands();
@@ -91,7 +131,7 @@ function cmdRow(c) {
 }
 
 // A text with its variables filled in the way core/commands.js fill() does (the same rules), for the preview: the words
-// after the command are the sample target's; {user}, {target} and {channel} stay for botLine; a SOON one stays as typed.
+// after the command are the sample target's; {user}, {target} and {channel} stay for botLine.
 const cmdFill = (text) =>
   text.replace(CMD_VAR, (typed, a, b) => {
     const s = (a ?? b).trim(),
@@ -110,6 +150,7 @@ const cmdFill = (text) =>
     if (/^1:?$/.test(d) || name === 'query') return '{target}';
     if (/^[2-9]:?$/.test(d)) return '';
     if (name === 'count') return '42';
+    if (Object.hasOwn(CMD_INFO, name)) return CMD_INFO[name];
     return Object.hasOwn(CMD_BOT_VARS, name) ? CMD_BOT_VARS[name] : typed;
   });
 const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdChannel });
@@ -133,7 +174,6 @@ function cmdEditor(c) {
   const nameErr = el('small', { className: 'bot-why', role: 'alert' }),
     textErr = el('small', { className: 'bot-why', role: 'alert' }),
     count = el('small', { className: 'bot-count' }),
-    soonNote = el('small', { className: 'cmd-soon', textContent: S.panel.botCmdVarSoon }),
     preview = el('div');
   const draw = () => {
     cmd.name = name.value.trim().replace(/^!/, '');
@@ -141,7 +181,6 @@ function cmdEditor(c) {
     const n = [...cmd.text].length;
     count.textContent = `${n}/${CMD_MAX}`;
     count.classList.toggle('over', n > CMD_MAX);
-    soonNote.hidden = !cmdSoon(cmd.text);
     preview.replaceChildren(...cmdPreview(cmd));
   };
   const typed = (err) => () => {
@@ -254,7 +293,6 @@ function cmdEditor(c) {
       el('span', { className: 'lk-l', textContent: S.panel.botCmdText }),
       text,
       el('div', { className: 'bot-check' }, textErr, count),
-      soonNote,
       vars,
     ),
     choice('mode', S.panel.botCmdHow, CMD_MODES, S.panel.botCmdMode),
@@ -277,4 +315,5 @@ function cmdEditor(c) {
 function wireCommands(socket) {
   $('#cmdAdd').onclick = () => cmdEditor();
   socket.on('botCommands', gotCommands);
+  socket.on('botBuiltins', gotBuiltins);
 }

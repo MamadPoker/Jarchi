@@ -19,6 +19,7 @@ let issued = 0,
   challenge = '',
   relayDown = false,
   kickBlocked = false, // Jarchi can't reach the relay / Kick refuses this network
+  scope = 'user:read events:subscribe',
   noChat = false; // a login from before chat:write was asked for
 const subs = [];
 globalThis.fetch = async (url, init = {}) => {
@@ -39,7 +40,7 @@ globalThis.fetch = async (url, init = {}) => {
         access_token: `A${issued}`,
         refresh_token: `R${issued}`,
         expires_in: 7200,
-        scope: 'user:read events:subscribe',
+        scope,
         token_type: 'Bearer',
       });
     case 'GET api.kick.com/public/v1/users':
@@ -56,6 +57,22 @@ globalThis.fetch = async (url, init = {}) => {
       return new Response(null, { status: 204 });
     case 'POST api.kick.com/public/v1/chat':
       return noChat ? json(403, { message: 'Forbidden' }) : json(200, { data: { is_sent: true, message_id: 'm1' }, message: 'OK' });
+    case 'GET api.kick.com/public/v1/channels':
+      return json(200, {
+        data: [
+          {
+            stream_title: 'Hi',
+            category: { id: 7, name: 'IRL' },
+            stream: { is_live: true, start_time: '2026-12-25T10:00:00Z', key: 'sk_secret', url: 'rtmps://x' },
+          },
+        ],
+      });
+    case 'PATCH api.kick.com/public/v1/channels':
+      return new Response(null, { status: 204 });
+    case 'GET api.kick.com/public/v2/categories':
+      return u.searchParams.get('cursor')
+        ? json(200, { data: [{ id: 2, name: 'B' }], pagination: { next_cursor: '' } })
+        : json(200, { data: [{ id: 1, name: 'A', tags: [] }], pagination: { next_cursor: 'next' } });
     case 'POST id.kick.com/oauth/revoke':
       return new Response('OK', { status: 200 });
   }
@@ -181,6 +198,13 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await assert.rejects(account.say('again'), { code: 'scope' });
   noChat = false;
 
+  // The title and category: a login without the permission never asks Kick, and the panel hears it's old.
+  const asked = calls.length;
+  assert.equal(account.status().old, true);
+  await assert.rejects(account.channel(), { code: 'scope' });
+  await assert.rejects(account.setChannel({ stream_title: 'x' }), { code: 'scope' });
+  assert.equal(calls.length, asked);
+
   // Disconnect: the subscription goes, Kick is told, the tokens go.
   const off = await account.disconnect();
   assert.deepEqual([off.state, off.login], ['off', '']);
@@ -221,4 +245,22 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   assert.deepEqual([account.status().state, account.status().error, account.status().why], ['connecting', 'blocked', 'api.kick.com: HTTP 403']);
   kickBlocked = false;
   await account.disconnect();
+});
+
+test("Kick account: the channel's title, category and stream with a login that may, and changing them", async () => {
+  scope = 'user:read events:subscribe chat:write channel:read channel:write channel:rewards:read channel:rewards:write';
+  const page = new URL((await account.login()).uri);
+  challenge = page.searchParams.get('challenge');
+  assert.deepEqual(await account.callback({ code: 'C', state: page.searchParams.get('state') }), { ok: true });
+  assert.equal(account.status().old, false);
+  assert.deepEqual(await account.channel(), { title: 'Hi', game: 'IRL', live: true, since: Date.parse('2026-12-25T10:00:00Z') }, 'never the stream key');
+  await account.setChannel({ category_id: 7 });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).path, calls.at(-1).body], ['PATCH', '/public/v1/channels', { category_id: 7 }]);
+  assert.deepEqual(await account.categories(), [
+    { id: 1, name: 'A' },
+    { id: 2, name: 'B' },
+  ]);
+  await account.disconnect();
+  assert.equal(account.status().old, false);
+  await assert.rejects(account.channel(), { code: 'off' });
 });

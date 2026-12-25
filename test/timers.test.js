@@ -124,6 +124,30 @@ test('live: every few minutes, messages in turn, variables filled in; paused whi
   assert.deepEqual(await minutes(30), []);
 });
 
+test("$(uptime), $(title) and $(game): filled in from Kick; not posted when Kick doesn't say", async (t) => {
+  await fresh();
+  const kick = require('../connectors/kick-account'),
+    was = { can: kick.can, channel: kick.channel };
+  t.after(() => Object.assign(kick, was));
+  let title = 'Ranked';
+  Object.assign(kick, {
+    can: () => true,
+    channel: async () => {
+      if (!title) throw new Error('network');
+      return { title, game: 'IRL', live: true, since: Date.now() - 60 * 60_000 };
+    },
+  });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await save({ messages: ['$(title), $(game), $(uptime)'] });
+  assert.deepEqual(await minutes(5), ['Ranked, IRL, 1h 0m']);
+  t.mock.timers.tick(10_000);
+  title = '';
+  assert.deepEqual(await minutes(6), []);
+  t.mock.timers.tick(10_000);
+  title = 'Back';
+  assert.deepEqual(await minutes(1), ['Back, IRL, 1h 0m'], 'it stayed due');
+});
+
 test('offline: only when switched on, with its own minutes', async () => {
   await fresh();
   await save({ offline: true, offEvery: 15 });
