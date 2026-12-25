@@ -139,18 +139,14 @@ function timerEditor(t) {
     more.hidden = rows.length >= TIMER_MESSAGES;
   };
   function addRow(text) {
-    const err = el('small', { className: 'bot-why', role: 'alert' }),
-      soon = el('small', { className: 'cmd-soon', textContent: P.botCmdVarSoon, hidden: !cmdSoon(text) });
+    const err = el('small', { className: 'bot-why', role: 'alert' });
     const box = el('textarea', {
       className: 'bot-text',
       rows: 2,
       dir: 'auto',
       value: text,
       placeholder: P.botTimerPh,
-      oninput: () => {
-        err.replaceChildren();
-        soon.hidden = !cmdSoon(box.value);
-      },
+      oninput: () => err.replaceChildren(),
     });
     const x = el('button', {
       className: 'timer-x',
@@ -162,7 +158,7 @@ function timerEditor(t) {
         rows[0].box.focus();
       },
     });
-    const row = { box, err, x, li: el('div', { className: 'timer-msg' }, el('div', { className: 'timer-msg-row' }, box, x), err, soon) };
+    const row = { box, err, x, li: el('div', { className: 'timer-msg' }, el('div', { className: 'timer-msg-row' }, box, x), err) };
     rows.push(row);
     list.append(row.li);
     number();

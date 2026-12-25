@@ -184,6 +184,8 @@ function quiet() {
   return answered.length < 15 && !(now - answered.at(-1) < 5000);
 }
 const ready = () => !!keyFor() && error !== 'blocked';
+// Is TheJarchi on? While it isn't, a command does nothing at all (core/commands.js: a title isn't changed either).
+const isOn = () => !!saved.on && !!BOT && error !== 'blocked';
 
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
 // 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
@@ -268,4 +270,4 @@ async function test(type) {
   return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, timed, quiet, live, ready };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, timed, quiet, live, ready, isOn };

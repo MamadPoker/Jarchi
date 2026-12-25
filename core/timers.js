@@ -13,7 +13,7 @@ const { DATA_DIR } = require('./config');
 const store = require('./store');
 const { bus } = require('./events');
 const bot = require('./bot');
-const { ask, askAgain, fill, soon, roll, SELF, TEXT_MAX } = require('./commands');
+const { ask, askAgain, fill, infoFor, stuck, roll, SELF, TEXT_MAX } = require('./commands');
 
 const FILE = path.join(DATA_DIR, 'timers.json');
 const MAX = 20;
@@ -132,13 +132,13 @@ function heard(m) {
 }
 bus.on('chat', heard);
 
-// Whose turn it is in a timer: its next message TheJarchi can post (not one the bot refused, nor one with a variable that
-// doesn't work yet), -1 when there's none.
+// Whose turn it is in a timer: its next message TheJarchi can post (not one the bot refused, nor one with a variable this
+// Kick login can't ask for), -1 when there's none.
 function turn(t) {
   for (let i = 0; i < t.messages.length; i++) {
     const at = (t.next + i) % t.messages.length,
       m = t.messages[at];
-    if (m.check !== 'unsafe' && m.check !== 'bad_text' && !soon(m.text)) return at;
+    if (m.check !== 'unsafe' && m.check !== 'bad_text' && !stuck(m.text)) return at;
   }
   return -1;
 }
@@ -175,7 +175,8 @@ async function post(t) {
   gap = GAP_MS;
   w.since = 0;
   t.next = (t.messages.indexOf(m) + 1) % t.messages.length;
-  const text = fill(m.text, { args: [], count, ...roll });
+  const info = await infoFor(m.text);
+  const text = info && fill(m.text, { args: [], count, info, ...roll });
   const said = text && (await bot.timed(text));
   if (said?.skipped === 'unsafe') mark(m, { check: 'unsafe' });
   if (!said || said.skipped) return;

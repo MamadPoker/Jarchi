@@ -3212,8 +3212,15 @@ main {
 .cmd-checking {
   color: var(--muted);
 }
-/* A variable in the text that doesn't work yet */
-.cmd-soon {
+/* Jarchi's own commands: no Edit; the note while the Kick login is too old for them */
+.cmd-own {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.cmd-own .cmd-text {
+  white-space: normal;
+}
+.cmd-old {
+  margin: 0 0 12px;
   padding: 4px 10px;
   border: 1px solid var(--warn-line);
   border-radius: 8px;

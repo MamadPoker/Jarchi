@@ -12,7 +12,7 @@ const vm = require('node:vm');
 
 process.env.JARCHI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-cmd-'));
 // The bot: links() answers with `links` (an Error: throws it); command() keeps what it's sent and answers with `said`.
-const fake = { links: [], said: { ok: true }, sent: [], asked: [], ready: true };
+const fake = { links: [], said: { ok: true }, sent: [], asked: [], ready: true, on: true };
 Object.assign(require('../core/bot'), {
   links: async (text) => {
     fake.asked.push(text);
@@ -22,6 +22,33 @@ Object.assign(require('../core/bot'), {
   command: async (c) => (fake.sent.push(c), fake.said),
   ours: (channel) => channel === 'me',
   ready: () => fake.ready,
+  isOn: () => fake.on,
+});
+// The Kick account: channel() answers with `stream` (null: Kick doesn't say), every change is kept in `changed`.
+const kick = { stream: null, changed: [], can: false, takes: true, asked: 0 };
+Object.assign(require('../connectors/kick-account'), {
+  can: () => kick.can,
+  channel: async () => {
+    kick.asked++;
+    if (!kick.can || !kick.stream) throw new Error('scope');
+    return kick.stream;
+  },
+  setChannel: async (fields) => {
+    if (!kick.can || !kick.takes) throw new Error('scope');
+    kick.changed.push(fields);
+  },
+  categories: async () =>
+    [
+      'Crime Simulator 2',
+      'Counter-Strike 2',
+      'Counter-Strike',
+      'Just Chatting',
+      'Grand Theft Auto V',
+      'League of Legends',
+      'VALORANT',
+      'Pokémon GO',
+      'IRL',
+    ].map((name, i) => ({ id: i + 1, name })),
 });
 const away = Object.assign(new Error('offline'), { status: 502, code: 'bot_offline' });
 const refused = (why) => Object.assign(new Error('bad_text'), { status: 400, code: 'bot_bad_text', field: why });
@@ -45,8 +72,10 @@ const say = async (text, { badges = [], user = 'Sara_K', ...m } = {}) => {
 };
 function fresh() {
   for (const c of commands.list()) commands.remove(c.id);
-  Object.assign(fake, { links: [], said: { ok: true }, ready: true });
+  Object.assign(fake, { links: [], said: { ok: true }, ready: true, on: true });
   fake.asked.length = 0;
+  Object.assign(kick, { stream: null, can: false, takes: true, asked: 0 });
+  kick.changed.length = 0;
 }
 
 test('names: letters and digits in any script, with or without "!", none of Jarchi\'s own, none twice, 50 at most', async () => {
@@ -324,31 +353,154 @@ test('variables: the words after the command, made safe; the count; what the bot
   assert.deepEqual(fake.asked, ['30 @{target} someone x.com y.com !'], 'the bot checks every value, every pick');
 });
 
-test("variables: uptime, title and game are known in both styles but don't work yet: such a command is never answered", async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 3e12 });
+const HOUR = 3600_000;
+let day = 3e12; // each test its own time: Kick's answer is kept for 10 seconds
+const mod = { badges: ['moderator'] };
+const texts = (sent) => sent.map((c) => c.text);
+// Jarchi's own commands with a Kick login that may do everything, live for 2 h 5 m.
+function live(t) {
+  day += 1e9;
+  t.mock.timers.enable({ apis: ['Date'], now: day });
   fresh();
-  for (const text of ['Live for $(uptime)', '${title}', 'Playing $( GAME ) now', 'Hi $(user), ${Uptime}']) {
-    await save({ name: 'soon', text, wait: 30 }, named('soon')?.id);
-    fake.asked.length = 0;
-    await save({ name: 'soon', text: `${text} ` }, named('soon').id); // saved, checked without them
-    assert.equal(fake.asked.length, 1);
-    assert.ok(!/uptime|title|game/i.test(fake.asked[0]), fake.asked[0]);
-    assert.deepEqual(await say('!soon'), [], text);
-    assert.equal(named('soon').count, undefined, 'not counted');
-  }
-  await save({ name: 'soon', text: 'Back: $(count)', wait: 30 }, named('soon').id);
-  assert.equal((await say('!soon'))[0]?.text, 'Back: 1', 'and took no turn of the wait');
-  await save({ name: 'soon', text: '$(uptimes) $(subtitle) ${game.name}' }, named('soon').id);
-  assert.equal((await say('!soon', { badges: ['moderator'] }))[0]?.text, '$(uptimes) $(subtitle) ${game.name}', 'other names stay as typed');
+  for (const n of ['uptime', 'title', 'game']) commands.setBuiltin(n, true);
+  Object.assign(kick, { can: true, stream: { title: 'Road to Global', game: 'IRL', live: true, since: day - 2 * HOUR - 5 * 60_000 } });
+}
+
+test("variables: uptime, title and game from Kick, in both styles; not answered when Kick doesn't say or the login is too old", async (t) => {
+  live(t);
+  await save({ name: 'info', text: 'Live for $(uptime): ${Title} / $( GAME )', wait: 30 });
+  assert.deepEqual(fake.asked, ['Live for 10h 10m: Stream title / Category'], 'the bot checks it filled in');
+  kick.can = false;
+  assert.deepEqual(await say('!info'), []);
+  assert.equal(kick.asked, 0, 'Kick is not even asked');
+  kick.can = true;
+  const { stream } = kick;
+  kick.stream = null;
+  assert.deepEqual(await say('!info'), []);
+  assert.equal(named('info').count, undefined, 'not counted');
+  t.mock.timers.tick(10_000);
+  kick.stream = stream;
+  assert.deepEqual(texts(await say('!info')), ['Live for 2h 5m: Road to Global / IRL'], 'and took no turn of the wait');
+  t.mock.timers.tick(30_000);
+  // No link, @mention or { } for the bot comes from a title.
+  kick.stream = { title: 'Go evil.com https://a.b/c @Ali {user} evil.\u200bcom 1.2.3.4 day 2.5', game: '', live: false, since: NaN };
+  assert.deepEqual(texts(await say('!info')), ['Live for offline: Go evil. com https a. b/c Ali user evil. com 1. 2.3.4 day 2.5 /']);
+  await save({ name: 'info', text: '$(uptimes) $(subtitle) ${game.name}' }, named('info').id);
+  assert.deepEqual(texts(await say('!info', mod)), ['$(uptimes) $(subtitle) ${game.name}'], 'other names stay as typed');
 });
 
-test("the editor (panel/js/commands.js, run here as it is): the note on a variable that doesn't work yet, and the preview", () => {
+test('!uptime, !title, !game, !category: everyone reads, 10 s apart, mods at once', async (t) => {
+  live(t);
+  assert.deepEqual(await say('!uptime'), [{ text: 'Live for 2h 5m', user: 'Sara_K', target: null, mode: 'reply', reply_to: ID }]);
+  assert.deepEqual(await say('!UPTIME', { user: 'Someone' }), []);
+  assert.deepEqual(texts(await say('!uptime now', mod)), ['Live for 2h 5m']);
+  assert.deepEqual(texts(await say('!title')), ['Title: Road to Global']);
+  assert.deepEqual(texts(await say('!category')), ['Category: IRL']);
+  assert.deepEqual(await say('!game'), [], 'the same command');
+  assert.equal(kick.asked, 1);
+  t.mock.timers.tick(10_000);
+  kick.stream = { title: '', game: '', live: false, since: NaN };
+  assert.deepEqual(texts(await say('!uptime')), ['The stream is offline']);
+  assert.deepEqual(texts(await say('!title')), ['No title set']);
+  assert.deepEqual(texts(await say('!game')), ['No category set']);
+  assert.deepEqual(kick.changed, []);
+});
+
+test("SECURITY: only a mod or the streamer changes the title or category; a viewer, a sub or a VIP can't", async (t) => {
+  live(t);
+  for (const badges of [
+    [],
+    ['subscriber'],
+    ['founder'],
+    ['og'],
+    ['vip'],
+    ['vip', 'subscriber', 'verified'],
+    ['staff'],
+    ['sub_gifter'],
+    ['Moderator'],
+    ['mod'],
+  ]) {
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(texts(await say('!title Hacked', { badges })), ['Title: Road to Global'], badges.join());
+    assert.deepEqual(texts(await say('!game CS2', { badges })), ['Category: IRL'], badges.join());
+    assert.deepEqual(await say('!category CS2', { badges }), []);
+    assert.deepEqual(kick.changed, [], badges.join());
+  }
+  // A picture badge or a name that only says "moderator" is no mod.
+  t.mock.timers.tick(10_000);
+  const looks = { type: 'other', name: 'moderator', title: 'Moderator' };
+  await commands.heard(
+    chatMessage({ platform: 'kick', id: ID, channel: 'me', text: '!title Hacked', user: { login: 'moderator', name: 'Moderator', badges: [looks] } }),
+  );
+  // A mod of another channel, of Twitch, a test message, TheJarchi itself.
+  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }])
+    assert.deepEqual(await say('!title Hacked', { ...mod, ...m }), [], JSON.stringify(m));
+  assert.deepEqual(kick.changed, []);
+
+  assert.deepEqual(texts(await say('!title  New   title\u202e ', mod)), ['Title changed to: New title']);
+  assert.deepEqual(texts(await say('!game CS2', { badges: ['broadcaster'] })), ['Category changed to: Counter-Strike 2']);
+  assert.deepEqual(kick.changed, [{ stream_title: 'New title' }, { category_id: 2 }]);
+});
+
+test('a change: the category that fits best; nothing in chat when Kick refuses it or the login is too old; nothing at all while off', async (t) => {
+  live(t);
+  const game = async (typed) => texts(await say(`!category ${typed}`, mod))[0];
+  for (const [typed, name] of Object.entries({
+    'counter strike': 'Counter-Strike',
+    'gta v': 'Grand Theft Auto V',
+    gta: 'Grand Theft Auto V',
+    gta5: 'Grand Theft Auto V',
+    'grand theft auto 5': 'Grand Theft Auto V',
+    lol: 'League of Legends',
+    valo: 'VALORANT',
+    chatting: 'Just Chatting',
+    pokemon: 'Pokémon GO',
+    irl: 'IRL',
+  }))
+    assert.equal(await game(typed), `Category changed to: ${name}`, typed);
+  kick.changed.length = 0;
+  for (const typed of ['nothing like it', '!!!', 'x']) assert.equal(await game(typed), "Couldn't find that category", typed);
+
+  kick.takes = false;
+  assert.deepEqual([await say('!title A', mod), await say('!game CS2', mod)], [[], []]);
+  Object.assign(kick, { takes: true, can: false });
+  t.mock.timers.tick(10_000);
+  for (const text of ['!uptime', '!title', '!game', '!title A', '!game CS2']) assert.deepEqual(await say(text, mod), [], text);
+  kick.can = true;
+  fake.on = false; // TheJarchi is off
+  for (const text of ['!uptime', '!title A', '!game CS2']) assert.deepEqual(await say(text, mod), [], text);
+  assert.deepEqual(kick.changed, []);
+});
+
+test("Jarchi's own: a switch each, kept; the streamer's own command of the same name goes first; !commands lists them", async (t) => {
+  live(t);
+  assert.deepEqual(texts(await say('!commands')), ['Commands: !uptime !title !game']);
+  assert.deepEqual(commands.setBuiltin('game', false), { uptime: true, title: true, game: false });
+  for (const text of ['!game', '!category CS2']) assert.deepEqual(await say(text, mod), []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game']);
+  for (const bad of [
+    ['sr', true],
+    ['title', 'yes'],
+    ['constructor', false],
+  ])
+    assert.throws(() => commands.setBuiltin(...bad), { code: 'bad_request' });
+  const { id } = await save({ name: 'title', text: 'Mine' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game'], 'a save keeps the switches');
+  assert.deepEqual(texts(await say('!title New', mod)), ['Mine']);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(texts(await say('!commands')), ['Commands: !title !uptime']);
+  commands.setOn(id, false);
+  assert.deepEqual(texts(await say('!title')), ['Title: Road to Global']);
+  assert.deepEqual(kick.changed, []);
+});
+
+test('the editor (panel/js/commands.js, run here as it is): the preview', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', 'commands.js'), 'utf8');
-  const { cmdSoon, cmdFill } = vm.runInNewContext(`${code}\n;({ cmdSoon, cmdFill })`, { randInt: (n) => n - 1 });
-  for (const t of ['$(uptime)', 'x ${Title} y', '$( game )']) assert.equal(cmdSoon(t), true, t);
-  for (const t of ['uptime', '$(uptimes)', '${game.name}', '$(user) $(random 1-30)', '{title}']) assert.equal(cmdSoon(t), false, t);
+  const { cmdFill } = vm.runInNewContext(`${code}\n;({ cmdFill })`, { randInt: (n) => n - 1 });
   assert.equal(
-    cmdFill("$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) $(nope) {user} {target} {channel}"),
-    '30 Cm b {user} {target} {target} [] 42 2 $(uptime) $(nope) {user} {target} {channel}',
+    cmdFill(
+      "$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) ${Game} $(nope) {user} {target} {channel}",
+    ),
+    '30 Cm b {user} {target} {target} [] 42 2 2h 5m Counter-Strike 2 $(nope) {user} {target} {channel}',
   );
 });
