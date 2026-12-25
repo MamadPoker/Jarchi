@@ -313,3 +313,74 @@ test("Kick account: the channel's title, category and stream with a login that m
   assert.equal(account.status().old, false);
   await assert.rejects(account.channel(), { code: 'off' });
 });
+
+test('Kick account: connected again over an old login, which goes on until Kick gave the new one', async () => {
+  scope = 'user:read events:subscribe chat:write';
+  const page = new URL((await account.login()).uri);
+  challenge = page.searchParams.get('challenge');
+  assert.deepEqual(await account.callback({ code: 'C', state: page.searchParams.get('state') }), { ok: true });
+  await waitFor(() => sockets.at(-1).url && !sockets.at(-1).closed, 'socket');
+  const socket = sockets.at(-1),
+    from = calls.length;
+  socket.open();
+  const before = file();
+  const same = (what) => {
+    assert.deepEqual(file(), before, what);
+    assert.deepEqual([account.status().state, account.status().old, account.status().login], ['connected', true, 'mamad'], what);
+    assert.ok(!socket.closed, what);
+  };
+  const connect = async () => {
+    const st = await account.login();
+    challenge = new URL(st.uri).searchParams.get('challenge');
+    return new URL(st.uri).searchParams.get('state');
+  };
+
+  // The page opened and left, refused, the relay away: the old login stays, and its alerts still come.
+  let state = await connect();
+  same('the page is open');
+  assert.equal(account.status().uri, '', 'nothing waits in the panel');
+  assert.deepEqual(await account.callback({ code: 'C', state: 'forged' }), { error: 'stale', why: '' });
+  assert.deepEqual(await account.callback({ error: 'access_denied', state }), { error: 'denied', why: '' });
+  assert.deepEqual(await account.callback({ code: 'C', state }), { error: 'stale', why: '' }, 'once');
+  same('refused');
+  state = await connect();
+  relayDown = true;
+  assert.equal((await account.callback({ code: 'C', state })).error, 'network');
+  relayDown = false;
+  same('the relay is away');
+  const events = [];
+  const hear = (e) => events.push(e.user);
+  bus.on('event', hear);
+  socket.say(follow(77, 'Still here'));
+  bus.off('event', hear);
+  assert.deepEqual(events, ['Still here']);
+
+  // Two tries: only the last page counts. Then the new login takes over, without a disconnect.
+  const first = await connect();
+  scope += ' channel:read channel:write channel:rewards:read';
+  state = await connect();
+  assert.equal((await account.callback({ code: 'C', state: first })).error, 'stale');
+  assert.deepEqual(await account.callback({ code: 'C', state }), { ok: true });
+  assert.equal(account.status().old, true, 'one permission is still missing');
+  scope += ' channel:rewards:write';
+  state = await connect();
+  assert.deepEqual(await account.callback({ code: 'C', state }), { ok: true });
+  assert.notEqual(file().refresh, before.refresh);
+  assert.equal(account.status().old, false);
+  assert.ok(socket.closed);
+  assert.ok(!calls.slice(from).some((c) => c.path === '/oauth/revoke'));
+  const now = account.status().state;
+  assert.equal((await account.login()).uri, '', 'connected and new: Connect does nothing');
+  assert.equal(account.status().state, now);
+
+  // Disconnect while the page is open: coming back connects nothing.
+  scope = 'user:read';
+  await account.disconnect();
+  const p = new URL((await account.login()).uri);
+  challenge = p.searchParams.get('challenge');
+  await account.callback({ code: 'C', state: p.searchParams.get('state') });
+  state = await connect();
+  await account.disconnect();
+  assert.equal((await account.callback({ code: 'C', state })).error, 'stale');
+  assert.deepEqual([account.status().state, file()], ['off', {}]);
+});

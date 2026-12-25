@@ -1,19 +1,21 @@
 [
   {
     "version": "unreleased",
-    "types": ["feature", "feature", "feature", "feature", "fix"],
+    "types": ["feature", "feature", "feature", "feature", "improve", "fix"],
     "en": [
       "Chat bot: new Timed messages. TheJarchi posts your links and reminders in your Kick chat on its own, every few minutes and only when chat is active",
       "Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)",
-      "Chat bot: new !uptime, !title and !game commands. Mods can change your title and category from chat, like !game CS2. If you connected Kick before this update, disconnect it and connect it again once",
+      "Chat bot: new !uptime, !title and !game commands. Mods can change your title and category from chat, like !game CS2.",
       "Chat: a new Style effects switch under Background. Turn it off to keep a style's text and name look without its corners, frames, glows and moving effects",
+      "Kick: some new features need new Kick permissions, so Jarchi asks you once to connect Kick again. It takes a few seconds, and everything you use now keeps working until you do",
       "Song Request: Pause now always pauses the song, also after you move the volume or use YouTube's own buttons"
     ],
     "fa": [
       "ربات چت: «پیام‌های زمان‌دار» اضافه شد. TheJarchi لینک‌ها و یادآوری‌هاتون رو خودش هر چند دقیقه یه بار توی چت کیک می‌فرسته، فقط وقتی چت فعاله",
       "دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069",
-      "ربات چت: دستورهای جدید \u2066!uptime\u2069 و \u2066!title\u2069 و \u2066!game\u2069. مودها می‌تونن عنوان و دسته‌بندی استریم رو از توی چت عوض کنن، مثل \u2066!game CS2\u2069. اگه کیک رو قبل از این آپدیت وصل کردید، یه بار قطعش کنید و دوباره وصل کنید",
+      "ربات چت: دستورهای جدید \u2066!uptime\u2069 و \u2066!title\u2069 و \u2066!game\u2069. مودها می‌تونن عنوان و دسته‌بندی استریم رو از توی چت عوض کنن، مثل \u2066!game CS2\u2069",
       "چت: یه کلید جدید «افکت‌های استایل» زیر «پس‌زمینه». خاموشش کنید تا فقط شکل متن و اسم استایل بمونه، بدون گوشه‌ها، فریم، درخشش و افکت‌های متحرک",
+      "کیک: بعضی قابلیت‌های جدید اجازه‌های جدید کیک رو لازم دارن، برای همین جارچی یه بار ازتون می‌خواد کیک رو دوباره وصل کنید. چند ثانیه بیشتر طول نمی‌کشه و تا اون موقع هر چی الان دارید مثل قبل کار می‌کنه",
       "درخواست آهنگ: دکمه‌ی «مکث» حالا همیشه آهنگ رو نگه می‌داره، حتی بعد از تغییر صدا یا استفاده از دکمه‌های خود یوتیوب"
     ]
   },

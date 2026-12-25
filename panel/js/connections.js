@@ -224,3 +224,34 @@ function wireFile(row, upload, remove) {
   );
   up.parentElement.append(form);
 }
+
+// ---------- Connect Kick again ----------
+// A Kick login from before Jarchi asked for the newer permissions (kick.old, core: connectors/kick-account.js) works on for
+// everything it did, but the new features need a new one. A popup says so once (settings.seenNew 'kickagain'), after any
+// other window; from then on only the gold bar (.kick-again) on the pages that need it. Connected again: neither.
+let kickAgainReady = false; // the panel has started, and what opens first (the tour, the Privacy Policy) is open
+function renderKickAgain() {
+  const d = $('#kickAgain'),
+    old = !!kick?.old;
+  $$('.kick-again').forEach((b) => (b.hidden = !old));
+  if (!old && d.open) d.close();
+  if (!old || POP || !kickAgainReady || !settings.welcomed || mustAccept() || $('dialog[open]') || settings.seenNew.includes('kickagain')) return;
+  d.showModal();
+}
+// Kick's login page, in the browser. Over an old login that one keeps working until Kick gave the new one.
+const connectKick = () =>
+  api('POST', '/api/kick/connect').then(
+    (k) => {
+      kick = k;
+      renderKick();
+      if (k.uri) window.open(k.uri, '_blank', 'noopener');
+    },
+    (err) => toast(err.message, true),
+  );
+function wireKickAgain() {
+  const d = $('#kickAgain');
+  $('#kickAgainLater').onclick = () => d.close();
+  $$('[data-kick-again]').forEach((b) => (b.onclick = () => (d.open && d.close(), connectKick())));
+  d.addEventListener('close', () => seen('kickagain')); // either button, or Escape
+  $$('dialog:not(#kickAgain)').forEach((x) => x.addEventListener('close', renderKickAgain)); // it waited for that one
+}

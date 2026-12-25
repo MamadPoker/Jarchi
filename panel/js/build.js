@@ -364,7 +364,8 @@ function build() {
       },
       (err) => toast(err.message, true),
     );
-  $('#kcConnect').onclick = () => kickCall('POST', '/api/kick/connect').then((k) => k?.uri && window.open(k.uri, '_blank', 'noopener'));
+  $('#kcConnect').onclick = connectKick;
+  wireKickAgain();
   $('#kcDisconnect').onclick = () => kickCall('POST', '/api/kick/disconnect');
   $('#kcOpen').onclick = () => window.open(kick.uri, '_blank', 'noopener');
   socket.on('crypto', gotCrypto);
@@ -372,7 +373,7 @@ function build() {
     kick = k;
     renderKick();
     renderProfile();
-    renderBuiltins(); // their "connect Kick again" note
+    renderKickAgain();
     if (view === 'viewers') renderViewers(); // its Kick link's hint
   });
   // Home: new events (also from the test buttons), today's chat count, widget pages opening and closing.

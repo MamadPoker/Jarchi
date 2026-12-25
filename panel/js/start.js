@@ -62,4 +62,6 @@
   } catch {}
   if (tour || !settings.welcomed) openTour(Number(tour));
   else if (mustAccept()) showPrivacy(S.lang, true);
+  kickAgainReady = true;
+  renderKickAgain();
 })();
