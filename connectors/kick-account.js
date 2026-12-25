@@ -36,10 +36,13 @@ const EVENTS = [
   'livestream.status.updated',
   'livestream.metadata.updated',
 ].map((name) => ({ name, version: 1 }));
+// A channel points reward was redeemed, or that redemption accepted or refunded (core/rewards.js). Only for a login that
+// may read rewards: asked for on its own, so Kick saying no to it never costs the others.
+const REDEEMED = { name: 'channel.reward.redemption.updated', version: 1 };
 const LOGIN_MS = 10 * 60 * 1000; // the Kick login page waits this long for the streamer
 const QUIET_MS = 90 * 1000; // we ping every 30 s; no pong for this long means the socket is dead
 
-const account = new EventEmitter(); // 'status'; 'live' (true / false): Kick's event, the stream started or ended
+const account = new EventEmitter(); // 'status'; 'live' (true / false): Kick's event, the stream started or ended; 'redemption': Kick's event
 let saved = store.load(FILE, SECRET); // { access, refresh, expires, userId, login }
 // state: off | waiting (Kick's login page is open) | connecting | connected.
 // error: why it's off or reconnecting (expired | denied | timeout | network | blocked (Kick refused this network: 403) |
@@ -185,7 +188,7 @@ async function disconnect() {
   if (access && userId) {
     try {
       const { data } = await authed(`${API}/events/subscriptions?broadcaster_user_id=${userId}`);
-      const ids = data.filter((s) => EVENTS.some((e) => e.name === s.event)).map((s) => ['id', s.id]);
+      const ids = data.filter((s) => [...EVENTS, REDEEMED].some((e) => e.name === s.event)).map((s) => ['id', s.id]);
       if (ids.length) await authed(`${API}/events/subscriptions?${new URLSearchParams(ids)}`, { method: 'DELETE' });
     } catch {}
   }
@@ -217,6 +220,15 @@ const refresh = single(async () => {
   if (status().old !== old) account.emit('status', status()); // its permissions are known now
 });
 
+// Kick's own words in a refusal ({ message }), '' when it gave none.
+function said(body) {
+  try {
+    return String(JSON.parse(body).message ?? '').slice(0, 200);
+  } catch {
+    return '';
+  }
+}
+
 async function authed(url, init = {}, again = true) {
   if (Date.now() > saved.expires - 60000) await refresh();
   const res = await fetch(url, {
@@ -230,17 +242,25 @@ async function authed(url, init = {}, again = true) {
   }
   const body = await res.text().catch(() => '');
   if (!res.ok)
-    throw Object.assign(new Error(`Kick ${new URL(url).pathname} ${res.status} ${body.slice(0, 200)}`), { status: res.status, host: new URL(url).host });
+    throw Object.assign(new Error(`Kick ${new URL(url).pathname} ${res.status} ${body.slice(0, 200)}`), {
+      status: res.status,
+      host: new URL(url).host,
+      said: said(body),
+    });
   return body ? JSON.parse(body) : null;
 }
 
 // The channel's follows go to the relay: subscribed once (Kick keeps it), again only if Kick dropped it.
 async function subscribe() {
   const { data } = await authed(`${API}/events/subscriptions?broadcaster_user_id=${saved.userId}`);
-  const missing = EVENTS.filter((e) => !data.some((s) => s.event === e.name && s.version === e.version));
-  if (!missing.length) return;
-  const res = await authed(`${API}/events/subscriptions`, { method: 'POST', body: JSON.stringify({ events: missing, method: 'webhook' }) });
-  res?.data?.forEach((r) => r.error && console.warn(`Kick ${r.name}:`, r.error));
+  const missing = (list) => list.filter((e) => !data.some((s) => s.event === e.name && s.version === e.version));
+  const ask = async (events) => {
+    if (!events.length) return;
+    const res = await authed(`${API}/events/subscriptions`, { method: 'POST', body: JSON.stringify({ events, method: 'webhook' }) });
+    res?.data?.forEach((r) => r.error && console.warn(`Kick ${r.name}:`, r.error));
+  };
+  await ask(missing(EVENTS));
+  if (saved.scope && can('channel:rewards:read')) await ask(missing([REDEEMED])).catch((err) => console.warn(`Kick ${REDEEMED.name}:`, err.message));
 }
 
 // ---------- The relay's WebSocket ----------
@@ -321,6 +341,7 @@ function handle(type, d) {
     return emitEvent({ platform: 'kick', type: 'follow', user: d.follower?.username, key: `kick:follow:${d.follower?.user_id}` });
   if (type === 'livestream.status.updated') return account.emit('live', d.is_live === true); // the stream started or ended just now
   if (type === 'livestream.metadata.updated') return know({ title: d.metadata?.title, game: d.metadata?.category?.name });
+  if (type === REDEEMED.name) return account.emit('redemption', d);
   kickChat.official(type, d, { onAlert: (a) => emitEvent({ ...a, platform: 'kick' }) });
 }
 
@@ -405,6 +426,33 @@ async function categories() {
   return all;
 }
 
+// The channel points rewards (core/rewards.js). Kick lets an app change only the rewards it made, and settle only theirs.
+const REWARDS = `${API}/channels/rewards`;
+const rewards = async () => (await authed(REWARDS)).data ?? [];
+/** @param {{ title: string, cost: number }} fields */
+const addReward = async (fields) =>
+  (await authed(REWARDS, { method: 'POST', body: JSON.stringify({ ...fields, should_redemptions_skip_request_queue: false }) })).data;
+const changeReward = async (id, fields) => (await authed(`${REWARDS}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(fields) }))?.data;
+const deleteReward = (id) => authed(`${REWARDS}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+// The redemptions waiting to be accepted, by reward: [{ reward: { id, title, cost, can_manage }, redemptions }].
+async function redemptions() {
+  const all = [];
+  let cursor = '';
+  for (let page = 0; page < 20; page++) {
+    const { data, pagination } = await authed(`${REWARDS}/redemptions?${new URLSearchParams({ status: 'pending', ...(cursor && { cursor }) })}`);
+    all.push(...(data ?? []));
+    cursor = pagination?.next_cursor;
+    if (!cursor || !data?.length) break;
+  }
+  return all;
+}
+// Accept them, or reject them (Kick gives the points back): 25 at most. -> the ids Kick didn't settle.
+/** @param {string[]} ids */
+async function settle(ids, accept) {
+  const res = await authed(`${REWARDS}/redemptions/${accept ? 'accept' : 'reject'}`, { method: 'POST', body: JSON.stringify({ ids }) });
+  return (res?.data ?? []).map((f) => f.id);
+}
+
 // A ticket from the relay saying whose channel this login is, for Jarchi's chat bot (core/bot.js registers with it).
 // install: this install's id, which has to have pinged the relay. Throws like authed() ('off': no login).
 async function botTicket(install) {
@@ -430,6 +478,13 @@ module.exports = {
   channel,
   setChannel,
   categories,
+  channelId: () => (saved.refresh ? saved.userId : undefined),
+  rewards,
+  addReward,
+  changeReward,
+  deleteReward,
+  redemptions,
+  settle,
   botTicket,
   slug,
   RELAY,

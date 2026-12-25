@@ -3,6 +3,7 @@
 const settings = require('../../core/settings');
 const twitchAccount = require('../../connectors/twitch-account');
 const kickAccount = require('../../connectors/kick-account');
+const rewards = require('../../core/rewards');
 const vpn = require('../../core/vpn');
 
 module.exports = function register(app) {
@@ -16,7 +17,10 @@ module.exports = function register(app) {
   // to /api/kick/callback in the browser, and that opens Connections again. Its status comes by socket too.
   app.get('/api/kick', (req, res) => res.json(kickAccount.status()));
   app.post('/api/kick/connect', async (req, res) => res.json(await kickAccount.login()));
-  app.post('/api/kick/disconnect', async (req, res) => res.json(await kickAccount.disconnect()));
+  app.post('/api/kick/disconnect', async (req, res) => {
+    await rewards.sleep(); // Jarchi's own rewards are paused: nobody is here for them after this
+    res.json(await kickAccount.disconnect());
+  });
   // Live on Kick or Twitch now? A downloaded update restarts Jarchi by itself only on false (electron/main.js). An account
   // that isn't connected isn't live; null: not live as far as they say, but one of them didn't answer.
   app.get('/api/live', async (req, res) => {

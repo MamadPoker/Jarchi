@@ -2847,7 +2847,7 @@ main {
   justify-self: start;
 }
 
-/* ---------- Pages that aren't built yet ---------- */
+/* ---------- About ---------- */
 .view.soon {
   justify-items: center;
   align-content: center;
@@ -3477,6 +3477,65 @@ main {
 .timer-dialog .timer-chips input[type='number'].on {
   border-color: var(--teal);
   border-style: solid;
+}
+/* ---------- Channel points (js/rewards.js): the rewards, their editor (the timers'), the last redemptions ---------- */
+.view.rewards {
+  max-width: 820px;
+}
+.rw-page {
+  display: grid;
+  gap: 16px;
+}
+.rw-page[hidden] {
+  display: none;
+}
+.rw-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+/* The reward's color on Kick */
+.rw-tile {
+  --rw: var(--gold);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--rw) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--rw) 16%, transparent);
+}
+.rw-tile svg {
+  width: 20px;
+  fill: var(--rw);
+}
+.rw-row.off .rw-tile {
+  opacity: 0.45;
+}
+.rw-cost {
+  color: var(--gold-text);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.cmd-chip.on {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.rw-state {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lk-sub:is(.rw-hint) {
+  margin: 10px 0 0;
+}
+.rw-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timer-dialog .timer-chips select {
+  width: auto;
+  padding-block: 4px;
+  border-radius: 999px;
+  font-size: 13px;
 }
 .about img {
   width: 160px;

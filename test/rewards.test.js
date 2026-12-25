@@ -1,0 +1,254 @@
+// The Channel points page's rewards (core/rewards.js) against a fake Kick: only Jarchi's own are ever changed, the wait,
+// closing and opening again, redemptions Jarchi missed, Kick's own words when it says no.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-rewards-'));
+process.env.JARCHI_DATA_DIR = dataDir;
+const account = require('../connectors/kick-account');
+
+// Kick: its rewards, the redemptions waiting there, and every change it was asked for.
+let list = [],
+  pending = [], // { id, reward }
+  asked = [],
+  down = false,
+  allowed = true,
+  channel = 42;
+const kick = (what) => {
+  if (down) throw Object.assign(new Error('fetch failed'), { said: '' });
+  if (what) asked.push(what);
+};
+const reward = (id, more) => ({ id, title: id, cost: 100, background_color: '#00e701', is_enabled: true, is_paused: false, ...more });
+Object.assign(account, {
+  can: () => allowed,
+  channelId: () => channel,
+  rewards: async () => (kick(), structuredClone(list)),
+  addReward: async ({ title, cost }) => {
+    kick(`add ${title}`);
+    if (list.length >= 4) throw Object.assign(new Error('Kick 400'), { status: 400, said: 'You have too many rewards' });
+    const r = reward(`J${list.length}`, { title, cost });
+    list.push(r);
+    return { ...r };
+  },
+  changeReward: async (id, fields) => {
+    kick(`${id} ${JSON.stringify(fields)}`);
+    return {
+      ...Object.assign(
+        list.find((r) => r.id === id),
+        fields,
+      ),
+    };
+  },
+  deleteReward: async (id) => {
+    kick(`delete ${id}`);
+    list = list.filter((r) => r.id !== id);
+  },
+  redemptions: async () => {
+    kick();
+    const by = Map.groupBy(pending, (p) => p.reward);
+    return [...by].map(([id, ps]) => ({
+      reward: { id, title: id, cost: 100, can_manage: id.startsWith('J') },
+      redemptions: ps.map((p) => ({ id: p.id, redeemed_at: '2026-12-25T10:00:00Z', redeemer: { username: 'ava' }, status: 'pending' })),
+    }));
+  },
+  settle: async (ids, accept) => {
+    kick(`${accept ? 'accept' : 'refund'} ${ids}`);
+    const gone = ids.filter((id) => !pending.some((p) => p.id === id));
+    pending = pending.filter((p) => !ids.includes(p.id));
+    return gone;
+  },
+});
+const rewards = require('../core/rewards');
+const saved = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'rewards.json'), 'utf8'))[channel];
+const row = (id) => rewards.state().rewards.find((r) => r.id === id);
+const soon = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+const connect = async (state = 'connected') => {
+  account.events.emit('status', { state });
+  await soon();
+};
+let n = 0;
+function redeem(id, user = 'ava', status = 'pending') {
+  const r = { id: `R${++n}`, reward: id };
+  if (status === 'pending') pending.push(r);
+  account.events.emit('redemption', {
+    id: r.id,
+    status,
+    redeemed_at: new Date().toISOString(),
+    reward: { id, title: id, cost: 100 },
+    redeemer: { username: user },
+  });
+  return r.id;
+}
+const took = () => asked.splice(0);
+
+test('rewards: one list; Jarchi changes, pauses and deletes only its own', async () => {
+  list = [reward('Hydrate'), reward('Off', { is_enabled: false })];
+  await connect();
+  const st = await rewards.save('', { title: '  Drink   water ', cost: 300, wait: 0 });
+  assert.deepEqual(
+    st.rewards.map((r) => [r.id, r.title, r.on, r.mine]),
+    [
+      ['Hydrate', 'Hydrate', true, false],
+      ['Off', 'Off', false, false],
+      ['J2', 'Drink water', true, true],
+    ],
+  );
+  took();
+  for (const no of [() => rewards.save('Hydrate', { title: 'x', cost: 1, wait: 0 }), () => rewards.setOn('Hydrate', false), () => rewards.remove('Hydrate')])
+    await assert.rejects(no(), { code: 'reward_not_mine', status: 400 });
+  await assert.rejects(rewards.setOn('constructor', true), { code: 'reward_not_mine' });
+  redeem('Hydrate', 'leo');
+  await soon();
+  assert.deepEqual(took(), [], "made on Kick: its redemptions aren't answered either");
+  assert.deepEqual([rewards.state().recent[0].user, rewards.state().recent[0].title], ['leo', 'Hydrate']);
+
+  await rewards.save('J2', { title: 'Drink water', cost: 400, wait: 0 });
+  assert.deepEqual(took(), ['J2 {"cost":400}'], 'only what changed');
+  await rewards.setOn('J2', false);
+  assert.equal(row('J2').on, false);
+  await rewards.setOn('J2', true);
+  assert.deepEqual(took(), ['J2 {"is_enabled":false}', 'J2 {"is_enabled":true,"is_paused":false}']);
+
+  for (const [b, code] of [
+    [{ title: ' ', cost: 1, wait: 0 }, 'reward_title'],
+    [{ title: 'x'.repeat(51), cost: 1, wait: 0 }, 'reward_title'],
+    [{ title: 'x', cost: 0, wait: 0 }, 'reward_cost'],
+    [{ title: 'x', cost: null, wait: 0 }, 'reward_cost'],
+    [{ title: 'x', cost: 1, wait: 86401 }, 'reward_wait'],
+    [{ title: 'x', cost: 1, wait: null }, 'reward_wait'],
+  ])
+    await assert.rejects(rewards.save('', b), { code });
+  assert.deepEqual(took(), []);
+});
+
+test("rewards: Kick's own words when it refuses, and Kick out of reach", async () => {
+  await rewards.save('', { title: 'Song', cost: 10, wait: 60 });
+  await assert.rejects(rewards.save('', { title: 'One more', cost: 10, wait: 0 }), { code: 'reward_kick', said: 'You have too many rewards' });
+  down = true;
+  await assert.rejects(rewards.setOn('J3', false), { code: 'reward_offline' });
+  assert.equal((await rewards.load()).error, 'reward_offline');
+  assert.equal(rewards.state().rewards.length, 4, 'the last list stays');
+  down = false;
+  assert.equal((await rewards.load()).error, '');
+  took();
+});
+
+test('rewards: the wait pauses a reward after each use, then turns it on again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const first = redeem('J3');
+  const second = redeem('J3', 'leo'); // at the same moment, before Kick had the pause
+  await soon();
+  assert.deepEqual(took().sort(), ['J3 {"is_paused":true}', `accept ${first}`, `refund ${second}`].sort());
+  assert.deepEqual(
+    rewards
+      .state()
+      .recent.slice(0, 2)
+      .map((r) => [r.id, r.status])
+      .sort(),
+    [
+      [first, 'accepted'],
+      [second, 'rejected'],
+    ],
+  );
+  assert.deepEqual([row('J3').on, row('J3').waiting], [true, true]);
+  t.mock.timers.tick(59_000);
+  await soon();
+  assert.deepEqual(took(), []);
+  t.mock.timers.tick(1000);
+  await soon();
+  assert.deepEqual(took(), ['J3 {"is_paused":false}']);
+  assert.deepEqual([row('J3').waiting, saved().mine.J3], [false, { wait: 60 }]);
+
+  // Kick away when the wait is over: tried again.
+  redeem('J3');
+  await soon();
+  took();
+  down = true;
+  t.mock.timers.tick(60_000);
+  await soon();
+  down = false;
+  t.mock.timers.tick(30_000);
+  await soon();
+  assert.deepEqual(took(), ['J3 {"is_paused":false}']);
+
+  // Kick's event again, once it's accepted: the same line, no second wait.
+  account.events.emit('redemption', { id: first, status: 'accepted', reward: { id: 'J3' }, redeemer: { username: 'ava' } });
+  await soon();
+  assert.deepEqual(took(), []);
+});
+
+test('rewards: closing pauses the ones that are on, opening turns only those back on', async () => {
+  await rewards.setOn('J2', false);
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0 });
+  list.find((r) => r.id === 'Hydrate').is_paused = true;
+  took();
+  await rewards.sleep();
+  assert.deepEqual(took(), ['J3 {"is_paused":true}']);
+  assert.equal(saved().mine.J3.held, 0);
+  await connect('connecting');
+  await connect();
+  assert.deepEqual(took(), ['J3 {"is_paused":false}']);
+  assert.equal(saved().mine.J3.held, undefined);
+
+  // Paused on Kick by the streamer or a mod: shown as off, and left alone.
+  list.find((r) => r.id === 'J3').is_paused = true;
+  await rewards.load();
+  assert.equal(row('J3').on, false);
+  await rewards.sleep();
+  await connect('connecting');
+  await connect();
+  assert.deepEqual(took(), []);
+  await rewards.setOn('J3', true);
+  assert.equal(row('J3').on, true);
+  took();
+});
+
+test('rewards: redemptions left waiting while Jarchi was away are refunded, the ones it saw are accepted', async (t) => {
+  down = true;
+  const seen = redeem('J3');
+  await soon();
+  down = false;
+  await connect('connecting');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  pending.push({ id: 'MISSED', reward: 'J3' }, { id: 'KICKS', reward: 'Hydrate' }, { id: 'OTHERPC', reward: 'J9' });
+  list.push(reward('J9'));
+  await connect();
+  const late = redeem('J3', 'mia'); // its event comes while Jarchi waits for late ones
+  await soon();
+  assert.deepEqual(took(), [`accept ${late}`], 'not at once: an event may be on its way');
+  t.mock.timers.tick(15_000);
+  await soon();
+  assert.deepEqual(took(), [`accept ${seen}`, 'refund MISSED,OTHERPC']);
+  assert.ok(
+    pending.some((p) => p.id === 'KICKS'),
+    "a reward made on Kick: the streamer's to answer",
+  );
+  assert.equal(rewards.state().recent.find((r) => r.id === 'MISSED').status, 'rejected');
+  assert.equal(row('J9').mine, true, 'Kick says this one is Jarchi’s');
+});
+
+test('rewards: delete, another channel, an old login, quitting', async () => {
+  await rewards.remove('J9');
+  assert.deepEqual([took(), row('J9'), saved().mine.J9], [['delete J9'], undefined, undefined]);
+  await connect('off');
+  channel = 7;
+  await connect();
+  assert.deepEqual([row('J3').mine, rewards.state().recent], [false, []], "another channel's");
+  channel = 42;
+  allowed = false;
+  assert.deepEqual(rewards.state(), { rewards: null, recent: [], error: '' });
+  await rewards.sleep();
+  await assert.rejects(rewards.save('', { title: 'x', cost: 1, wait: 0 }), { code: 'reward_off' });
+  assert.deepEqual(took(), []);
+  allowed = true;
+  await rewards.sleep(true);
+  assert.deepEqual(took(), ['J3 {"is_paused":true}']);
+  await connect('connecting');
+  await connect();
+  assert.deepEqual(took(), [], 'connected again while quitting: they stay paused');
+});

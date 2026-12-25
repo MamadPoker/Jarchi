@@ -81,6 +81,7 @@ const NEW_PAGES = {
   '1.0.14': ['bot'],
   '1.0.16': ['events'],
   '1.0.18': ['requests'],
+  '1.0.20': ['points'],
 };
 const newPages = () => Object.values(NEW_PAGES).flat();
 // A new part of a page that isn't new itself: the page gets the tag again, until the part shows it was seen (its own id
@@ -164,6 +165,7 @@ function select(v, key) {
   renderConnWarn(); // Home has its own card instead of the top bar's warning
   const page = v === 'theme' ? 'alert' : v; // the theme page is part of Alerts; What's new has no sidebar item
   $$('.nav-item').forEach((b) => b.setAttribute('aria-current', b.dataset.view === page ? 'page' : 'false'));
+  if (v === 'points') loadRewards();
   $('#pageTitle').textContent = v === 'news' ? S.panel.updateNotes : $(`.nav-item[data-view="${page}"] [data-i18n]`).textContent;
   render();
   preview();

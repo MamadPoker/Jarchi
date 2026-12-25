@@ -20,6 +20,7 @@ const clipq = require('../core/clipq');
 const songRequest = require('../core/songrequest');
 const commands = require('../core/commands');
 const timers = require('../core/timers');
+const rewards = require('../core/rewards');
 const vpn = require('../core/vpn');
 const release = require('../core/release');
 const strings = require('../i18n/en.json');
@@ -145,5 +146,6 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   commands.events.on('change', (list) => io.to('panel').emit('botCommands', list)); // saved, switched, or an unsafe link found when one is used
   commands.events.on('builtins', (b) => io.to('panel').emit('botBuiltins', b));
   timers.events.on('change', (list) => io.to('panel').emit('botTimers', list));
+  rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };
