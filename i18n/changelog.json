@@ -1,8 +1,9 @@
 [
   {
     "version": "unreleased",
-    "types": ["feature", "feature", "feature", "feature", "improve", "fix"],
+    "types": ["feature", "feature", "feature", "feature", "feature", "improve", "fix"],
     "en": [
+      "Channel points: a new page for your Kick rewards. Make your own with a name, points and a wait between uses, see the ones you already have on Kick, and see who redeemed what. Your Jarchi rewards pause while Jarchi is closed",
       "Chat bot: new Timed messages. TheJarchi posts your links and reminders in your Kick chat on its own, every few minutes and only when chat is active",
       "Chat commands: copy your commands from StreamElements or Nightbot and they just work. The new Variables button in the command editor lists them, like $(random 1-30), $(touser) and $(count)",
       "Chat bot: new !uptime, !title and !game commands. Mods can change your title and category from chat, like !game CS2.",
@@ -11,6 +12,7 @@
       "Song Request: Pause now always pauses the song, also after you move the volume or use YouTube's own buttons"
     ],
     "fa": [
+      "چنل پوینت: صفحه‌ی جدید برای جایزه‌های کیکت. جایزه‌ی خودت رو با اسم، امتیاز و صبر بین هر استفاده بساز، جایزه‌هایی که از قبل توی کیک داری رو ببین و ببین کی از کدوم استفاده کرده. جایزه‌های جارچی وقتی جارچی بسته‌ست متوقف می‌شن",
       "ربات چت: «پیام‌های زمان‌دار» اضافه شد. TheJarchi لینک‌ها و یادآوری‌هاتون رو خودش هر چند دقیقه یه بار توی چت کیک می‌فرسته، فقط وقتی چت فعاله",
       "دستورهای چت: دستورهاتون رو از StreamElements یا Nightbot کپی کنید و همون‌جوری کار می‌کنن. دکمه‌ی جدید «متغیرها» توی ویرایش دستور نشونشون می‌ده، مثل \u2066$(random 1-30)\u2069 و \u2066$(touser)\u2069 و \u2066$(count)\u2069",
       "ربات چت: دستورهای جدید \u2066!uptime\u2069 و \u2066!title\u2069 و \u2066!game\u2069. مودها می‌تونن عنوان و دسته‌بندی استریم رو از توی چت عوض کنن، مثل \u2066!game CS2\u2069",

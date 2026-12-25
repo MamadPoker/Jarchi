@@ -74,6 +74,14 @@ globalThis.fetch = async (url, init = {}) => {
       return u.searchParams.get('cursor')
         ? json(200, { data: [{ id: 2, name: 'B' }], pagination: { next_cursor: '' } })
         : json(200, { data: [{ id: 1, name: 'A', tags: [] }], pagination: { next_cursor: 'next' } });
+    case 'GET api.kick.com/public/v1/channels/rewards/redemptions':
+      return u.searchParams.get('cursor')
+        ? json(200, { data: [{ reward: { id: 'B' }, redemptions: [] }], pagination: { next_cursor: '' } })
+        : json(200, { data: [{ reward: { id: 'A' }, redemptions: [] }], pagination: { next_cursor: 'next' } });
+    case 'POST api.kick.com/public/v1/channels/rewards/redemptions/reject':
+      return json(200, { data: [{ id: 'r2', reason: 'NOT_PENDING' }], message: 'OK' });
+    case 'POST api.kick.com/public/v1/channels/rewards':
+      return json(400, { data: {}, message: 'Maximum rewards reached' });
     case 'POST id.kick.com/oauth/revoke':
       return new Response('OK', { status: 200 });
   }
@@ -312,6 +320,36 @@ test("Kick account: the channel's title, category and stream with a login that m
   await account.disconnect();
   assert.equal(account.status().old, false);
   await assert.rejects(account.channel(), { code: 'off' });
+});
+
+test('Kick account: channel points, only for a login that may', async () => {
+  scope = 'user:read events:subscribe chat:write channel:read channel:write channel:rewards:read channel:rewards:write';
+  subs.length = 0;
+  const from = posted().length;
+  const page = new URL((await account.login()).uri);
+  challenge = page.searchParams.get('challenge');
+  assert.deepEqual(await account.callback({ code: 'C', state: page.searchParams.get('state') }), { ok: true });
+  assert.deepEqual(
+    posted()
+      .slice(from)
+      .map((c) => c.body.events.length),
+    [6, 1],
+    "asked for on its own, so a no to it doesn't cost the follows",
+  );
+  assert.equal(posted().at(-1).body.events[0].name, 'channel.reward.redemption.updated');
+  const got = [];
+  account.events.on('redemption', (d) => got.push(d.id));
+  account.handle('channel.reward.redemption.updated', { id: 'r1', broadcaster: { user_id: 42 } });
+  account.handle('channel.reward.redemption.updated', { id: 'r9', broadcaster: { user_id: 99 } });
+  assert.deepEqual(got, ['r1'], "another channel's: ignored");
+  assert.deepEqual(
+    (await account.redemptions()).map((g) => g.reward.id),
+    ['A', 'B'],
+  );
+  assert.deepEqual(await account.settle(['r1', 'r2'], false), ['r2']);
+  await assert.rejects(account.addReward({ title: 'x', cost: 1 }), { status: 400, said: 'Maximum rewards reached' });
+  assert.equal(calls.at(-1).body.should_redemptions_skip_request_queue, false, 'so a missed one can be refunded');
+  await account.disconnect();
 });
 
 test('Kick account: connected again over an old login, which goes on until Kick gave the new one', async () => {

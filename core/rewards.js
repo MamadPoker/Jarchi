@@ -1,0 +1,346 @@
+// The Channel points page's Kick rewards (panel/js/rewards.js): all of the channel's, but only the ones Jarchi made can be
+// changed here (Kick lets an app change only its own). Kick keeps the rewards; Jarchi keeps which are its own, their wait
+// and the last redemptions (data/rewards.json, by channel).
+// Jarchi's own rewards work only while Jarchi is open: closing pauses them, opening turns them back on. Their redemptions
+// wait on Kick until Jarchi accepts them, so one that came while Jarchi wasn't there (after a crash, say) is still
+// waiting at the next start, and the viewer gets the points back. Rewards made on Kick, and their redemptions, are only shown.
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { DATA_DIR } = require('./config');
+const store = require('./store');
+const account = require('../connectors/kick-account');
+
+const FILE = path.join(DATA_DIR, 'rewards.json');
+const TITLE_MAX = 50; // Kick's
+const WAIT_MAX = 24 * 60 * 60; // seconds
+const RECENT = 50;
+const LATE_MS = 15_000; // a redemption's event gets this long to come before the redemption counts as missed
+const RETRY_MS = 30_000;
+const CLOSE_MS = 4000; // the most quitting waits for Kick
+
+/**
+ * held: Jarchi paused it: until when it waits (ms), or 0 when it was closing. Kept until Kick took the un-pause, so a pause
+ * is never left behind, and one the streamer (or a mod) made on Kick is never undone.
+ * @typedef {{ wait: number, held?: number }} Mine
+ * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string }} Redemption status: pending | accepted | rejected (refunded)
+ * @typedef {{ mine: Record<string, Mine>, recent: Redemption[] }} Channel
+ */
+/** @type {Record<string, Channel>} */
+const saved = store.load(FILE);
+const events = new EventEmitter(); // 'change': state()
+/** @type {any[] | null} */
+let all = null; // Kick's list, as it last said
+let error = ''; // why the list couldn't be read
+let asleep = false, // closing, or disconnecting: Jarchi's own are paused
+  quitting = false;
+let changes = 0; // a change made while the list was on its way makes that list old
+
+const allowed = () => account.can('channel:rewards:read', 'channel:rewards:write') && !!account.channelId();
+/** @returns {Channel} */
+function here() {
+  const id = String(account.channelId() ?? '');
+  const c = Object.hasOwn(saved, id) ? saved[id] : { mine: {}, recent: [] };
+  if (id) saved[id] = c;
+  return c;
+}
+function keep() {
+  store.save(FILE, saved);
+  events.emit('change', state());
+}
+const mineOf = (id) => (Object.hasOwn(here().mine, id) ? here().mine[id] : null);
+const waiting = (m) => (m?.held ?? 0) > Date.now();
+
+function state() {
+  if (!allowed()) return { rewards: null, recent: [], error: '' };
+  const c = here();
+  return {
+    rewards:
+      all &&
+      all.map((r) => {
+        const m = mineOf(r.id);
+        return {
+          id: r.id,
+          title: String(r.title),
+          cost: Number(r.cost),
+          color: /^#[\da-f]{6}$/i.test(r.background_color) ? r.background_color : '',
+          on: r.is_enabled && (!r.is_paused || m?.held !== undefined),
+          mine: !!m,
+          ...(m && { wait: m.wait, waiting: waiting(m) }),
+        };
+      }),
+    recent: c.recent,
+    error,
+  };
+}
+
+const fail = (code, more) => Object.assign(new Error(code), { status: 400, code, ...more });
+// Why Kick didn't do it, for the panel: Kick's own words when it gave any (its limit of rewards, say).
+function told(err) {
+  if (err.status >= 400 && err.status < 500 && err.said) return fail('reward_kick', { said: err.said });
+  return fail(['off', 'scope', 'expired'].includes(err.code) ? 'reward_off' : 'reward_offline');
+}
+
+// ---------- Kick's list ----------
+async function load() {
+  if (!allowed()) return state();
+  const at = changes,
+    channel = account.channelId();
+  try {
+    const list = await account.rewards();
+    if (channel !== account.channelId()) return state();
+    if (at !== changes) return load();
+    all = list;
+    error = '';
+  } catch (err) {
+    error = told(err).code;
+  }
+  events.emit('change', state());
+  return state();
+}
+
+// Changes to one reward go to Kick one after another, so a pause and the un-pause after it can't arrive the wrong way round.
+/** @type {Map<string, Promise<any>>} */
+const turns = new Map();
+function inTurn(id, fn) {
+  const p = (turns.get(id) ?? Promise.resolve()).then(fn);
+  const done = p.catch(() => {}).finally(() => turns.get(id) === done && turns.delete(id));
+  turns.set(id, done);
+  return p;
+}
+async function patch(id, fields) {
+  const now = await account.changeReward(id, fields);
+  changes++;
+  all = all && all.map((r) => (r.id === id ? { ...r, ...fields, ...now } : r));
+}
+
+// ---------- The wait, and closing: Jarchi's pauses ----------
+/** @type {Map<string, NodeJS.Timeout>} */
+const timers = new Map();
+function later(id, ms, fn) {
+  clearTimeout(timers.get(id));
+  timers.set(id, setTimeout(fn, ms).unref());
+}
+// Kick told what a held reward should be now: paused while it waits or Jarchi is closed, else not held any more.
+const sync = (id) =>
+  inTurn(id, async () => {
+    const m = mineOf(id);
+    if (m?.held === undefined) return;
+    const paused = asleep || waiting(m);
+    try {
+      await patch(id, { is_paused: paused });
+      if (!paused && !waiting(m)) delete m.held;
+    } catch (err) {
+      if (err.status === 404)
+        delete m.held; // deleted on Kick
+      else if (!asleep) later(id, RETRY_MS, () => resume(id));
+    }
+    keep();
+  });
+function hold(id, until) {
+  const m = mineOf(id);
+  m.held = until;
+  resume(id);
+}
+// Paused until its wait ends, then on again.
+function resume(id) {
+  const m = mineOf(id);
+  if (m?.held === undefined || asleep) return;
+  if (waiting(m))
+    later(id, m.held - Date.now(), () => {
+      m.held = 1; // over (a timer can come a little early)
+      sync(id);
+    });
+  sync(id);
+}
+
+// Jarchi closes (quit), or Kick is being disconnected: every one of Jarchi's own that's on is paused. What it paused is
+// saved before Kick is asked, so the next start turns it back on whatever happens here.
+async function sleep(quit = false) {
+  quitting ||= quit;
+  if (!allowed() || !Object.keys(here().mine).length) return;
+  asleep = true;
+  timers.forEach((t) => clearTimeout(t));
+  timers.clear();
+  const pause = async () => {
+    await load(); // one switched on Kick's page meanwhile too
+    const { mine } = here(),
+      ids = (all ?? []).filter((r) => mineOf(r.id) && r.is_enabled && !r.is_paused).map((r) => r.id);
+    for (const id of ids) mine[id].held ??= 0;
+    keep();
+    await Promise.all(ids.map(sync));
+  };
+  let late;
+  await Promise.race([pause(), new Promise((r) => (late = setTimeout(r, CLOSE_MS)))]);
+  clearTimeout(late);
+}
+
+// Kick is connected (at start, after a login, after a lost connection).
+async function wake() {
+  if (quitting) return;
+  asleep = false;
+  if (!allowed()) return;
+  await load();
+  Object.keys(here().mine).forEach(resume);
+  await sweep().catch((err) => console.warn('Kick redemptions:', err.message));
+}
+let connected = false,
+  last; // the channel the list is about
+account.events.on('status', (st) => {
+  const now = st.state === 'connected';
+  if (account.channelId() !== last) all = null; // disconnected, or connected as someone else
+  last = account.channelId();
+  if (now && !connected) wake().catch(console.error);
+  connected = now;
+});
+
+// ---------- Redemptions ----------
+/** @param {any} d @param {any} reward @param {string} status @returns {Redemption} */
+const entry = (d, reward, status) => ({
+  id: String(d.id),
+  reward: String(reward?.id),
+  title: String(reward?.title ?? ''),
+  cost: Number(reward?.cost) || 0,
+  user: String(d.redeemer?.username ?? ''),
+  at: Date.parse(d.redeemed_at) || Date.now(),
+  status,
+});
+function note(r) {
+  const c = here();
+  c.recent = [r, ...c.recent].sort((a, b) => b.at - a.at).slice(0, RECENT);
+}
+
+// Kick's answer names the ones it didn't settle: those stay as they were.
+/** @param {Redemption[]} list */
+async function settle(list, accept) {
+  for (let i = 0; i < list.length; i += 25) {
+    const some = list.slice(i, i + 25), // Kick takes 25 at a time
+      failed = await account.settle(
+        some.map((r) => r.id),
+        accept,
+      );
+    for (const r of some) if (!failed.includes(r.id)) r.status = accept ? 'accepted' : 'rejected';
+  }
+}
+
+// One from Kick, as it happens. The event comes again when a redemption is accepted or refunded.
+function redeemed(d) {
+  if (!d?.id || !d.reward?.id || asleep || !allowed()) return; // while closing: left waiting, refunded at the next start
+  const known = here().recent.find((r) => r.id === d.id);
+  if (known) {
+    if (known.status !== 'pending' || known.status === d.status) return;
+    known.status = String(d.status);
+    return keep();
+  }
+  if (d.status === 'rejected') return;
+  const r = entry(d, d.reward, d.status === 'accepted' ? 'accepted' : 'pending'),
+    m = mineOf(r.reward);
+  note(r);
+  if (m) {
+    // Two viewers at the same moment: the second one came before Kick had the pause, so it gets its points back.
+    const early = waiting(m);
+    if (r.status === 'pending')
+      settle([r], !early)
+        .then(keep)
+        .catch((err) => console.warn('Kick redemption:', err.message)); // still waiting on Kick: sweep()
+    if (m.wait && !early) hold(r.reward, Date.now() + m.wait * 1000);
+  }
+  keep();
+}
+account.events.on('redemption', redeemed);
+
+// Redemptions of Jarchi's own rewards still waiting on Kick: one Jarchi had seen is accepted, one it never saw (it was
+// closed, or not connected) is refunded, once its event had the time to come. By Jarchi's own list, not by the time: the
+// PC's clock can be wrong. Kick also says here which rewards are Jarchi's, so one missing from the file (a new PC) is found.
+async function sweep() {
+  const channel = account.channelId();
+  const own = (await account.redemptions()).filter((g) => g.reward?.can_manage && !g.reward.is_deleted);
+  const { mine } = here(),
+    found = own.filter((g) => !mineOf(g.reward.id));
+  for (const g of found) mine[g.reward.id] = { wait: 0 };
+  if (found.length) keep();
+  const list = own.flatMap((g) => g.redemptions.map((d) => entry(d, g.reward, 'pending')));
+  if (!list.length) return;
+  await new Promise((r) => setTimeout(r, LATE_MS).unref());
+  if (asleep || channel !== account.channelId()) return;
+  const { recent } = here(),
+    seen = list.flatMap((r) => recent.find((x) => x.id === r.id && x.status === 'pending') ?? []),
+    missed = list.filter((r) => !recent.some((x) => x.id === r.id && x.status !== 'rejected'));
+  await settle(seen, true);
+  await settle(missed, false);
+  for (const r of missed) if (r.status === 'rejected' && !here().recent.some((x) => x.id === r.id)) note(r);
+  keep();
+}
+
+// ---------- From the panel ----------
+function clean(b) {
+  const title = typeof b?.title === 'string' ? b.title.replace(/\s+/g, ' ').trim() : '';
+  if (!title || [...title].length > TITLE_MAX) throw fail('reward_title');
+  if (!Number.isSafeInteger(b.cost) || b.cost < 1) throw fail('reward_cost');
+  if (!Number.isInteger(b.wait) || b.wait < 0 || b.wait > WAIT_MAX) throw fail('reward_wait');
+  return { title, cost: b.cost, wait: b.wait };
+}
+function own(id) {
+  const m = mineOf(id);
+  if (!allowed()) throw fail('reward_off');
+  if (!m) throw fail('reward_not_mine');
+  return m;
+}
+const ask = (p) =>
+  p.catch((err) => {
+    throw told(err);
+  });
+
+// A new reward (no id), or a change to one of Jarchi's own: only what changed goes to Kick, so its color, description and
+// the rest, set on Kick, stay.
+async function save(id, b) {
+  const { title, cost, wait } = clean(b);
+  if (!id) {
+    if (!allowed()) throw fail('reward_off');
+    const r = await ask(account.addReward({ title, cost }));
+    changes++;
+    here().mine[r.id] = { wait };
+    all = [...(all ?? []), r];
+    keep();
+    return state();
+  }
+  const m = own(id),
+    was = all?.find((r) => r.id === id),
+    fields = { ...(was?.title !== title && { title }), ...(was?.cost !== cost && { cost }) };
+  if (Object.keys(fields).length) await ask(inTurn(id, () => patch(id, fields)));
+  m.wait = wait;
+  if (waiting(m)) hold(id, Math.min(m.held, Date.now() + wait * 1000)); // a shorter wait counts now too
+  keep();
+  return state();
+}
+async function setOn(id, on) {
+  const m = own(id);
+  if (typeof on !== 'boolean') throw fail('bad_request');
+  await ask(
+    inTurn(id, async () => {
+      const paused = waiting(m);
+      await patch(id, on ? { is_enabled: true, is_paused: paused } : { is_enabled: false });
+      if (on && !paused) delete m.held;
+    }),
+  );
+  keep();
+  return state();
+}
+async function remove(id) {
+  own(id);
+  await ask(
+    inTurn(id, () =>
+      account.deleteReward(id).catch((err) => {
+        if (err.status !== 404) throw err; // already deleted on Kick
+      }),
+    ),
+  );
+  changes++;
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  delete here().mine[id];
+  all = all && all.filter((r) => r.id !== id);
+  keep();
+  return state();
+}
+
+module.exports = { state, load, save, setOn, remove, sleep, events };

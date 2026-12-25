@@ -783,13 +783,46 @@
               </div>
             </div>
           </section>
-          <section class="view soon" data-view="points" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-            <h2 data-i18n="soonTitle"></h2>
-            <small data-i18n="pointsSoon"></small>
+          <!-- ===== Channel points (js/rewards.js; core/rewards.js): the channel's Kick rewards, and who redeemed one. An old
+           Kick login: only the gold bar; no Kick account: a button to connect. ===== -->
+          <section class="view rewards" data-view="points" hidden>
+            <div class="kick-again" hidden>
+              <span class="kick-tile"
+                ><svg viewBox="0 0 26 26" aria-hidden="true">
+                  <path
+                    fill-rule="evenodd"
+                    d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"
+                  /></svg
+              ></span>
+              <div><b data-i18n="kickAgainBar"></b><small data-i18n="kickAgainBarSub"></small></div>
+              <button class="primary" data-kick-again data-i18n="kickAgainNow"></button>
+            </div>
+            <div id="rwOff" class="lk-card" hidden>
+              <h2 data-i18n="rwConnectTitle"></h2>
+              <p class="lk-sub" data-i18n="rwConnectText"></p>
+              <button id="rwConnect" class="primary" data-i18n="rwConnect"></button>
+            </div>
+            <div id="rwPage" class="rw-page" hidden>
+              <div class="lk-card">
+                <div class="cmd-head">
+                  <div>
+                    <h2 data-i18n="rwTitle"></h2>
+                    <p class="lk-sub" data-i18n="rwHint"></p>
+                  </div>
+                  <button id="rwAdd" class="primary" data-i18n="rwAdd"></button>
+                </div>
+                <p id="rwError" class="bot-why" role="alert" hidden></p>
+                <p id="rwLoading" class="cmd-empty" data-i18n="rwLoading"></p>
+                <p id="rwEmpty" class="cmd-empty" data-i18n="rwEmpty" hidden></p>
+                <ol id="rwList" class="bot-list"></ol>
+                <p class="lk-sub cmd-list-hint rw-hint" data-i18n="rwClosed"></p>
+              </div>
+              <div class="lk-card">
+                <h2 data-i18n="rwRecent"></h2>
+                <ol id="rwRecent" class="rw-recent"></ol>
+                <p id="rwNone" class="cmd-empty" data-i18n="rwRecentNone" hidden></p>
+              </div>
+            </div>
           </section>
           <!-- ===== Luck (js/luck.js; core/luck.js keeps it): a prize wheel, a giveaway from Kick and Twitch chat and a coin
            flip, one tab each. Pop out: this page alone in its own window (/?pop=luck), where the tabs are the title bar and
@@ -2501,6 +2534,8 @@
     <dialog id="cmdDialog" class="profile-dialog cmd-dialog" aria-labelledby="cmdTitle"></dialog>
     <!-- A timed message, new or changed (js/timers.js timerEditor fills it). -->
     <dialog id="timerDialog" class="profile-dialog cmd-dialog timer-dialog" aria-labelledby="timerTitle"></dialog>
+    <!-- A Kick reward, new or changed (js/rewards.js rewardEditor fills it). -->
+    <dialog id="rewardDialog" class="profile-dialog cmd-dialog timer-dialog" aria-labelledby="rewardTitle"></dialog>
 
     <!-- Once, for a Kick login from before the newer permissions (js/connections.js renderKickAgain). -->
     <dialog id="kickAgain" class="profile-dialog kick-ask" aria-labelledby="kickAgainTitle">
@@ -2818,6 +2853,7 @@
     <script src="js/bot.js"></script>
     <script src="js/commands.js"></script>
     <script src="js/timers.js"></script>
+    <script src="js/rewards.js"></script>
     <script src="js/art.js"></script>
     <script src="js/start.js"></script>
   </body>

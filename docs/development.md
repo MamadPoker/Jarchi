@@ -6,7 +6,7 @@
 
 ```
 server/index.js      HTTP server setup, the API guard, what the routes share, accounts filling the chat channels, start and stop
-server/routes/       the API routes, one file per area (settings, home, alerts, net, chat, accounts, support, crypto, luck, battle, clipq, songrequest, bot, goals), then widgets.js: what OBS loads
+server/routes/       the API routes, one file per area (settings, home, alerts, net, chat, accounts, support, crypto, luck, battle, clipq, songrequest, bot, rewards, goals), then widgets.js: what OBS loads
 server/sockets.js    Socket.IO: open widget pages, what each one gets when it joins, every change that goes out
 core/config.js       port and data folder (the one place to change them)
 core/events.js       event bus + the normalized event shape
@@ -23,6 +23,7 @@ core/bot.js          TheJarchi, the chat bot (bot.jarchi.app, the Bot page): a r
 core/commands.js     the streamer's own chat commands (the Bot page), kept in data/commands.json: found in the Kick chat, who may use one and how often; the bot checks their texts and links and posts the answers (through core/bot.js); also !commands, the list of the ones switched on, and Jarchi's own !uptime, !title and !game (only mods and the streamer may change anything)
 core/streaminfo.js   the Kick channel's uptime, title and category for them, changing the last two, and finding the category someone meant
 core/timers.js       timed messages (the Bot page), kept in data/timers.json: when TheJarchi posts each one (minutes live or offline, enough chat messages, one a minute at most, commands first); their variables and link checks are core/commands.js's
+core/rewards.js      the Kick channel points rewards (the Channel points page): only the ones Jarchi made are changed; their wait, paused while Jarchi is closed, missed redemptions refunded; which are its own, their waits and the last redemptions in data/rewards.json
 core/battle.js       Jarchi Battle (the Song Battle page): only its app API; its key sealed in data/battle.json like the logins; runs a live battle (bracket, chat votes, the timer), saved there with vote counts only
 core/songrequest.js  Song Request: !sr from chat (a YouTube link, or a name looked up on YouTube's results page), the queue, mods' commands, TheJarchi's replies (posted through core/bot.js)
 core/qr.js           the Song Battle link's QR code, made here as an SVG (the link never goes to a QR service)

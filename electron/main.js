@@ -181,6 +181,7 @@ function open() {
     quitting = true;
     if (updater) updater.autoInstallOnAppQuit = false;
     if (update.ready) saveReady({ since: 0 });
+    server?.postMessage('quit'); // as far as Windows lets it: Jarchi's Kick rewards paused
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (own(url)) return { action: 'allow', ...(popOf(url) && { overrideBrowserWindowOptions: popOf(url) }) };
@@ -376,7 +377,7 @@ if (!app.requestSingleInstanceLock())
   app.quit(); // one Jarchi at a time: the first one shows its window instead
 else {
   app.on('second-instance', show);
-  // Quitting waits for the server's last usage ping (core/stats.js; none without the Privacy Policy), 2.5 s at most.
+  // Quitting waits for the server's goodbye (server/index.js: the last usage ping, Jarchi's Kick rewards paused), 5 s at most.
   let bye = false;
   app.on('before-quit', (e) => {
     quitting = true;
@@ -387,7 +388,7 @@ else {
       clearTimeout(late);
       app.quit();
     };
-    const late = setTimeout(go, 2500);
+    const late = setTimeout(go, 5000);
     server.on('message', (m) => m === 'bye' && go());
     server.postMessage('quit');
   });

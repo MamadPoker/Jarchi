@@ -13,6 +13,7 @@ const chat = require('../core/chat');
 const twitchAccount = require('../connectors/twitch-account');
 const kickAccount = require('../connectors/kick-account');
 const stats = require('../core/stats');
+const rewards = require('../core/rewards');
 require('../core/messages'); // before the first usage ping: it takes the team's messages from each ping's answer
 const designs = require('../core/designs');
 const pay = require('../core/pay');
@@ -89,6 +90,7 @@ for (const routes of [
   'clipq',
   'songrequest',
   'bot',
+  'rewards',
   'goals',
   'widgets',
 ])
@@ -97,9 +99,12 @@ for (const routes of [
 app.use((err, req, res, next) => {
   if (!err.status) console.error(err);
   const code = err.status === 413 ? 'too_large' : err.status ? err.code || 'bad_request' : 'server_error';
-  res
-    .status(err.status || 500)
-    .json({ error: code, ...(err.status && err.field && { field: err.field }), ...(err.status && err.at !== undefined && { at: err.at }) }); // field: core/pay.js; at: core/timers.js
+  res.status(err.status || 500).json({
+    error: code,
+    ...(err.status && err.field && { field: err.field }),
+    ...(err.status && err.at !== undefined && { at: err.at }),
+    ...(err.status && err.said && { said: err.said }),
+  }); // field: core/pay.js; at: core/timers.js; said: core/rewards.js
 });
 
 require('./sockets')(ctx);
@@ -152,18 +157,20 @@ server.listen(PORT, HOST, () => {
   pay.start(); // the crypto gateway's state (Jarchi Pay), the same
   if (DEV) release.start(); // a dev run doesn't update itself: it hears of new versions (core/release.js)
 });
-// The desktop app (electron/main.js) asks: 'quit' -> the last usage ping, then goodbye (`npm start` gets Ctrl+C);
+// Closing: the last usage ping, and Jarchi's own Kick rewards paused.
+const goodbye = () => Promise.allSettled([stats.ping(false), rewards.sleep(true)]);
+// The desktop app (electron/main.js) asks: 'quit' -> goodbye (`npm start` gets Ctrl+C);
 // 'proxy' -> the proxy in use as a URL (or null), before each update check, so updates come the same way.
 process.parentPort?.on('message', async (e) => {
   if (e.data === 'quit') {
     settings.forget(); // the files kept for undo go
-    stats.ping(false).finally(() => process.parentPort.postMessage('bye'));
+    goodbye().then(() => process.parentPort.postMessage('bye'));
   }
   if (e.data === 'proxy') {
     const p = await net.current().catch(() => null);
     process.parentPort.postMessage({ proxy: p && `${p.type}://${p.host}:${p.port}` });
   }
 });
-process.once('SIGINT', () => (settings.forget(), stats.ping(false).finally(() => process.exit(130))));
+process.once('SIGINT', () => (settings.forget(), goodbye().then(() => process.exit(130))));
 
 module.exports = { app, server, io };
