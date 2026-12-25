@@ -38,19 +38,19 @@ const shown = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-// $(uptime), $(title) and $(game) now, or null. Offline, uptime is "offline".
+// $(uptime), $(title) and $(game) now, or null; '' for one nobody knows. Offline, uptime is "offline".
 async function values() {
   const s = await stream();
   return s && { live: s.live, uptime: s.live ? since(s.since) : 'offline', title: shown(s.title), game: shown(s.game) };
 }
 
 // -> true once Kick changed it, else false.
-const change = (fields) =>
-  kickAccount.setChannel(fields).then(
+const change = (fields, heard) =>
+  kickAccount.setChannel(fields, heard).then(
     () => ((last = null), true),
     () => false,
   );
-const setTitle = (title) => change({ stream_title: title });
+const setTitle = (title) => change({ stream_title: title }, { title });
 
 // ---------- Categories ----------
 // Kick doesn't say how its own search matches, so Jarchi takes the whole list and looks itself.
@@ -98,7 +98,7 @@ async function setGame(text) {
   if (!all) return null;
   const c = best(text, all);
   if (!c) return '';
-  return (await change({ category_id: c.id })) ? shown(c.name) : null;
+  return (await change({ category_id: c.id }, { game: c.name })) ? shown(c.name) : null;
 }
 
 const canRead = () => kickAccount.can('channel:read');

@@ -383,8 +383,11 @@ test("variables: uptime, title and game from Kick, in both styles; not answered 
   assert.deepEqual(texts(await say('!info')), ['Live for 2h 5m: Road to Global / IRL'], 'and took no turn of the wait');
   t.mock.timers.tick(30_000);
   // No link, @mention or { } for the bot comes from a title.
-  kick.stream = { title: 'Go evil.com https://a.b/c @Ali {user} evil.\u200bcom 1.2.3.4 day 2.5', game: '', live: false, since: NaN };
-  assert.deepEqual(texts(await say('!info')), ['Live for offline: Go evil. com https a. b/c Ali user evil. com 1. 2.3.4 day 2.5 /']);
+  kick.stream = { title: 'Go evil.com https://a.b/c @Ali {user} evil.\u200bcom 1.2.3.4 day 2.5', game: 'IRL', live: false, since: NaN };
+  assert.deepEqual(texts(await say('!info')), ['Live for offline: Go evil. com https a. b/c Ali user evil. com 1. 2.3.4 day 2.5 / IRL']);
+  t.mock.timers.tick(30_000);
+  kick.stream = { title: 'Hi', game: '', live: false, since: NaN };
+  assert.deepEqual(await say('!info'), [], 'one of them not known: nothing half filled in');
   await save({ name: 'info', text: '$(uptimes) $(subtitle) ${game.name}' }, named('info').id);
   assert.deepEqual(texts(await say('!info', mod)), ['$(uptimes) $(subtitle) ${game.name}'], 'other names stay as typed');
 });
@@ -401,13 +404,17 @@ test('!uptime, !title, !game, !category: everyone reads, 10 s apart, mods at onc
   t.mock.timers.tick(10_000);
   kick.stream = { title: '', game: '', live: false, since: NaN };
   assert.deepEqual(texts(await say('!uptime')), ['The stream is offline']);
-  assert.deepEqual(texts(await say('!title')), ['No title set']);
-  assert.deepEqual(texts(await say('!game')), ['No category set']);
+  assert.deepEqual([await say('!title'), await say('!game')], [[], []], 'nobody knows them: nothing is claimed');
+  t.mock.timers.tick(10_000);
+  kick.stream = { title: 'set', game: 'Counter-Strike 2', live: false, since: NaN };
+  assert.deepEqual(texts(await say('!title')), ['Title: set'], 'offline too');
+  assert.deepEqual(texts(await say('!game')), ['Category: Counter-Strike 2']);
   assert.deepEqual(kick.changed, []);
 });
 
-test("SECURITY: only a mod or the streamer changes the title or category; a viewer, a sub or a VIP can't", async (t) => {
+test("SECURITY: only a mod or the streamer changes the title or category; a viewer, a sub or a VIP can't, and gets no answer", async (t) => {
   live(t);
+  let asked = kick.asked;
   for (const badges of [
     [],
     ['subscriber'],
@@ -421,9 +428,10 @@ test("SECURITY: only a mod or the streamer changes the title or category; a view
     ['mod'],
   ]) {
     t.mock.timers.tick(10_000);
-    assert.deepEqual(texts(await say('!title Hacked', { badges })), ['Title: Road to Global'], badges.join());
-    assert.deepEqual(texts(await say('!game CS2', { badges })), ['Category: IRL'], badges.join());
-    assert.deepEqual(await say('!category CS2', { badges }), []);
+    for (const text of ['!title Hacked', '!game CS2', '!category CS2']) assert.deepEqual(await say(text, { badges }), [], `${badges} ${text}`);
+    assert.equal(kick.asked, asked, 'Kick is not asked anything');
+    assert.deepEqual(texts(await say('!title', { badges })), ['Title: Road to Global'], 'and it took no turn of the wait');
+    asked = kick.asked;
     assert.deepEqual(kick.changed, [], badges.join());
   }
   // A picture badge or a name that only says "moderator" is no mod.

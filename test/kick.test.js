@@ -20,6 +20,7 @@ let issued = 0,
   relayDown = false,
   kickBlocked = false, // Jarchi can't reach the relay / Kick refuses this network
   scope = 'user:read events:subscribe',
+  offline = false, // Kick's API says an offline channel's title and category are empty
   noChat = false; // a login from before chat:write was asked for
 const subs = [];
 globalThis.fetch = async (url, init = {}) => {
@@ -61,9 +62,9 @@ globalThis.fetch = async (url, init = {}) => {
       return json(200, {
         data: [
           {
-            stream_title: 'Hi',
-            category: { id: 7, name: 'IRL' },
-            stream: { is_live: true, start_time: '2026-12-25T10:00:00Z', key: 'sk_secret', url: 'rtmps://x' },
+            stream_title: offline ? '' : 'Hi',
+            category: offline ? { id: 0, name: '', thumbnail: '' } : { id: 7, name: 'IRL' },
+            stream: { is_live: !offline, start_time: offline ? '0001-01-01T00:00:00Z' : '2026-12-25T10:00:00Z', key: 'sk_secret', url: 'rtmps://x' },
           },
         ],
       });
@@ -149,12 +150,17 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
     posted().map((c) => c.body),
     [
       {
-        events: ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts', 'livestream.status.updated'].map(
-          (name) => ({
-            name,
-            version: 1,
-          }),
-        ),
+        events: [
+          'channel.followed',
+          'channel.subscription.new',
+          'channel.subscription.renewal',
+          'channel.subscription.gifts',
+          'livestream.status.updated',
+          'livestream.metadata.updated',
+        ].map((name) => ({
+          name,
+          version: 1,
+        })),
         method: 'webhook',
       },
     ],
@@ -210,7 +216,7 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   assert.deepEqual([off.state, off.login], ['off', '']);
   assert.deepEqual(file(), {});
   const del = calls.find((c) => c.method === 'DELETE');
-  assert.equal(del.query, '?id=s1&id=s2&id=s3&id=s4&id=s5');
+  assert.equal(del.query, '?id=s1&id=s2&id=s3&id=s4&id=s5&id=s6');
   assert.equal(calls.at(-1).path, '/oauth/revoke');
   assert.match(calls.at(-1).query, /token=A2/);
   assert.ok(sockets[1].closed);
@@ -247,14 +253,57 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await account.disconnect();
 });
 
-test("Kick account: the channel's title, category and stream with a login that may, and changing them", async () => {
+test("Kick account: the channel's title, category and stream with a login that may, and changing them", async (t) => {
   scope = 'user:read events:subscribe chat:write channel:read channel:write channel:rewards:read channel:rewards:write';
   const page = new URL((await account.login()).uri);
   challenge = page.searchParams.get('challenge');
   assert.deepEqual(await account.callback({ code: 'C', state: page.searchParams.get('state') }), { ok: true });
   assert.equal(account.status().old, false);
   assert.deepEqual(await account.channel(), { title: 'Hi', game: 'IRL', live: true, since: Date.parse('2026-12-25T10:00:00Z') }, 'never the stream key');
-  await account.setChannel({ category_id: 7 });
+  assert.ok(!JSON.stringify(file()).includes('sk_secret'));
+
+  // Offline Kick says neither: the newest Jarchi knows, from its last answer, a change made here, Kick's event or the last
+  // stream's video. The website's answer is a stand-in.
+  offline = true;
+  const kickChat = require('../connectors/kick-chat'),
+    { kickGet } = kickChat;
+  let videos = [];
+  kickChat.kickGet = async (p) => {
+    assert.equal(p, '/api/v2/channels/mamad/videos');
+    if (!videos) throw new Error('timeout');
+    return { status: 200, json: videos };
+  };
+  const now = async () => {
+    const { title, game, live } = await account.channel();
+    assert.equal(live, false);
+    return [title, game];
+  };
+  assert.deepEqual(await now(), ['Hi', 'IRL']);
+  await account.setChannel({ stream_title: 'set' }, { title: 'set' });
+  await account.setChannel({ category_id: 9 }, { game: 'Counter-Strike 2' });
+  assert.deepEqual(await now(), ['set', 'Counter-Strike 2']);
+  account.handle('livestream.metadata.updated', { broadcaster: { user_id: 42 }, metadata: { title: 'From Kick', category: { id: 1, name: 'Chess' } } });
+  account.handle('livestream.metadata.updated', { broadcaster: { user_id: 99 }, metadata: { title: 'Another channel', category: { id: 1, name: 'X' } } });
+  assert.deepEqual(await now(), ['From Kick', 'Chess']);
+  const video = (title, at) => ({ session_title: title, start_time: new Date(at).toISOString().slice(0, 19).replace('T', ' '), categories: [{ name: 'IRL' }] });
+  videos = [video('Older stream', Date.now() - 86400000)];
+  assert.deepEqual(await now(), ['From Kick', 'Chess'], 'the change came after that stream');
+  videos = [video('Jarchi was closed', Date.now() + 60000)];
+  assert.deepEqual(await now(), ['Jarchi was closed', 'IRL']);
+  // Changed back to what Jarchi remembered from before that stream: it's the newest again.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120000 });
+  videos = [video('Jarchi was closed', Date.now() - 60000)];
+  assert.deepEqual(await now(), ['Jarchi was closed', 'IRL']);
+  await account.setChannel({ stream_title: 'From Kick' }, { title: 'From Kick' });
+  await account.setChannel({ category_id: 1 }, { game: 'Chess' });
+  assert.deepEqual(await now(), ['From Kick', 'Chess']);
+  t.mock.timers.reset();
+  videos = null;
+  assert.deepEqual(await now(), ['From Kick', 'Chess'], "the website doesn't answer");
+  kickChat.kickGet = kickGet;
+  offline = false;
+
+  await account.setChannel({ category_id: 7 }, { game: 'IRL' });
   assert.deepEqual([calls.at(-1).method, calls.at(-1).path, calls.at(-1).body], ['PATCH', '/public/v1/channels', { category_id: 7 }]);
   assert.deepEqual(await account.categories(), [
     { id: 1, name: 'A' },
