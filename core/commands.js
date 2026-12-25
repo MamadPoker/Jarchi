@@ -80,11 +80,16 @@ const BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel
 // These come from Kick (core/streaminfo.js). When it doesn't say, or the Kick login is from before Jarchi asked for that
 // permission, a text with one isn't posted at all, so nothing half filled in is.
 const INFO = ['uptime', 'title', 'game'];
-const needsInfo = (text) => [...text.matchAll(VAR)].some(([, a, b]) => INFO.includes((a ?? b).trim().toLowerCase()));
+const infoIn = (text) => [...text.matchAll(VAR)].map(([, a, b]) => (a ?? b).trim().toLowerCase()).filter((n) => INFO.includes(n));
 // Their values for a text: null when it can't be posted now, {} when it has none.
-const infoFor = async (text) => (needsInfo(text) ? streaminfo.values() : {});
+async function infoFor(text) {
+  const names = infoIn(text);
+  if (!names.length) return {};
+  const s = await streaminfo.values();
+  return s && names.every((n) => s[n]) ? s : null;
+}
 // A text that can't be posted with this Kick login at all (core/timers.js skips it).
-const stuck = (text) => needsInfo(text) && !streaminfo.canRead();
+const stuck = (text) => infoIn(text).length > 0 && !streaminfo.canRead();
 // A value from outside (a viewer's word): nothing in it may become a link, an @mention or a { } for the bot, so after NFKC
 // (the bot checks with it too) its dots, colons, slashes, @ and braces go.
 const plain = (s) =>
@@ -238,8 +243,8 @@ bus.on('chat', heard);
 // ---------- Jarchi's own: !uptime, !title and !game (!category) ----------
 // On until they're switched off, while TheJarchi is on. Everyone can read; "!title <text>" and "!game <name>" change it,
 // only for a mod or the streamer: Kick would take the change from anyone here, as it's the streamer's login that asks, so
-// the badges Kick put on this very message decide. Anyone else who types more after it just gets the answer. When Kick
-// doesn't take it, or the login is too old, nothing is said in chat (the Commands tab says to connect Kick again).
+// the badges Kick put on this very message decide. Anyone else who tries gets no answer at all. When Kick doesn't
+// take it, or the login is too old, nothing is said in chat (the Commands tab says to connect Kick again).
 const BUILTINS = ['uptime', 'title', 'game'];
 const BUILTIN_WAIT = 10_000; // between two answers, for everyone but mods
 const builtins = () => Object.fromEntries(BUILTINS.map((n) => [n, !off.includes(n)]));
@@ -255,9 +260,11 @@ async function builtin(m, typed, arg) {
   const name = typed === 'category' ? 'game' : typed;
   if (!BUILTINS.includes(name) || off.includes(name) || !bot.isOn()) return;
   const mod = clipq.isMod(m),
+    change = arg && name !== 'uptime',
     now = Date.now();
+  if (change && !mod) return;
   let text;
-  if (mod && arg && name !== 'uptime') text = await (name === 'title' ? changeTitle(arg) : changeGame(arg));
+  if (change) text = await (name === 'title' ? changeTitle(arg) : changeGame(arg));
   else {
     if (!mod && now - (used.get(name) ?? -Infinity) < BUILTIN_WAIT) return;
     used.set(name, now);
@@ -268,8 +275,8 @@ async function builtin(m, typed, arg) {
 function readOut(name, s) {
   if (!s) return '';
   if (name === 'uptime') return s.live ? s.uptime && `Live for ${s.uptime}` : 'The stream is offline';
-  if (name === 'title') return s.title ? `Title: ${s.title}` : 'No title set';
-  return s.game ? `Category: ${s.game}` : 'No category set';
+  if (name === 'title') return s.title && `Title: ${s.title}`;
+  return s.game && `Category: ${s.game}`;
 }
 async function changeTitle(arg) {
   const title = arg

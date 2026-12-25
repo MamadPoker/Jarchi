@@ -27,13 +27,15 @@ const WANTED = (process.env.KICK_RELAY_URL || JARCHI_RELAY).replace(/\/+$/, '');
 const RELAY = TEST && hostOf(WANTED) === hostOf(JARCHI_RELAY) ? '' : WANTED;
 const API = 'https://api.kick.com/public/v1';
 // Follows; subs, renewals and gifted subs as a second source beside the public chat socket (kick-chat official()); and
-// the stream starting or ending, for the chat bot's Stream start (core/bot.js).
-const EVENTS = ['channel.followed', 'channel.subscription.new', 'channel.subscription.renewal', 'channel.subscription.gifts', 'livestream.status.updated'].map(
-  (name) => ({
-    name,
-    version: 1,
-  }),
-);
+// the stream starting or ending, for the chat bot's Stream start (core/bot.js), and its title or category changing (know()).
+const EVENTS = [
+  'channel.followed',
+  'channel.subscription.new',
+  'channel.subscription.renewal',
+  'channel.subscription.gifts',
+  'livestream.status.updated',
+  'livestream.metadata.updated',
+].map((name) => ({ name, version: 1 }));
 const LOGIN_MS = 10 * 60 * 1000; // the Kick login page waits this long for the streamer
 const QUIET_MS = 90 * 1000; // we ping every 30 s; no pong for this long means the socket is dead
 
@@ -282,6 +284,7 @@ function handle(type, d) {
   if (type === 'channel.followed')
     return emitEvent({ platform: 'kick', type: 'follow', user: d.follower?.username, key: `kick:follow:${d.follower?.user_id}` });
   if (type === 'livestream.status.updated') return account.emit('live', d.is_live === true); // the stream started or ended just now
+  if (type === 'livestream.metadata.updated') return know({ title: d.metadata?.title, game: d.metadata?.category?.name });
   kickChat.official(type, d, { onAlert: (a) => emitEvent({ ...a, platform: 'kick' }) });
 }
 
@@ -308,23 +311,49 @@ async function say(text) {
   }
 }
 
+// While the channel is offline Kick's API says its title and category are empty, whatever they are (KickDevDocs issue 308),
+// so Jarchi remembers them, each with when it heard: from a change made here, Kick's own event, or an answer that has them.
+/** @param {{ title?: string, game?: string }} heard */
+function know(heard) {
+  const now = Object.entries(heard).filter(([, v]) => v); // the same value again too: it's newer now
+  if (now.length) keep({ info: { ...saved.info, ...Object.fromEntries(now.map(([k, value]) => [k, { value: String(value), at: Date.now() }])) } });
+}
+// The last stream's title and category, from its video on Kick's website API, for what was changed while Jarchi was closed
+// (or never heard at all). at: when it started. null when there's none.
+async function lastStream() {
+  const { status, json } = await kickChat.kickGet(`/api/v2/channels/${encodeURIComponent(slug(saved.login))}/videos`);
+  const v = status === 200 && Array.isArray(json) ? json[0] : null;
+  return v && { title: v.session_title, game: v.categories?.[0]?.name, at: Date.parse(`${String(v.start_time).replace(' ', 'T')}Z`) || 0 };
+}
+
 // The channel's title, category and stream now (channel:read), only what's needed: Kick's answer also has the stream key,
-// which is never kept or logged. since: when the stream started (ms), NaN when Kick doesn't say.
+// which is never kept or logged. since: when the stream started (ms), NaN when Kick doesn't say. title, game: '' when
+// nobody knows.
 async function channel() {
   if (!can('channel:read')) throw fail(saved.refresh ? 'scope' : 'off');
   const c = (await authed(`${API}/channels`)).data[0];
+  const now = { title: c.stream_title, game: c.category?.name };
+  know(now);
+  const last = now.title && now.game ? null : await lastStream().catch(() => null);
+  // Kick's answer, else what's newest: remembered, or the last stream's.
+  const of = (k) => {
+    const mine = saved.info?.[k];
+    return String(now[k] || (last?.[k] && last.at > (mine?.at ?? -1) ? last[k] : mine?.value) || '');
+  };
   return {
-    title: String(c.stream_title ?? ''),
-    game: String(c.category?.name ?? ''),
+    title: of('title'),
+    game: of('game'),
     live: c.stream?.is_live === true,
     since: Date.parse(c.stream?.start_time),
   };
 }
 // Change the title or the category (channel:write). Kick doesn't know who asked: the caller checks that first.
-/** @param {{ stream_title: string } | { category_id: number }} fields */
-async function setChannel(fields) {
+// heard: the same change as know() keeps it.
+/** @param {{ stream_title: string } | { category_id: number }} fields @param {{ title?: string, game?: string }} heard */
+async function setChannel(fields, heard) {
   if (!can('channel:write')) throw fail(saved.refresh ? 'scope' : 'off');
   await authed(`${API}/channels`, { method: 'PATCH', body: JSON.stringify(fields) });
+  know(heard);
 }
 // Every category on Kick: { id, name }. ponytail: at most 20 pages of 1000; search by name if Kick ever has more.
 async function categories() {
