@@ -51,9 +51,10 @@ Object.assign(account, {
     const by = Map.groupBy(pending, (p) => p.reward);
     return [...by].map(([id, ps]) => ({
       reward: { id, title: id, cost: 100, can_manage: id.startsWith('J') },
-      redemptions: ps.map((p) => ({ id: p.id, redeemed_at: '2026-12-25T10:00:00Z', redeemer: { username: 'ava' }, status: 'pending' })),
+      redemptions: ps.map((p) => ({ id: p.id, redeemed_at: '2026-12-25T10:00:00Z', redeemer: { user_id: 5 }, status: 'pending' })),
     }));
   },
+  names: async (ids) => (kick(), new Map(ids.map((id) => [id, `viewer${id}`]))),
   settle: async (ids, accept) => {
     kick(`${accept ? 'accept' : 'refund'} ${ids}`);
     const gone = ids.filter((id) => !pending.some((p) => p.id === id));
@@ -230,6 +231,71 @@ test('rewards: redemptions left waiting while Jarchi was away are refunded, the 
   );
   assert.equal(rewards.state().recent.find((r) => r.id === 'MISSED').status, 'rejected');
   assert.equal(row('J9').mine, true, 'Kick says this one is Jarchi’s');
+});
+
+test('rewards: "you decide" ones wait for the streamer, also over a restart', async (t) => {
+  const waits = () =>
+    rewards
+      .state()
+      .recent.filter((r) => r.yours && r.status === 'pending')
+      .map((r) => r.id);
+  await assert.rejects(rewards.save('J3', { title: 'Song', cost: 10, wait: 0, auto: 'no' }), { code: 'bad_request' });
+  assert.equal(row('J3').auto, true);
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 60, auto: false });
+  assert.deepEqual([row('J3').auto, saved().mine.J3.manual], [false, true]);
+  took();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const [a, b, c, d] = [redeem('J3'), redeem('J3', 'leo'), redeem('J3'), redeem('J3')];
+  await soon();
+  assert.deepEqual(took(), ['J3 {"is_paused":true}'], 'nothing accepted or refunded, two at the same moment included');
+  assert.deepEqual(waits().sort(), [a, b, c, d].sort());
+
+  await rewards.decide(a, true);
+  assert.equal(rewards.state().recent.find((r) => r.id === a).status, 'accepted');
+  await rewards.decide(b, false);
+  assert.ok(!rewards.state().recent.some((r) => r.id === b), 'given back: off the list');
+  assert.deepEqual(took(), [`accept ${a}`, `refund ${b}`]);
+  await assert.rejects(rewards.decide(a, false), { code: 'reward_answered' });
+  await assert.rejects(rewards.decide(redeem('Hydrate'), true), { code: 'reward_answered' }, 'made on Kick');
+  await assert.rejects(rewards.decide(c, 'yes'), { code: 'bad_request' });
+  down = true;
+  await assert.rejects(rewards.decide(c, true), { code: 'reward_offline' });
+  down = false;
+  assert.ok(waits().includes(c), 'Kick out of reach: still waits');
+  pending = pending.filter((p) => p.id !== c); // answered on Kick's page, its event lost
+  await assert.rejects(rewards.decide(c, true), { code: 'reward_answered' });
+  assert.deepEqual(waits(), [d]);
+
+  // More than the list holds: the one that waits stays.
+  for (let i = 0; i < 60; i++) redeem('Hydrate', 'leo', 'accepted');
+  assert.deepEqual(waits(), [d]);
+
+  // Away: one more came. Back: both wait, with a name, and time passing changes nothing.
+  await rewards.sleep();
+  await connect('connecting');
+  pending.push({ id: 'AWAY', reward: 'J3' });
+  took();
+  await connect();
+  t.mock.timers.tick(15_000);
+  await soon();
+  assert.deepEqual(
+    took().filter((x) => /^(accept|refund)/.test(x)),
+    [],
+  );
+  assert.deepEqual(waits().sort(), ['AWAY', d].sort());
+  assert.equal(rewards.state().recent.find((r) => r.id === 'AWAY').user, 'viewer5');
+
+  // Automatic again: for the next ones only.
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, auto: true });
+  await connect('connecting');
+  await connect();
+  t.mock.timers.tick(15_000);
+  await soon();
+  assert.deepEqual(waits().sort(), ['AWAY', d].sort());
+  await rewards.decide('AWAY', false);
+  await rewards.decide(d, true);
+  assert.deepEqual(waits(), []);
+  took();
 });
 
 test('rewards: delete, another channel, an old login, quitting', async () => {

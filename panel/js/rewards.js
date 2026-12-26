@@ -1,8 +1,8 @@
 // ---------- Channel points (core/rewards.js: the channel's Kick rewards) ----------
 // One list of every reward: the ones Jarchi made with a switch and Edit (#rewardDialog; Delete is in it), the ones made on
-// Kick only shown, with a button to Kick's own page for them. Under it, who redeemed what. An old Kick login: only the gold
+// Kick only shown, with a button to Kick's own page for them. Under it, who redeemed what, the ones that wait for the streamer first. An old Kick login: only the gold
 // "connect Kick again" bar (js/connections.js); none: a button to connect.
-let rewards = null; // core/rewards.js state(): { rewards: [{ id, title, cost, color, on, mine, wait, waiting }] | null, recent, error }
+let rewards = null; // core/rewards.js state(): { rewards: [{ id, title, cost, color, on, mine, wait, waiting, auto }] | null, recent, error }
 const KICK_REWARDS = 'https://dashboard.kick.com/channel/community/channel-points';
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
 const RW_SHOWN = 10; // redemptions
@@ -32,8 +32,19 @@ function renderRewards() {
   $('#rwLoading').hidden = !!list || !!error;
   $('#rwEmpty').hidden = !list || list.length > 0;
   $('#rwList').replaceChildren(...(list ?? []).map(rewardRow));
-  $('#rwRecent').replaceChildren(...recent.slice(0, RW_SHOWN).map(redemptionRow));
+  renderRecent();
   $('#rwNone').hidden = recent.length > 0;
+}
+const rwYours = (r) => !!r.yours && r.status === 'pending'; // waits for the streamer
+// All that wait, then the last ones.
+function renderRecent() {
+  const { recent = [] } = rewards ?? {},
+    yours = recent.filter(rwYours),
+    count = $('#rwCount');
+  count.hidden = !yours.length;
+  count.textContent = fd(yours.length);
+  count.ariaLabel = tpl(S.panel.rwCount, { n: fd(yours.length) });
+  $('#rwRecent').replaceChildren(...[...yours, ...recent.filter((r) => !rwYours(r)).slice(0, RW_SHOWN)].map(redemptionRow));
 }
 
 function rewardRow(r) {
@@ -53,6 +64,7 @@ function rewardRow(r) {
       { className: 'cmd-chips' },
       el('span', { className: 'rw-cost', textContent: tpl(P.rwPoints, { n: fmt(r.cost) }) }),
       r.mine ? (r.waiting ? chip(P.rwWaiting, 'on') : r.wait ? chip(tpl(P.rwWaitChip, { time: rwWait(r.wait) })) : '') : chip(P.rwOnKick),
+      r.mine ? (r.auto ? chip(P.rwAuto) : chip(P.rwYou, 'you')) : '',
     ),
   );
   const row = (...kids) => el('li', { className: `bot-row cmd-row rw-row${r.on ? '' : ' off'}` }, tile, mid, ...kids);
@@ -84,20 +96,44 @@ function rewardRow(r) {
   );
 }
 
-const redemptionRow = (r) =>
-  el(
+function redemptionRow(r) {
+  const P = S.panel,
+    yours = rwYours(r);
+  const answer = (text, accept, className) =>
+    el('button', {
+      className: `${className} small-btn`,
+      textContent: text,
+      ariaLabel: `${text}: ${r.user} · ${r.title}`,
+      onclick: (e) => {
+        for (const b of e.currentTarget.parentElement.children) b.disabled = true;
+        api('POST', `/api/rewards/redemptions/${r.id}`, { accept }).then(
+          (st) => {
+            gotRewards(st);
+            if (!accept) toast(r.user ? tpl(P.rwGivenBack, { name: r.user }) : P.rwRefunded, false, false, 3000);
+          },
+          (err) => {
+            toast(rwError(err), true, false, 5000);
+            renderRewards();
+          },
+        );
+      },
+    });
+  return el(
     'li',
-    { className: 'feed-row' },
+    { className: `feed-row${yours ? ' rw-yours' : ''}` },
     el(
       'span',
       { className: 'feed-what' },
       el('b', { dir: 'auto', textContent: r.user }),
       ' · ',
       el('bdi', { textContent: r.title }),
-      r.status === 'rejected' ? el('span', { className: 'pill', textContent: S.panel.rwRefunded }) : '',
+      r.status === 'rejected' ? el('span', { className: 'pill', textContent: P.rwRefunded }) : '',
+      r.status === 'accepted' ? el('span', { className: 'pill', textContent: P.rwAccepted }) : '',
     ),
     el('small', { textContent: ago(r.at), title: dateTime(r.at) }),
+    yours ? el('span', { className: 'rw-answer' }, answer(P.rwAccept, true, 'primary'), answer(P.rwGiveBack, false, 'danger')) : '',
   );
+}
 
 // The editor, made anew each time it opens: a reward (Edit) or none (a new one).
 function rewardEditor(r) {
@@ -148,12 +184,13 @@ function rewardEditor(r) {
   custom.classList.toggle('on', own);
   unit.hidden = !own;
 
+  const auto = el('input', { type: 'checkbox', checked: r?.auto ?? true, ariaLabel: P.rwAutoSwitch });
   const save = el('button', { className: 'primary', textContent: P.botSave });
   save.onclick = async () => {
     err.replaceChildren();
     save.disabled = true;
     try {
-      const body = { title: name.value, cost: cost.value === '' ? null : Number(cost.value), wait };
+      const body = { title: name.value, cost: cost.value === '' ? null : Number(cost.value), wait, auto: auto.checked };
       const st = await api(r ? 'PUT' : 'POST', `/api/rewards${r ? `/${r.id}` : ''}`, body);
       d.close();
       gotRewards(st);
@@ -194,6 +231,12 @@ function rewardEditor(r) {
       ),
       el('p', { className: 'lk-sub rw-hint', textContent: P.rwWaitHint }),
     ),
+    el(
+      'div',
+      {},
+      el('div', { className: 'timer-line' }, title(P.rwAutoSwitch), el('label', { className: 'switch' }, auto, el('span'))),
+      el('p', { className: 'lk-sub rw-hint', textContent: P.rwAutoHint }),
+    ),
     err,
     el('div', { className: 'profile-actions' }, r ? del : '', el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }), save),
   );
@@ -211,5 +254,5 @@ function wireRewards(socket) {
 }
 // "5 min. ago" goes on while the page is open.
 function renderRecentTimes() {
-  if (view === 'points' && rewards) $('#rwRecent').replaceChildren(...rewards.recent.slice(0, RW_SHOWN).map(redemptionRow));
+  if (view === 'points' && rewards) renderRecent();
 }
