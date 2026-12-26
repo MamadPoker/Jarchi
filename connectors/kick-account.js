@@ -446,6 +446,17 @@ async function redemptions() {
   }
   return all;
 }
+// Viewers' names by their ids (a waiting redemption has only the id).
+/** @param {number[]} ids @returns {Promise<Map<number, string>>} */
+async function names(ids) {
+  const all = [...new Set(ids.filter(Boolean))],
+    found = new Map();
+  for (let i = 0; i < all.length; i += 50) {
+    const { data } = await authed(`${API}/users?${new URLSearchParams(all.slice(i, i + 50).map((id) => ['id', String(id)]))}`);
+    for (const u of data ?? []) found.set(u.user_id, String(u.name ?? ''));
+  }
+  return found;
+}
 // Accept them, or reject them (Kick gives the points back): 25 at most. -> the ids Kick didn't settle.
 /** @param {string[]} ids */
 async function settle(ids, accept) {
@@ -484,6 +495,7 @@ module.exports = {
   changeReward,
   deleteReward,
   redemptions,
+  names,
   settle,
   botTicket,
   slug,

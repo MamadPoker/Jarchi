@@ -3519,6 +3519,35 @@ main {
   border-color: var(--teal);
   color: var(--teal);
 }
+.cmd-chip.you {
+  border-color: var(--gold-line);
+  color: var(--gold-text);
+}
+/* A redemption that waits for the streamer, and how many do */
+.rw-yours {
+  flex-wrap: wrap;
+  margin-block: 4px;
+  border: 1px solid var(--gold-line);
+  background: var(--gold-soft);
+}
+.rw-recent .feed-what {
+  padding-block: 2px;
+} /* else a tag's border is cut */
+.rw-yours .feed-what {
+  flex-basis: 180px;
+}
+.rw-answer {
+  display: flex;
+  gap: 6px;
+}
+.rw-count {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 12px;
+  font-weight: 700;
+}
 .rw-state {
   color: var(--muted);
   font-size: 12.5px;

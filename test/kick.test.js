@@ -45,6 +45,7 @@ globalThis.fetch = async (url, init = {}) => {
         token_type: 'Bearer',
       });
     case 'GET api.kick.com/public/v1/users':
+      if (u.searchParams.has('id')) return json(200, { data: u.searchParams.getAll('id').map((id) => ({ user_id: Number(id), name: `v${id}` })) });
       return json(200, {
         data: [{ user_id: 42, name: 'mamad', email: '', profile_picture: 'https://files.kick.com/images/user/42/profile_image/mamad.webp' }],
         message: 'OK',
@@ -345,6 +346,13 @@ test('Kick account: channel points, only for a login that may', async () => {
   assert.deepEqual(
     (await account.redemptions()).map((g) => g.reward.id),
     ['A', 'B'],
+  );
+  assert.deepEqual(
+    [...(await account.names([5, 5, 6]))],
+    [
+      [5, 'v5'],
+      [6, 'v6'],
+    ],
   );
   assert.deepEqual(await account.settle(['r1', 'r2'], false), ['r2']);
   await assert.rejects(account.addReward({ title: 'x', cost: 1 }), { status: 400, said: 'Maximum rewards reached' });
