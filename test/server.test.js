@@ -597,3 +597,66 @@ test('Custom CSS is gone: no widget has it, and a change that sends it is refuse
   ])
     assert.equal((await call('PATCH', '/api/settings', body)).status, 400);
 });
+
+test("Only Jarchi's own pages: another website is refused on the socket and on every route, by Host and by Origin", async () => {
+  // http.request, because fetch won't send a Host or an Origin of our choice. -> the answer's status (101: a WebSocket opened).
+  const ask = (url, headers = {}, method = 'GET') =>
+    new Promise((ok, no) => {
+      const req = http.request(base + url, { method, headers, agent: false }, (res) => (res.resume(), ok(res.statusCode)));
+      req.on('upgrade', (res, socket) => (socket.destroy(), ok(res.statusCode)));
+      req.on('error', no).end();
+    });
+  const WS = { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'AAAAAAAAAAAAAAAAAAAAAA==' };
+  const ws = (headers) => ask('/socket.io/?EIO=4&transport=websocket', { ...WS, ...headers });
+  const polling = (headers) => ask('/socket.io/?EIO=4&transport=polling', headers);
+  const image = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' }; // <img>, <script>: no Origin
+  const opened = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' }; // a link, a redirect, a frame
+
+  // The socket: Jarchi's own pages, and what isn't a browser.
+  for (const headers of [{}, { origin: base }, { origin: 'http://localhost:3999', host: 'localhost:3999' }]) {
+    assert.equal(await ws(headers), 101, JSON.stringify(headers));
+    assert.equal(await polling(headers), 200, JSON.stringify(headers));
+  }
+  const outside = [
+    { origin: 'https://evil.example' },
+    { origin: 'null' }, // a sandboxed frame, a file
+    { origin: '' },
+    { origin: 'http://127.0.0.1:4000' }, // another program's page on this PC
+    { origin: 'https://127.0.0.1:3999' },
+    { origin: 'http://127.0.0.1:3999.evil.example' },
+    { host: 'evil.example:3999' }, // DNS rebinding: for the browser it's the same website, so nothing else gives it away
+    { host: 'evil.example:3999', origin: 'http://evil.example:3999' },
+    { host: '127.0.0.1' },
+    { host: '127.0.0.1:4000' },
+  ];
+  for (const headers of [...outside, image]) {
+    assert.equal(await ws(headers), 400, JSON.stringify(headers)); // Socket.IO's own answer to a refused WebSocket
+    assert.equal(await polling(headers), 403, JSON.stringify(headers));
+  }
+
+  // Every route, the ones that change something also with the panel's own header.
+  const pages = ['/', '/battle-player.html', '/widgets/alerts', '/widgets/chat', '/i18n/en.json', '/assets/brand/icons/jarchi.ico'];
+  for (const url of [...pages, '/api/settings', '/uploads/none.png', '/remote', '/js/hls.js', '/socket.io/socket.io.js']) {
+    assert.notEqual(await ask(url), 403, url);
+    assert.notEqual(await ask(url, { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' }), 403, url);
+    for (const headers of [...outside, image]) assert.equal(await ask(url, headers), 403, `${url} ${JSON.stringify(headers)}`);
+  }
+  const changes = [
+    ['PATCH', '/api/settings'],
+    ['POST', '/api/reset'],
+    ['POST', '/api/obs'],
+    ['POST', '/api/rewards'],
+    ['POST', '/api/upload/sub/image'],
+    ['POST', '/api/kick/disconnect'],
+  ];
+  for (const [method, url] of changes)
+    for (const headers of [...outside, image, { ...opened, origin: 'https://evil.example' }])
+      assert.equal(await ask(url, { ...headers, 'x-jarchi': '1' }, method), 403, `${method} ${url} ${JSON.stringify(headers)}`);
+
+  // Opening a page from elsewhere still works: Kick's login coming back, the players' frame (127.0.0.1 and localhost are
+  // two sites for a browser). Not under another name.
+  for (const url of ['/api/kick/callback?code=x&state=y', '/battle-player.html', '/']) {
+    assert.equal(await ask(url, opened), 200, url);
+    assert.equal(await ask(url, { ...opened, host: 'evil.example:3999' }), 403, url);
+  }
+});

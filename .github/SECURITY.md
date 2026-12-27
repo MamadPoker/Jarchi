@@ -14,7 +14,7 @@ Include what's affected (the app, the panel, an OBS widget, the Kick relay in `r
 
 ## How Jarchi keeps things safe
 
-- The local server only listens on `127.0.0.1`: nothing on your network can reach the panel or the widgets.
+- The local server only listens on `127.0.0.1`: nothing on your network can reach the panel or the widgets. It answers only Jarchi's own pages: another website open in your browser is refused, on the live socket too.
 - In the installed app, the Kick and Twitch logins are encrypted at rest with a key that Windows encrypts for your Windows user (DPAPI), and blanked out of every log line.
 - Jarchi's Kick relay never logs or stores Kick tokens or login codes.
 - Proxy support only ever uses your own VPN app, never a public proxy, and never changes your system's proxy.
