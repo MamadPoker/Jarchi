@@ -215,27 +215,31 @@ async function btPostChat() {
 function wireBattle(socket) {
   const choices = (box, name, values) =>
     $(box).replaceChildren(...values.map((v) => el('label', {}, el('input', { type: 'radio', name, value: String(v) }), el('span', { textContent: fd(v) }))));
-  choices('#btSize', 'btSize', BT_SIZES);
-  choices('#btPer', 'btPer', BT_PER);
-  // Spotify's chip says it: in Jarchi a Spotify song plays 30 seconds (battle-player.js), so it's off at first too.
-  const short = (v) => (v === 'spotify' ? [el('em', { className: 'bt-sim', textContent: S.panel.battle30s, title: S.panel.battle30sHint })] : []);
-  $('#btSources').replaceChildren(
-    ...Object.entries(BT_SOURCES).map(([v, name]) => el('label', {}, el('input', { type: 'checkbox', value: v }), el('span', {}, name, ...short(v)))),
-  );
-  for (const [name, set] of [
-    ['btSize', (v) => ({ size: Number(v) })],
-    ['btPer', (v) => ({ perViewer: Number(v) })],
-    ['btVoting', (v) => ({ voting: v })],
-  ])
-    $$(`[name=${name}]`).forEach((r) => (r.onchange = () => btSave(set(r.value))));
-  $$('#btSources input').forEach(
-    (c) =>
-      (c.onchange = () => {
-        const sources = $$('#btSources input:checked').map((x) => x.value);
-        if (!sources.length) return (c.checked = true); // one at least
-        btSave({ sources });
-      }),
-  );
+  inLang(() => {
+    choices('#btSize', 'btSize', BT_SIZES);
+    choices('#btPer', 'btPer', BT_PER);
+    // Spotify's chip says it: in Jarchi a Spotify song plays 30 seconds (battle-player.js), so it's off at first too.
+    const short = (v) => (v === 'spotify' ? [el('em', { className: 'bt-sim', textContent: S.panel.battle30s, title: S.panel.battle30sHint })] : []);
+    $('#btSources').replaceChildren(
+      ...Object.entries(BT_SOURCES).map(([v, name]) => el('label', {}, el('input', { type: 'checkbox', value: v }), el('span', {}, name, ...short(v)))),
+    );
+    for (const [name, set] of [
+      ['btSize', (v) => ({ size: Number(v) })],
+      ['btPer', (v) => ({ perViewer: Number(v) })],
+      ['btVoting', (v) => ({ voting: v })],
+    ])
+      $$(`[name=${name}]`).forEach((r) => (r.onchange = () => btSave(set(r.value))));
+    $$('#btSources input').forEach(
+      (c) =>
+        (c.onchange = () => {
+          const sources = $$('#btSources input:checked').map((x) => x.value);
+          if (!sources.length) return (c.checked = true); // one at least
+          btSave({ sources });
+        }),
+    );
+    const from = $('#btModFrom').value || 'kick';
+    $('#btModFrom').replaceChildren(...['kick', 'twitch'].map((p) => new Option(S.platforms[p], p, false, p === from)));
+  });
   $$('#btForm [data-k]').forEach((c) => (c.onchange = () => btSave({ [c.dataset.k]: c.checked })));
   $('#btTopic').onchange = (e) => btSave({ topic: e.target.value.trim().slice(0, 100) });
   // The dice: a topic from Jarchi Battle's shared library first; none there, or no answer: one of the panel's own.
@@ -245,7 +249,6 @@ function wireBattle(socket) {
       all = S.panel.battleTopics.filter((t) => t !== cur);
     btSave({ topic: topic ?? all[Math.floor(Math.random() * all.length)] });
   };
-  $('#btModFrom').replaceChildren(...['kick', 'twitch'].map((p) => new Option(S.platforms[p], p)));
   $('#btModForm').onsubmit = (e) => {
     e.preventDefault();
     const username = $('#btModName').value.trim().replace(/^@/, ''),
@@ -277,7 +280,6 @@ function wireBattle(socket) {
     );
   $('#btCopy').onclick = () => copyLink(bt.page, S.panel.battleLinkCopied);
   $('#btChat').onclick = btPostChat;
-  $('#btModFrom').value = 'kick';
 
   $('#btAdd').onsubmit = async (e) => {
     e.preventDefault();
@@ -300,7 +302,7 @@ function wireBattle(socket) {
   };
   $('#btStart').onclick = () => btAct('POST', '/api/battle/start');
   for (const b of ['#btCancel', '#btEnd'])
-    twoClick($(b), $(`${b} span`), S.panel.battleCancel, S.panel.battleCancelSure, () =>
+    twoClick($(b), $(`${b} span`), 'battleCancel', 'battleCancelSure', () =>
       btAct('POST', '/api/battle/cancel').then((st) => st && toast(S.panel.battleCancelled)),
     );
   wireLive(socket);
@@ -328,9 +330,6 @@ let btFlipping = null, // the coin, from its flip until the next match: { key, s
   btCoinAt = null, // the tied match whose coin this window opened (btKey)
   btTab = 'game', // the battle screen's tab: game | bracket
   btChampOf = null; // the battle whose champion this window has revealed (its drumroll and confetti, once)
-// What a language switch's reload keeps of this window (help.js useLang, then select): the tab, and the champion already
-// revealed.
-const btBack = () => [btTab, btChampOf];
 
 // A call on the battle screen -> the state, shown. Refused: why, and the state as it is now (-> undefined).
 const btAct = (method, url, body) =>
@@ -462,6 +461,12 @@ function renderLive() {
   btTick();
 }
 
+const btErr = (s) =>
+  s.err.replaceChildren(
+    S.panel.battleCantPlay,
+    ' ',
+    el('a', { href: s.song.link, target: '_blank', rel: 'noopener', textContent: tpl(S.panel.battleOpenOn, { site: BT_SOURCES[s.song.source] }) }),
+  );
 function btSide(s, song, x, phase, set) {
   const i = s.i,
     tot = x[3] + x[4],
@@ -469,11 +474,7 @@ function btSide(s, song, x, phase, set) {
   if (s.song?.id !== song.id) {
     Object.assign(s, { song, st: {}, seeking: false, level: btVol(), muted: false });
     s.frame.src = `${BT_PLAYER}/battle-player.html?${new URLSearchParams({ source: song.source, link: song.link, ...(BT_VOL.includes(song.source) && { vol: String(s.level / 100) }) })}`;
-    s.err.replaceChildren(
-      S.panel.battleCantPlay,
-      ' ',
-      el('a', { href: song.link, target: '_blank', rel: 'noopener', textContent: tpl(S.panel.battleOpenOn, { site: BT_SOURCES[song.source] }) }),
-    );
+    btErr(s);
     btTime(s);
     btSound(s);
   }
@@ -877,22 +878,16 @@ function btFlip() {
 
 function wireLive(socket) {
   btSides.forEach((s) => {
-    const skip = (d, text, title) =>
+    const skip = (d, text) =>
       el('button', {
         className: 'bt-pbn',
         textContent: text,
-        title,
         onclick: () => btSay(s, { seek: Math.min(s.st.dur || Infinity, Math.max(0, (s.st.pos || 0) + d)) }),
       });
     Object.assign(s, {
       card: $(`#btArena .s${s.i + 1}`),
-      frame: el('iframe', { className: 'bt-frame', allow: 'autoplay; encrypted-media', title: tpl(S.panel.battleSongN, { n: String(s.i + 1) }) }),
-      curtain: el(
-        'button',
-        { className: 'bt-curtain', onclick: () => btPlay(s) },
-        el('b', { textContent: '▶' }),
-        el('small', { textContent: S.panel.battleCurtain }),
-      ),
+      frame: el('iframe', { className: 'bt-frame', allow: 'autoplay; encrypted-media' }),
+      curtain: el('button', { className: 'bt-curtain', onclick: () => btPlay(s) }, el('b', { textContent: '▶' }), el('small')),
       title: el('b', { className: 'bt-title' }),
       by: el('small', { className: 'bt-by' }),
       pp: el('button', { className: 'bt-pbn bt-pp', onclick: () => (s.st.playing ? btSay(s, { pause: true }) : btPlay(s)) }),
@@ -900,7 +895,6 @@ function wireLive(socket) {
         type: 'range',
         min: '0',
         step: '1',
-        title: S.panel.battleSeek,
         oninput: () => ((s.seeking = true), btTime(s)),
         onchange: () => ((s.seeking = false), btSay(s, { seek: Number(s.seek.value) })),
       }),
@@ -918,7 +912,6 @@ function wireLive(socket) {
         min: '0',
         max: '100',
         step: '1',
-        title: S.panel.clipqVolume,
         oninput: () => {
           Object.assign(s, { level: Number(s.vol.value), muted: false });
           remember.set('jarchi.battleVol', s.vol.value);
@@ -930,7 +923,9 @@ function wireLive(socket) {
       bar: el('i'),
       pct: el('b'),
       votes: el('span'),
-      pick: el('button', { className: 'lk-btn o bt-pick', textContent: S.panel.battlePick, onclick: () => btAct('POST', '/api/battle/winner', { side: s.i }) }),
+      back: skip(-10, '⏪ 10'),
+      fwd: skip(10, '10 ⏩'),
+      pick: el('button', { className: 'lk-btn o bt-pick', onclick: () => btAct('POST', '/api/battle/winner', { side: s.i }) }),
     });
     s.vote = el('div', { className: 'bt-vote' }, el('div', { className: 'bt-vb' }, s.bar), el('div', { className: 'bt-vn' }, s.pct, s.votes));
     s.card.replaceChildren(
@@ -939,24 +934,26 @@ function wireLive(socket) {
       s.err,
       s.title,
       s.by,
-      el(
-        'div',
-        { className: 'bt-ctl' },
-        skip(-10, '⏪ 10', S.panel.battleBack),
-        s.pp,
-        skip(10, '10 ⏩', S.panel.battleFwd),
-        s.seek,
-        s.tm,
-        s.mute,
-        s.vol,
-        s.full,
-      ),
+      el('div', { className: 'bt-ctl' }, s.back, s.pp, s.fwd, s.seek, s.tm, s.mute, s.vol, s.full),
       s.vote,
       s.pick,
     );
-    btTime(s);
-    btSound(s);
   });
+  // The cards' words. Their players aren't touched.
+  inLang(() =>
+    btSides.forEach((s) => {
+      s.frame.title = tpl(S.panel.battleSongN, { n: String(s.i + 1) });
+      $('small', s.curtain).textContent = S.panel.battleCurtain;
+      s.seek.title = S.panel.battleSeek;
+      s.vol.title = S.panel.clipqVolume;
+      s.back.title = S.panel.battleBack;
+      s.fwd.title = S.panel.battleFwd;
+      s.pick.textContent = S.panel.battlePick;
+      if (s.song) btErr(s);
+      btTime(s);
+      btSound(s);
+    }),
+  );
   // Full screen: either song's whole card, its buttons too. Esc leaves it (clipq.js listens for it, on every page).
   const full = () =>
     btSides.forEach((s) => {
@@ -964,7 +961,7 @@ function wireLive(socket) {
       Object.assign(s.full, { innerHTML: CQ_FULL[on ? 'off' : 'on'], title: S.panel[on ? 'clipqFullExit' : 'clipqFull'] });
     });
   addEventListener('fullscreenchange', full);
-  full();
+  inLang(full);
   // What each player says: where it is, playing or not. One that starts (also with its own button) stops the other.
   addEventListener('message', (e) => {
     const s = e.origin === BT_PLAYER && btSides.find((x) => x.frame.contentWindow === e.source);
@@ -988,9 +985,17 @@ function wireLive(socket) {
   const c = $('#btCoin');
   for (let z = -7; z <= 7; z++) c.append(el('div', { className: 'edge', style: `transform: translateZ(${z}px) scale(.985)` }));
   c.append(
-    el('div', { className: 'face', style: 'transform: translateZ(7.3px)', innerHTML: lkHeads('bh') }),
-    el('div', { className: 'face', style: 'transform: rotateY(180deg) translateZ(7.3px)', innerHTML: lkTails(2, 'bt') }),
+    el('div', { className: 'face', style: 'transform: translateZ(7.3px)' }),
+    el('div', { className: 'face', style: 'transform: rotateY(180deg) translateZ(7.3px)' }),
   );
+  inLang(() => {
+    const [heads, tails] = $$('.face', c);
+    heads.innerHTML = lkHeads('bh');
+    tails.innerHTML = lkTails(2, 'bt');
+    // Made again only when what they show changes: now their words did.
+    $$('#btPod, #btResults, #btTie .bt-tside').forEach((box) => delete box.dataset.at);
+    if (view === 'battle') renderBattle();
+  });
   $('#btFlip').onclick = btFlip;
   $('#btCoinBack').onclick = () => ((btCoinAt = null), renderLive());
   $$('#btTabs [data-tab]').forEach(

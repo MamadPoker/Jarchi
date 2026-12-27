@@ -134,7 +134,7 @@ function renderSupport() {
 function hideButton(id) {
   const label = el('span'),
     b = el('button', { type: 'button', className: 'ghost ticket-hide', title: S.panel.ticketHide, innerHTML: TRASH }, label);
-  twoClick(b, label, '', S.panel.ticketHideConfirm, () =>
+  twoClick(b, label, '', 'ticketHideConfirm', () =>
     api('PATCH', `/api/support/tickets/${id}`, { hidden: true }).then(
       () => {
         support.tickets = support.tickets.filter((t) => t.id !== id);
@@ -239,7 +239,7 @@ async function shrinkShot(file) {
 function wireShots(box, field) {
   const list = [];
   const input = el('input', { type: 'file', accept: SHOT_TYPES.join(','), multiple: true, hidden: true });
-  const add = el('button', { type: 'button', className: 'shot-add', textContent: S.panel.ticketAddShot, onclick: () => input.click() });
+  const add = el('button', { type: 'button', className: 'shot-add', onclick: () => input.click() });
   const draw = () =>
     box.replaceChildren(
       ...list.map((s, i) => {
@@ -285,7 +285,10 @@ function wireShots(box, field) {
     e.preventDefault();
     take(files);
   });
-  draw();
+  inLang(() => {
+    add.textContent = S.panel.ticketAddShot;
+    draw();
+  });
   return { list, clear: () => (list.splice(0).forEach((s) => URL.revokeObjectURL(s.url)), draw()) };
 }
 
@@ -309,14 +312,19 @@ async function sendForm(url, form, shots) {
 function wireSupport() {
   const form = $('#ticketForm'),
     reply = $('#replyForm');
-  $('#ticketCats').append(
-    ...Object.keys(S.panel.ticketCats).map((v, i) =>
-      el('label', {}, el('input', { type: 'radio', name: 'category', value: v, defaultChecked: !i }), catTag(v)),
-    ),
-  );
   const catHint = () => ($('#ticketCatHint').textContent = S.panel.ticketCatHints[form.category.value]);
   $('#ticketCats').onchange = catHint;
-  catHint();
+  inLang(() => {
+    const was = form.category?.value; // the one picked in a half-written ticket
+    $('#ticketCats').replaceChildren(
+      ...Object.keys(S.panel.ticketCats).map((v, i) =>
+        el('label', {}, el('input', { type: 'radio', name: 'category', value: v, defaultChecked: !i }), catTag(v)),
+      ),
+    );
+    if (was) form.category.value = was;
+    catHint();
+    if (support.mode === 'ticket') renderThread();
+  });
   // The sound for a new reply: on unless switched off here.
   const sound = $('#ticketSound'),
     drawSound = () => {
@@ -324,8 +332,8 @@ function wireSupport() {
       sound.setAttribute('aria-pressed', on);
       sound.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="${on ? 'M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' : 'M16 9.5l5 5M21 9.5l-5 5'}"/></svg>`;
     };
-  Object.assign(sound, { title: S.panel.ticketSound, onclick: () => (remember.set(SOUND, remember.get(SOUND) === 'off' ? 'on' : 'off'), drawSound(), ding()) });
-  sound.setAttribute('aria-label', S.panel.ticketSound);
+  sound.onclick = () => (remember.set(SOUND, remember.get(SOUND) === 'off' ? 'on' : 'off'), drawSound(), ding());
+  inLang(() => sound.setAttribute('aria-label', (sound.title = S.panel.ticketSound)));
   drawSound();
   formShots = wireShots($('#ticketShots'), form.message);
   replyShots = wireShots($('#replyShots'), reply.message);

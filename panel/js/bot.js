@@ -213,7 +213,7 @@ async function botSave(body, closing) {
 
 function wireBot() {
   // "Connecting to TheJarchi" without its "…": the dots after it blink in turn (panel.css .bot-dots).
-  $('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '');
+  inLang(() => ($('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '')));
   wireTabs($('#botPage'), 'jarchi.botTab', () => (botTipSeen(), timersSeen()));
   $('#botOn').onchange = (e) =>
     api('POST', '/api/bot/on', { on: e.target.checked }).then(gotBot, (err) => {
@@ -227,4 +227,5 @@ function wireBot() {
       (err) => (toast(err.message, true), loadBot()),
     );
   $('#botModDone').onclick = () => api('POST', '/api/bot/modded').then(gotBot, (err) => toast(err.message, true));
+  inLang(renderBot);
 }

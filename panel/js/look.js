@@ -23,10 +23,17 @@ const remember = {
 // (help.js setLang), kept per page; until that's used it shows the app's, like every window. The live chat's has no
 // switch: always the app's (a language it kept before is ignored).
 const POP_LANG = ['luck', 'battle', 'clips'].includes(document.documentElement.dataset.pop ?? '') ? `jarchi.${document.documentElement.dataset.pop}Lang` : '';
-const OWN_LANG = POP_LANG && remember.get(POP_LANG);
-const FA = (OWN_LANG || remember.get('jarchi.lang')) === 'fa';
-document.documentElement.lang = FA ? 'fa' : 'en';
-document.documentElement.dir = FA ? 'rtl' : 'ltr';
+let OWN_LANG = POP_LANG && remember.get(POP_LANG);
+let FA = (OWN_LANG || remember.get('jarchi.lang')) === 'fa';
+// A language switch (help.js useLang) changes the page's words in place, never by a reload: a song, a clip or a draw on
+// this page goes on. inLang(draw) is for what's made once and has words in it: draw runs now, and again after each switch,
+// in the order they were given here. It must be fine to run twice, and leave players and what's typed or picked alone.
+const langDraws = [];
+const inLang = (draw) => {
+  langDraws.push(draw);
+  draw();
+};
+inLang(() => Object.assign(document.documentElement, { lang: FA ? 'fa' : 'en', dir: FA ? 'rtl' : 'ltr' }));
 // The panel's look, remembered in this browser: Dark (default) or Light (jarchi.theme, the top bar); on Appearance a color
 // theme (jarchi.palette), the text size (jarchi.size), the background art (jarchi.art) and Reduce animations
 // (jarchi.still: the art stays still). index.html puts them on <html>

@@ -202,7 +202,7 @@ function rewardEditor(r) {
     save.disabled = false;
   };
   const del = el('button', { className: 'danger', textContent: P.botCmdDelete });
-  twoClick(del, del, P.botCmdDelete, P.botCmdSure, () => {
+  twoClick(del, del, 'botCmdDelete', 'botCmdSure', () => {
     del.disabled = true;
     api('DELETE', `/api/rewards/${r.id}`).then(
       (st) => (d.close(), gotRewards(st)),
@@ -251,6 +251,7 @@ function wireRewards(socket) {
   socket.on('kickAccount', renderRewards); // connected, disconnected, or connected again
   window.addEventListener('focus', () => view === 'points' && loadRewards()); // back from Kick's page
   setInterval(renderRecentTimes, 60000);
+  inLang(renderRewards);
 }
 // "5 min. ago" goes on while the page is open.
 function renderRecentTimes() {

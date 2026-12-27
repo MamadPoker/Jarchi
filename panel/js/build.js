@@ -1,8 +1,6 @@
 // ---------- Build once ----------
 function build() {
-  document.documentElement.lang = S.lang;
-  document.documentElement.dir = S.dir;
-  document.title = S.panel.title;
+  inLang(() => (document.title = S.panel.title));
 
   // Sidebar: the pages.
   $$('.nav-item').forEach((b) => (b.onclick = () => select(b.dataset.view)));
@@ -26,38 +24,43 @@ function build() {
 
   // Alerts and Goals pages: their list (a goal goes in its platform's group). An alert's row also gets a swatch that
   // render() shows when it has its own theme, and the logo of its platform when it's from one platform only.
-  for (const [v, items] of Object.entries(LISTS())) {
-    for (const it of items) {
-      const sw = el('input', { type: 'checkbox', onchange: () => it.toggle(sw.checked) });
-      sw.setAttribute('aria-label', v === 'goal' ? goalName(it.key) : it.label);
-      const row = el(
-        'li',
-        { className: 'nav-row' },
-        el(
-          'button',
-          { className: 'nav-btn', onclick: () => select(v, it.key) },
-          v === 'goal' ? goalIcon(it.key) : typeIcon(it.key),
-          el('span', { className: 'label', textContent: it.label }),
-          ...(v === 'alert' ? [el('span', { className: 'swatch own', hidden: true }), platMarks(it.key)] : []),
-        ),
-        el('label', { className: 'switch' }, sw, el('span')),
-      );
-      row.dataset.key = it.key;
-      if (v === 'goal') {
-        row.dataset.goal = it.key; // its colour
-        row.append(goalCountRow(it.key));
+  inLang(() => {
+    $$('#alertList .nav-row, #goalList .nav-row').forEach((row) => row.remove());
+    for (const [v, items] of Object.entries(LISTS())) {
+      for (const it of items) {
+        const sw = el('input', { type: 'checkbox', onchange: () => it.toggle(sw.checked) });
+        sw.setAttribute('aria-label', v === 'goal' ? goalName(it.key) : it.label);
+        const row = el(
+          'li',
+          { className: 'nav-row' },
+          el(
+            'button',
+            { className: 'nav-btn', onclick: () => select(v, it.key) },
+            v === 'goal' ? goalIcon(it.key) : typeIcon(it.key),
+            el('span', { className: 'label', textContent: it.label }),
+            ...(v === 'alert' ? [el('span', { className: 'swatch own', hidden: true }), platMarks(it.key)] : []),
+          ),
+          el('label', { className: 'switch' }, sw, el('span')),
+        );
+        row.dataset.key = it.key;
+        if (v === 'goal') {
+          row.dataset.goal = it.key; // its colour
+          row.append(goalCountRow(it.key));
+        }
+        $(v === 'goal' ? `#goalList [data-platform=${goalPlatform(it.key)}]` : '#alertList').append(row);
       }
-      $(v === 'goal' ? `#goalList [data-platform=${goalPlatform(it.key)}]` : '#alertList').append(row);
     }
-  }
+  });
 
   // Alerts page: the main theme (opens the theme page), with a swatch per theme (render() outlines the current one).
-  $('#themeSwatches').append(
-    ...Object.entries(S.themes).map(([id, name]) => {
-      const sw = el('span', { className: `swatch sw-${id}`, title: name });
-      sw.dataset.theme = id;
-      return sw;
-    }),
+  inLang(() =>
+    $('#themeSwatches').replaceChildren(
+      ...Object.entries(S.themes).map(([id, name]) => {
+        const sw = el('span', { className: `swatch sw-${id}`, title: name });
+        sw.dataset.theme = id;
+        return sw;
+      }),
+    ),
   );
   $('#themeRow').onclick = () => select('theme');
   $('#themeBack').onclick = () => select('alert');
@@ -65,12 +68,14 @@ function build() {
   // Home: feed filters, View all (History, with the feed's filter), a test alert of any type, and the OBS links menu
   // (closes on a click elsewhere or Escape). History has the same filters.
   const filterChips = (box, pick) =>
-    box.append(
-      ...Object.keys(FEED_FILTERS).map((f) => {
-        const b = el('button', { textContent: S.panel.feedFilters[f], onclick: () => pick(f) });
-        b.dataset.filter = f;
-        return b;
-      }),
+    inLang(() =>
+      box.replaceChildren(
+        ...Object.keys(FEED_FILTERS).map((f) => {
+          const b = el('button', { textContent: S.panel.feedFilters[f], onclick: () => pick(f) });
+          b.dataset.filter = f;
+          return b;
+        }),
+      ),
     );
   filterChips($('#feedChips'), (f) => {
     feedFilter = f;
@@ -104,58 +109,61 @@ function build() {
   setInterval(renderConnWarn, 5000); // over 30 s now, and the time in it
   // Top bar: Kick / Twitch status opens Connections. Language (also on Appearance).
   $$('.plat').forEach((b) => (b.onclick = () => select('connections')));
-  $$('.lang button').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang));
-    b.onclick = () => setLang(b.dataset.lang);
-  });
-  $$('[name=lang]').forEach((r) => {
-    r.checked = r.value === S.lang;
-    r.onchange = () => setLang(r.value);
+  $$('.lang button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
+  $$('[name=lang]').forEach((r) => (r.onchange = () => setLang(r.value)));
+  inLang(() => {
+    $$('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang)));
+    $$('[name=lang]').forEach((r) => (r.checked = r.value === S.lang));
   });
 
   // Appearance: a card per color theme, with a mini panel in it, in that theme (applyLook()). Pointing at a card shows
   // the whole panel in its theme; only a click keeps it.
-  $('#palettes').append(
-    ...PALETTES.map((id) => {
-      const mini = el('span', { className: 'mini' }, el('i'), el('i'), el('i'));
-      mini.dataset.id = id;
-      if (id === 'system')
-        mini.insertAdjacentHTML(
-          'beforeend',
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
-        ); // a PC: Windows' color
-      return el(
-        'label',
-        { className: 'mode-card', onmouseenter: () => show(id), onmouseleave: () => show(palette()) },
-        el('input', { type: 'radio', name: 'palette', value: id, onchange: () => (setLook('jarchi.palette', id), toast(S.panel.saved)) }),
-        el(
-          'span',
-          { className: 'mode-body' },
-          mini,
-          el('span', { textContent: S.panel.palettes[id] }),
-          ...(id === 'system' ? [el('small', { textContent: S.panel.systemHint })] : []),
-        ),
-      );
-    }),
-  );
-  applyLook();
+  inLang(() => {
+    $('#palettes').replaceChildren(
+      ...PALETTES.map((id) => {
+        const mini = el('span', { className: 'mini' }, el('i'), el('i'), el('i'));
+        mini.dataset.id = id;
+        if (id === 'system')
+          mini.insertAdjacentHTML(
+            'beforeend',
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+          ); // a PC: Windows' color
+        return el(
+          'label',
+          { className: 'mode-card', onmouseenter: () => show(id), onmouseleave: () => show(palette()) },
+          el('input', { type: 'radio', name: 'palette', value: id, onchange: () => (setLook('jarchi.palette', id), toast(S.panel.saved)) }),
+          el(
+            'span',
+            { className: 'mode-body' },
+            mini,
+            el('span', { textContent: S.panel.palettes[id] }),
+            ...(id === 'system' ? [el('small', { textContent: S.panel.systemHint })] : []),
+          ),
+        );
+      }),
+    );
+    applyLook();
+  });
 
   // Guide: one button per topic.
-  $('#guideTopics').append(
-    ...Object.entries(S.guide.topics).map(([id, t]) => {
-      const b = el('button', {
-        textContent: t.title,
-        onclick: () => {
-          topic = id;
-          renderGuide();
-          const top = $('#guideBody').getBoundingClientRect().top;
-          if (top < 60) scrollBy(0, top - 80); // scrolled down a long topic: back to the new topic's start (below the top bar)
-        },
-      });
-      b.dataset.topic = id;
-      return b;
-    }),
-  );
+  inLang(() => {
+    $('#guideTopics').replaceChildren(
+      ...Object.entries(S.guide.topics).map(([id, t]) => {
+        const b = el('button', {
+          textContent: t.title,
+          onclick: () => {
+            topic = id;
+            renderGuide();
+            const top = $('#guideBody').getBoundingClientRect().top;
+            if (top < 60) scrollBy(0, top - 80); // scrolled down a long topic: back to the new topic's start (below the top bar)
+          },
+        });
+        b.dataset.topic = id;
+        return b;
+      }),
+    );
+    if (view === 'guide') renderGuide();
+  });
 
   // Theme page: a card per theme. Hover (or focus) previews it muted; click selects it and plays it with sound.
   for (const [id, name] of Object.entries(S.themes)) {
@@ -179,7 +187,7 @@ function build() {
         { className: 'tile-foot' },
         el('span', { className: `swatch sw-${id}` }),
         el('span', { className: 'tile-name', textContent: name }),
-        el('span', { className: 'selected-label', textContent: S.panel.selected }),
+        sayKey(el('span', { className: 'selected-label' }), 'selected'),
       ),
     );
     tile.dataset.theme = id;
@@ -205,7 +213,7 @@ function build() {
   // Alerts page: the main OBS link (every alert), and the selected alert's own (only that one; core/alerts.js).
   const obsUrl = `${location.origin}/widgets/alerts`;
   $('#obsUrl').value = obsUrl;
-  $('#copy').title = $('#copyType').title = S.panel.copyObsHint;
+  inLang(() => ($('#copy').title = $('#copyType').title = S.panel.copyObsHint));
   $('#copy').onclick = () => copyLink(obsUrl);
   $('#copyType').onclick = () => copyLink(`${obsUrl}/${cur}`);
 
@@ -240,7 +248,7 @@ function build() {
   // Font size: Auto (the biggest that fits) or Custom (the slider).
   $$('[name=alertSizeMode]').forEach((r) => (r.onchange = () => patchAlert(cur, { autoSize: r.value === 'auto' })));
   // Per-alert theme: "" = same as the main theme.
-  $('#alertTheme').append(new Option('', ''), ...Object.entries(S.themes).map(([id, name]) => new Option(name, id)));
+  inLang(() => $('#alertTheme').replaceChildren(new Option('', ''), ...Object.entries(S.themes).map(([id, name]) => new Option(name, id))));
   $('#alertTheme').onchange = (e) => patchAlert(cur, { theme: e.target.value || null });
   $$('.file', editor).forEach((row) =>
     wireFile(
@@ -273,12 +281,12 @@ function build() {
   $('#goalPlus').onclick = () => goalCount({ add: GOAL_STEP[curGoal] });
   $('#goalMinus').onclick = () => goalCount({ add: -GOAL_STEP[curGoal] });
   $('#goalCurrent').onchange = (e) => goalCount({ set: Math.max(0, Math.round(Number(e.target.value) || 0)) });
-  twoClick($('#goalZero'), $('#goalZero'), S.panel.goalZero, S.panel.confirmZero, () => goalCount({ set: 0 }));
+  twoClick($('#goalZero'), $('#goalZero'), 'goalZero', 'confirmZero', () => goalCount({ set: 0 }));
   $('#goalResetStyle').onclick = askReset(() => send('POST', `/api/goals/${curGoal}/reset-style`));
   $$('[name=goalSizeMode]').forEach((r) => (r.onchange = () => patchGoal(curGoal, { autoSize: r.value === 'auto' }))); // font size: Auto or Custom
   $('#kickSync').onchange = (e) => send('PATCH', '/api/settings', { kickGoalSync: e.target.checked });
   $$('.from-kick', goalEd).forEach((m) => (m.innerHTML = KICK_K)); // Target / Current: Kick's K (tooltip from data-title)
-  $('#goalCopy').title = S.panel.goalCopyHint;
+  inLang(() => ($('#goalCopy').title = S.panel.goalCopyHint));
   $('#goalCopy').onclick = () => copyLink(`${location.origin}/widgets/goal/${curGoal}`, S.panel.goalCopied);
   // Counts and chat status change on their own (events, connections), so follow them live.
   const socket = io();
@@ -305,11 +313,10 @@ function build() {
     render();
   });
   socket.on('settings', (s) => {
-    // the app's language switched (here or in another window): this one too, but not in the middle of a giveaway draw,
-    // nor a pop-out in a language of its own
-    if (s.lang !== S.lang && !lkRun && !OWN_LANG) return useLang(s.lang);
     // also changed by the server itself (a connected account fills its chat channel)
     settings = s;
+    // the app's language switched (here or in another window): this one too, but not a pop-out in a language of its own
+    if (s.lang !== S.lang && !OWN_LANG) useLang(s.lang);
     render();
   });
   socket.on('chatStatus', (st) => {
@@ -395,36 +402,37 @@ function build() {
     seenWidgets = s ?? [];
     if (view === 'home') renderHome();
   });
-  socket.on('alertQueue', (q) => {
-    queue = q;
-    renderQueue();
-  });
+  socket.on('alertQueue', gotQueue);
+  inLang(() => queue.list && renderQueue()); // (nothing from the server yet)
   $('#qPause').onclick = () => queueCall('POST', 'pause', { paused: !queue.paused });
   $('#qSkip').onclick = () => queueCall('POST', 'skip');
-  twoClick($('#qClear'), $('#qClear span'), S.panel.qClear, S.panel.qConfirmClear, () => queueCall('POST', 'clear').then((q) => q && toast(S.panel.qCleared)));
+  twoClick($('#qClear'), $('#qClear span'), 'qClear', 'qConfirmClear', () => queueCall('POST', 'clear').then((q) => q && toast(S.panel.qCleared)));
 
   // Chat page: the settings in their tabs, and the style gallery (a live thumbnail per style; a click starts the chat
   // from that style's look). Bars get wide, low thumbnails.
   const chatEd = $('main [data-view=chat]');
-  for (const [tab, boxes] of Object.entries(CHAT_TABS())) {
-    $(`#pane-c-${tab}`).append(
-      ...boxes.map(([title, controls]) =>
-        el('div', { className: 'box' }, el('h2', { textContent: S.panel[title] }), ...controls.map(([kind, f, o = {}]) => chatControl(kind, f, o))),
-      ),
+  inLang(() => {
+    for (const [tab, boxes] of Object.entries(CHAT_TABS())) {
+      $(`#pane-c-${tab}`).replaceChildren(
+        ...boxes.map(([title, controls]) =>
+          el('div', { className: 'box' }, el('h2', { textContent: S.panel[title] }), ...controls.map(([kind, f, o = {}]) => chatControl(kind, f, o))),
+        ),
+      );
+    }
+    $$('[data-f]', chatEd).forEach(
+      (inp) =>
+        (inp.onchange = () =>
+          patchChat({
+            [inp.dataset.f]: inp.type === 'number' ? Math.max(0, Math.round(Number(inp.value) || 0)) : valueOf(inp), // amounts: whole numbers
+          })),
     );
-  }
+    $$('input[type=range]', chatEd).forEach((inp) => (inp.oninput = () => showRange(inp)));
+    $$('[data-placeholder]').forEach((e) => (e.placeholder = S.panel[e.dataset.placeholder]));
+    $('#chatFxHint').textContent = ''; // about the last test
+  });
   wireTabs(chatEd, 'jarchi.chatTab', styleFxSeen);
   buildChatTiles();
   $$('[name=styleGroup]').forEach((r) => (r.onchange = () => showStyleGroup(r.value)));
-  $$('[data-f]', chatEd).forEach((inp) =>
-    inp.addEventListener('change', () =>
-      patchChat({
-        [inp.dataset.f]: inp.type === 'number' ? Math.max(0, Math.round(Number(inp.value) || 0)) : valueOf(inp), // amounts: whole numbers
-      }),
-    ),
-  );
-  $$('input[type=range]', chatEd).forEach((inp) => inp.addEventListener('input', () => showRange(inp)));
-  $$('[data-placeholder]').forEach((e) => (e.placeholder = S.panel[e.dataset.placeholder]));
   wireBg($('#chatPreviewBox'), 'chatPreviewBg', 'jarchi.chatPreviewBg');
   $('#chatReplay').onclick = () => $('#chatPreview').contentWindow?.postMessage({ replay: true }, location.origin);
   // Test messages. Effects and special lines that are off still get their message (Kicks and raids: none), just
@@ -455,11 +463,13 @@ function build() {
   $('#chatAllFx').onclick = () => sendTest('all');
   wireMenu($('#chatTestMore'), $('#chatTestMenu'));
   $('#chatResetStyle').onclick = askReset(() => send('POST', '/api/chat/reset-style', { chat: curChat }));
-  const [before, after] = S.panel.chatStyleHint.split('{mark}');
-  $('#chatStyleHint').replaceChildren(before, ownMark(), after);
+  inLang(() => {
+    const [before, after] = S.panel.chatStyleHint.split('{mark}');
+    $('#chatStyleHint').replaceChildren(before, ownMark(), after);
+    $('#chatCopy').title = S.panel.chatCopyHint;
+  });
   $('#chatResetOwn').onclick = askReset(() => send('POST', '/api/chat/reset-style', { own: true, chat: curChat })); // the shared settings stay
   $('#chatUndo').onclick = () => undoRedo('undo');
-  $('#chatCopy').title = S.panel.chatCopyHint;
   $('#chatCopy').onclick = () => copyLink(chatUrl(curChat), S.panel.chatCopied);
   // The chats' tabs: "+" adds the next chat (a copy of Chat 1) and opens it; rename; delete the selected one (click twice).
   $('#chatAdd').onclick = () => {
@@ -470,13 +480,13 @@ function build() {
     });
   };
   $('#chatRename').onclick = renameChat;
-  twoClick($('#chatDelete'), $('#chatDelete span'), '', S.panel.chatDeleteConfirm, () =>
+  twoClick($('#chatDelete'), $('#chatDelete span'), '', 'chatDeleteConfirm', () =>
     send('POST', '/api/chat/remove', { chat: curChat }).then(() => select('chat', 'chat')),
   );
   new ResizeObserver(() => {
     if (view === 'chat') fitChat();
   }).observe($('.chat-preview'));
-  renderStatus();
+  inLang(renderStatus);
 
   // Viewers page: [data-f] inputs save the widget's settings (Chart's minutes are numbers); the style picker (a live
   // thumbnail per style; a click starts from its look); the preview's link and Test (a made-up change of its number,
@@ -493,43 +503,48 @@ function build() {
     r.onchange = () => (remember.set('jarchi.viewersSource', r.value), select('viewers'));
   });
   $('#viewersTest').onclick = () => $('#viewersPreview').contentWindow?.postMessage({ test: true }, location.origin);
-  $('#viewersLinks').append(
-    ...VIEWER_SOURCES.map((p) => {
-      const logos = (p === 'total' ? ['kick', 'twitch'] : [p]).map((l) =>
-        el('img', { className: 'plat-logo', src: `/assets/platform-logos/${l}.svg`, alt: '' }),
-      );
-      const copy = el(
-        'button',
-        { title: S.panel.viewersCopyHint, onclick: () => copyLink(`${location.origin}/widgets/viewers/${p}`, S.panel.viewersCopied) },
-        el('span', { textContent: S.panel.copyObs }),
-      );
-      copy.insertAdjacentHTML('afterbegin', COPY_ICON);
-      const connect = el('button', {
-        className: 'ghost connect',
-        textContent: S.panel[p === 'kick' ? 'kcConnect' : 'twConnect'],
-        hidden: true,
-        onclick: () => select('connections'),
-      });
-      const row = el(
-        'li',
-        {},
-        el('span', { className: 'row' }, ...logos),
-        el('span', { className: 'stack' }, el('b', { textContent: p === 'total' ? S.panel.viewersTotal : S.platforms[p] }), el('small')),
-        connect,
-        copy,
-      );
-      row.dataset.source = p;
-      return row;
-    }),
+  inLang(() =>
+    $('#viewersLinks').replaceChildren(
+      ...VIEWER_SOURCES.map((p) => {
+        const logos = (p === 'total' ? ['kick', 'twitch'] : [p]).map((l) =>
+          el('img', { className: 'plat-logo', src: `/assets/platform-logos/${l}.svg`, alt: '' }),
+        );
+        const copy = el(
+          'button',
+          { title: S.panel.viewersCopyHint, onclick: () => copyLink(`${location.origin}/widgets/viewers/${p}`, S.panel.viewersCopied) },
+          el('span', { textContent: S.panel.copyObs }),
+        );
+        copy.insertAdjacentHTML('afterbegin', COPY_ICON);
+        const connect = el('button', {
+          className: 'ghost connect',
+          textContent: S.panel[p === 'kick' ? 'kcConnect' : 'twConnect'],
+          hidden: true,
+          onclick: () => select('connections'),
+        });
+        const row = el(
+          'li',
+          {},
+          el('span', { className: 'row' }, ...logos),
+          el('span', { className: 'stack' }, el('b', { textContent: p === 'total' ? S.panel.viewersTotal : S.platforms[p] }), el('small')),
+          connect,
+          copy,
+        );
+        row.dataset.source = p;
+        return row;
+      }),
+    ),
   );
 
   // Settings
   $('#showBadge').onchange = (e) => send('PATCH', '/api/settings', { showBadge: e.target.checked });
-  for (const [id, name] of Object.entries(S.platforms)) $('#testAs').append(new Option(name, id));
+  inLang(() => {
+    const was = $('#testAs').value; // the one picked
+    $('#testAs').replaceChildren(...Object.entries(S.platforms).map(([id, name]) => new Option(name, id, false, id === was)));
+  });
   const patchGlobal = (fields) => send('PATCH', '/api/settings', fields);
   $('#alertGap').onchange = (e) => patchGlobal({ alertGap: Number(e.target.value) });
   wireProxy();
-  twoClick($('#resetAll'), $('#resetAll'), S.panel.resetAll, S.panel.confirmResetAll, () => send('POST', '/api/reset'));
+  twoClick($('#resetAll'), $('#resetAll'), 'resetAll', 'confirmResetAll', () => send('POST', '/api/reset'));
   wireProfile();
   wireTour();
   wireUpdate();
@@ -549,17 +564,30 @@ function build() {
   wireRewards(socket);
   wireChatPop(socket);
 
-  $$('[data-i18n]').forEach((e) => (e.textContent = S.panel[e.dataset.i18n]));
-  const [madeA, madeB] = S.panel.madeWith.split('{heart}'); // About's "Made with ♥ by MamadPoker", the heart in gold
-  $('#madeWith').append(madeA, el('span', { className: 'heart', textContent: '♥' }), madeB, ' ', el('b', { textContent: 'MamadPoker' }));
+  // The style galleries' names (their thumbnails stay), and the lists drawn again only when what they show changes.
+  inLang(() => {
+    for (const [tiles, name] of [
+      ['.theme-tile', (id) => S.themes[id]],
+      ['.goal-tile', (id) => S.goalStyles[id]],
+      ['.chat-tile', styleName],
+      ['.viewers-tile', viewerStyleName],
+    ])
+      $$(tiles).forEach((t) => ($('.tile-name', t).firstChild.data = $('iframe', t).title = name(t.dataset.style ?? t.dataset.theme)));
+    tiersDrawn = chatTabsDrawn = '';
+  });
+  inLang(() => {
+    $$('[data-i18n]').forEach((e) => (e.textContent = S.panel[e.dataset.i18n]));
+    const [madeA, madeB] = S.panel.madeWith.split('{heart}'); // About's "Made with ♥ by MamadPoker", the heart in gold
+    $('#madeWith').replaceChildren(madeA, el('span', { className: 'heart', textContent: '♥' }), madeB, ' ', el('b', { textContent: 'MamadPoker' }));
+    $$('[data-title]').forEach((e) => e.setAttribute('aria-label', (e.title = S.panel[e.dataset.title])));
+    $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', S.panel[e.dataset.aria]));
+    $$('[data-help]').forEach(addHelp); // after data-i18n, which sets the labels' text
+    $$('input[type=text]:not([dir]), input[type=number]:not([dir])').forEach((i) => (i.dir = 'ltr')); // links, {user}, names, numbers
+  });
   $('#aboutPrivacy').onclick = () => showPrivacy();
   $$('input[name=privacyLang]').forEach((r) => (r.onchange = () => renderPrivacy(r.value)));
   $$('input[name=newsLang]').forEach((r) => (r.onchange = () => renderNews(r.value)));
   $('#privacyCheck').onchange = (e) => ($('#privacyOk').disabled = !e.target.checked);
-  $$('[data-title]').forEach((e) => e.setAttribute('aria-label', (e.title = S.panel[e.dataset.title])));
-  $$('[data-aria]').forEach((e) => e.setAttribute('aria-label', S.panel[e.dataset.aria]));
-  $$('[data-help]').forEach(addHelp); // after data-i18n, which sets the labels' text
-  $$('input[type=text]:not([dir]), input[type=number]:not([dir])').forEach((i) => (i.dir = 'ltr')); // links, {user}, names, numbers
   wireHelp();
 }
 

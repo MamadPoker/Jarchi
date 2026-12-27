@@ -10,8 +10,11 @@ let pay = { state: 'none' },
   payLink;
 const DAY_MS = 86400000,
   NEW_MS = 15 * 60 * 1000;
-const days = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'day', unitDisplay: 'long' }),
+let days, hours;
+inLang(() => {
+  days = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'day', unitDisplay: 'long' });
   hours = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'hour', unitDisplay: 'long' });
+});
 const TX = { bep20: ['BEP20', 'https://bscscan.com/tx/'], trc20: ['TRC20', 'https://tronscan.org/#/transaction/'] };
 const marked = (s, tag) => s.split('*').map((part, i) => (i % 2 ? el(tag, { textContent: part }) : part)); // *these words* in <tag>
 const usdt = (a) => el('bdi', { textContent: `${a} USDT` });
@@ -303,8 +306,11 @@ function openCryptoAsk() {
 }
 function wireCrypto() {
   wireCoin();
-  $('#cryptoHeroText').append(...marked(S.panel.cryptoHeroText, 'b'));
-  $('#cryptoTerms').append(...S.panel.cryptoTerms.map((t) => el('li', {}, ...marked(t, 'u'))));
+  inLang(() => {
+    $('#cryptoHeroText').replaceChildren(...marked(S.panel.cryptoHeroText, 'b'));
+    $('#cryptoTerms').replaceChildren(...S.panel.cryptoTerms.map((t) => el('li', {}, ...marked(t, 'u'))));
+    $('#cryptoPop').title = S.panel.cryptoPopOutHint;
+  });
   $('#cryptoRequest').onclick = openCryptoAsk;
   $('#cryptoAgree').onchange = (e) => ($('#cryptoSend').disabled = !e.target.checked);
   $$('#cryptoAsk [data-close]').forEach((b) => (b.onclick = () => $('#cryptoAsk').close()));
@@ -327,7 +333,6 @@ function wireCrypto() {
   };
   $('#cryptoOpenAgain').onclick = () => window.open(payLink, '_blank', 'noopener');
   $('#cryptoCopy').onclick = () => copyLink(pay.page, S.panel.cryptoLinkCopied);
-  $('#cryptoPop').title = S.panel.cryptoPopOutHint;
   $('#cryptoPop').onclick = () => window.open('/crypto-popout.html', 'jarchiDonations', 'popup,width=380,height=600');
   $('#cryptoMore').onclick = () => loadDonations(true);
   // A change (an address is set) starts working 24 hours after it's saved on Jarchi Pay: said before the link opens.
@@ -375,6 +380,7 @@ function wireCrypto() {
   wireCryptoAlerts();
   wireCryptoPage();
   wireCryptoHello();
+  inLang(() => view === 'donations' && renderCrypto());
 }
 
 // ---------- The gateway approved: a welcome and a tour, once ----------

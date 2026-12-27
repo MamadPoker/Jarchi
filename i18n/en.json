@@ -1567,7 +1567,7 @@
       "textSize": "Makes the whole panel bigger or smaller: text, buttons and spacing. Only this panel changes, in this browser.",
       "bgArt": "Faint, blurred icons float behind the panel and slowly drift out of the mouse's way. With a Kick or Twitch channel set (Chat page), your own profile pictures float there too, with a ring in the platform's color. The sidebar, top bar and cards become a little see-through. Turn it off for a plain background. Only this panel changes, in this browser.",
       "reduceMotion": "Stops the background art moving: the icons and pictures stay where they are instead of drifting and moving out of the mouse's way. Less work for your PC and its graphics card while you stream or play. The art also stays still when Windows' animation effects are off (**Settings → Accessibility → Visual effects**). Only this panel changes, in this browser.",
-      "language": "The panel's language. The page reloads and comes back here. The text of your widgets in OBS doesn't change."
+      "language": "The panel's language. Only the words change; a song or anything else that's running goes on. The text of your widgets in OBS doesn't change."
     },
     "alert": {
       "look": "**Kick gift** shows Kick's own picture of the gift with Kick-style text. **Use theme** shows it like the other alerts.",

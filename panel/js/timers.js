@@ -203,7 +203,7 @@ function timerEditor(t) {
     save.disabled = false;
   };
   const del = el('button', { className: 'danger', textContent: P.botCmdDelete });
-  twoClick(del, del, P.botCmdDelete, P.botCmdSure, () =>
+  twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/timers/${t.id}`).then(
       (l) => (d.close(), gotTimers(l)),
       (err) => toast(err.message, true),
@@ -245,4 +245,5 @@ function timerEditor(t) {
 function wireTimers(socket) {
   $('#timerAdd').onclick = () => timerEditor();
   socket.on('botTimers', gotTimers);
+  inLang(renderTimers);
 }

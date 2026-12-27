@@ -16,7 +16,8 @@ async function open() {
     calls = [],
     els = {},
     listeners = {},
-    on = {};
+    on = {},
+    langDraws = [];
   const el = () => ({
     style: { setProperty() {} },
     classList: { toggle() {} },
@@ -50,6 +51,7 @@ async function open() {
     btClock: String,
     lkIco: el,
     twoClick() {},
+    inLang: (draw) => (langDraws.push(draw), draw()),
     toast: assert.fail,
     addEventListener: (type, f) => (listeners[type] ??= []).push(f),
     api: async (method, url, body) => {
@@ -72,7 +74,20 @@ async function open() {
   };
   const drag = (v) => (($('#srVol').value = String(v)), $('#srVol').oninput());
   const letGo = () => listeners.pointerup.forEach((f) => f());
-  return { told, calls, server, heard, press, drag, letGo, button: () => $('#srPP').textContent, push: () => on.songrequest(state()) };
+  return {
+    told,
+    calls,
+    server,
+    heard,
+    press,
+    drag,
+    letGo,
+    button: () => $('#srPP').textContent,
+    push: () => on.songrequest(state()),
+    page,
+    frame: () => $('#srFrame'),
+    langDraws,
+  };
 }
 const pauses = (p) => p.told.some((m) => m.pause);
 const plays = (p) => p.told.some((m) => m.play);
@@ -139,4 +154,22 @@ test('loading is not paused: the button stays as it is', async () => {
   const p = await open();
   p.heard({ playing: false, paused: false });
   assert.equal(p.button(), 'Pause');
+});
+
+test('a language switch changes the words and leaves the song alone', async () => {
+  const p = await open();
+  const { src } = p.frame();
+  assert.ok(src);
+  let loads = 0;
+  Object.defineProperty(p.frame(), 'src', {
+    get: () => src,
+    set: () => {
+      loads++;
+    },
+  }); // the same address again would restart it too
+  p.told.length = p.calls.length = 0;
+  p.page.S.panel = { ...p.page.S.panel, srPause: 'مکث', srPlay: 'پخش' };
+  p.langDraws.forEach((draw) => draw());
+  assert.equal(p.button(), 'مکث');
+  assert.deepEqual([loads, p.told, p.calls], [0, [], []]);
 });
