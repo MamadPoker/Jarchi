@@ -390,6 +390,16 @@ function build() {
     if (view === 'home') renderHome();
     if (view === 'events') renderHistory();
   });
+  // A channel points redemption, new or answered now: its line, at its own time (as core/alerts.js keeps it).
+  socket.on('redemption', (ev) => {
+    const list = hist.list,
+      i = list.findIndex((e) => e.id === ev.id),
+      at = list.findIndex((e) => e.time <= ev.time);
+    if (i >= 0) list[i] = ev;
+    else list.splice(at < 0 ? list.length : at, 0, ev);
+    if (view === 'home') renderHome();
+    if (view === 'events') renderHistory();
+  });
   socket.on('chat', (m) => {
     if (!m.test && m.kind !== 'event') $('#statChat').textContent = fmt(++home.today.chat);
   }); // Kicks / raid lines aren't messages

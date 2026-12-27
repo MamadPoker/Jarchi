@@ -569,6 +569,20 @@ test('undo / redo: the last 5 settings changes; a replaced file stays while a st
   assert.deepEqual([s.canUndo, (await step('undo')).status, (await step('redo')).status, has(b)], [false, 409, 409, false]);
 });
 
+test("Channel points on stream: a reward's file by its real type, only https links, and its own OBS page", async () => {
+  const file = (kind, buf, headers) => call('POST', `/api/rewards/files/${kind}`, buf, { 'content-type': 'application/octet-stream', ...headers });
+  const res = await file('sound', Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'), { 'x-filename': encodeURIComponent('بوق.wav') });
+  const saved = await res.json();
+  assert.equal(saved.name, 'بوق.wav');
+  assert.equal((await fetch(`${base}/uploads/${saved.file}`)).headers.get('x-content-type-options'), 'nosniff');
+  const error = async (r) => [(await r).status, (await (await r).json()).error];
+  assert.deepEqual(await error(file('image', Buffer.from('<script>1</script>'))), [400, 'bad_type']);
+  assert.deepEqual(await error(file('image', Buffer.alloc(11 * 1024 * 1024))), [413, 'too_large']);
+  assert.deepEqual(await error(file('image', undefined, { 'x-link': 'http://127.0.0.1:9/a.gif' })), [400, 'link_https']);
+  assert.deepEqual(await error(call('PUT', '/api/rewards/K1/show', { show: null })), [400, 'reward_off'], 'no Kick account');
+  assert.match(await (await fetch(`${base}/widgets/points`)).text(), /points\.js/);
+});
+
 test('Custom CSS is gone: no widget has it, and a change that sends it is refused', async () => {
   const s = await (await call('GET', '/api/settings')).json();
   assert.ok(![s.alerts.sub, s.goals.subs, s.chat, s.viewers].some((o) => 'customCss' in o));

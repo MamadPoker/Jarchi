@@ -3552,6 +3552,39 @@ main {
   color: var(--muted);
   font-size: 12.5px;
 }
+.rw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* The editor's "On stream" part, and its Preview (the widget itself) */
+.rw-stream {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.rw-stream .lk-sub {
+  margin: 4px 0 0;
+}
+.rw-stream .fname {
+  color: var(--muted);
+  font-size: 13px;
+}
+.rw-preview {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 10px;
+  background: var(--preview-dark);
+  color-scheme: light; /* the widget's scheme, or Chrome paints the iframe opaque white */
+}
+.pill.gold {
+  border-color: var(--gold-line);
+  color: var(--gold-text);
+}
 .lk-sub:is(.rw-hint) {
   margin: 10px 0 0;
 }
@@ -6723,6 +6756,9 @@ dialog.crypto-hello {
 }
 #cryptoLookDone {
   margin-inline-start: auto;
+}
+[data-key='reward'] {
+  --dot: var(--gold);
 }
 [data-key='crypto'] {
   --dot: var(--gold);

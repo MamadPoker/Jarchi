@@ -50,8 +50,8 @@ async function shrinkOld() {
   if (done) fs.writeFileSync(SHRUNK, 'Uploads from before the 512 px rule were shrunk. Delete this file to check them again.\n');
 }
 
-// GET a link, 10 MB at most -> { buf, type, url } (url: where it ended up after redirects).
-async function get(url) {
+// GET a link, 10 MB at most -> { buf, type, url } (url: where it ended up after redirects). secure: that has to be https too.
+async function get(url, secure = false) {
   let res;
   try {
     res = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) });
@@ -59,6 +59,10 @@ async function get(url) {
     throw bad('link_failed');
   }
   if (!res.ok) throw bad('link_failed');
+  if (secure && !res.url.startsWith('https:')) {
+    res.body?.cancel().catch(() => {});
+    throw bad('link_https');
+  }
   if (Number(res.headers.get('content-length')) > MAX_BYTES) {
     res.body?.cancel().catch(() => {});
     throw bad('too_large');
@@ -96,18 +100,25 @@ function tenor(url, html) {
 }
 
 // A link -> { buf, name }. Errors: bad_link (not a web address), link_failed, too_large, not_media (a page, or a file
-// that isn't an image, GIF, video or sound).
-async function download(link) {
+// that isn't an image, GIF, video or sound). direct (channel points rewards): only an https link to the file itself, so no
+// http (link_https) and no Giphy or Tenor pages (not_file).
+async function download(link, { direct = false } = {}) {
   let url;
   try {
     url = new URL(link);
   } catch {}
   if (!url || !/^https?:$/.test(url.protocol)) throw bad('bad_link');
+  if (direct && url.protocol !== 'https:') throw bad('link_https');
   let name;
   try {
     name = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '');
   } catch {}
   name ||= url.hostname;
+  if (direct) {
+    const { buf } = await get(url, true);
+    if (!sniff(buf)) throw bad('not_file');
+    return { buf, name };
+  }
   let files = giphy(url);
   if (!files) {
     const got = await get(url);

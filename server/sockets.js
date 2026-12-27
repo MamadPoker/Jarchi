@@ -27,7 +27,7 @@ const strings = require('../i18n/en.json');
 
 module.exports = function sockets({ io, view, changed, DEV }) {
   // Widget pages open right now, in OBS or a browser (the panel's previews don't count): the Home page's green dots.
-  const WIDGETS = ['alerts', 'alerts-crypto', ...settings.CHATS, ...settings.GOAL_IDS, 'viewers-kick', 'viewers-twitch', 'viewers-total'];
+  const WIDGETS = ['alerts', 'alerts-crypto', ...settings.CHATS, ...settings.GOAL_IDS, 'viewers-kick', 'viewers-twitch', 'viewers-total', 'points'];
   // seen: every widget link ever opened, kept (data/widgets.json): Home lists a Viewer count link only once it's in use.
   const open = Object.fromEntries(WIDGETS.map((w) => [w, 0]));
   const SEEN_FILE = path.join(DATA_DIR, 'widgets.json');
@@ -62,19 +62,21 @@ module.exports = function sockets({ io, view, changed, DEV }) {
     });
     if (DEV && release.latest()) socket.emit('devUpdate', release.latest()); // a newer Jarchi than this source copy (core/release.js)
     // The alerts overlay joins to get alerts from the queue (the panel's previews don't): the main link, or one type's own
-    // or the crypto alerts' (its lane in core/alerts). The Home page counts the main link and the crypto one.
+    // or the crypto alerts' or the channel points rewards' (its lane in core/alerts). The Home page counts the main link and
+    // those two.
     socket.once('alertsJoin', (only) => {
-      const lane = TYPES.includes(only) || only === 'crypto' ? only : 'all';
+      const lane = [...TYPES, 'crypto', 'points'].includes(only) ? only : 'all';
       socket.join(['alerts', `alerts:${lane}`]);
       alertQueue.join((now) => socket.emit('alert', now), lane);
       socket.once('disconnect', () => alertQueue.leave(lane));
       if (lane === 'all') opened(socket, 'alerts');
       else if (lane === 'crypto') opened(socket, 'alerts-crypto');
+      else if (lane === 'points') opened(socket, 'points');
       socket.on('alertShown', (r) => alertQueue.shown(r, socket.conn.transport.name)); // alert timing line
       // In OBS: its Browser Source's size (on connect, and when it changes). A new one goes to the panel's preview.
       socket.on('obsSize', (s) => settings.setObsSize(s) && io.emit('obsSize', settings.obsSize()));
     });
-    socket.once('widgetJoin', (w) => WIDGETS.includes(w) && !w.startsWith('alerts') && opened(socket, w)); // a chat, a goal (alerts: alertsJoin)
+    socket.once('widgetJoin', (w) => WIDGETS.includes(w) && !w.startsWith('alerts') && w !== 'points' && opened(socket, w)); // a chat, a goal (alerts and points: alertsJoin)
     // A viewers page (OBS or the panel's preview): the counts are asked while one is open (core/viewers.js).
     socket.once('viewersJoin', () => {
       socket.join('viewers');
@@ -111,6 +113,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   alertQueue.events.on('play', (a, lane) => io.to(`alerts:${lane}`).emit('alert', a));
   alertQueue.events.on('skip', (id) => io.to('alerts').emit('alertSkip', id));
   alertQueue.events.on('state', (st) => io.emit('alertQueue', st));
+  alertQueue.events.on('redemption', (ev) => io.emit('redemption', ev)); // new on the feed, or answered (to the History pop-out too)
   // Every count change goes to widgets and the panel; the second argument names a goal that just hit its target.
   goals.events.on('change', (reached) => io.emit('goals', goals.all(), reached));
   goals.events.on('kick', (list) => io.emit('kickGoals', list)); // Home's Kick tab

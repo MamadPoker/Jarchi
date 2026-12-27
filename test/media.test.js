@@ -83,6 +83,21 @@ test('links: a file, Giphy and Tenor pages, and what fails', async () => {
   await assert.rejects(media.download('not a link'), { code: 'bad_link' });
 });
 
+test('direct links (channel points rewards): https only, to the file itself, also after a redirect', async () => {
+  const direct = (url) => media.download(url, { direct: true });
+  web['https://example.com/ok.gif'] = [GIF, { 'content-type': 'text/html' }];
+  assert.deepEqual(await direct('https://example.com/ok.gif'), { buf: GIF, name: 'ok.gif' }, 'by its bytes');
+  web['http://example.com/ok.gif'] = [GIF];
+  await assert.rejects(direct('http://example.com/ok.gif'), { code: 'link_https' });
+  await assert.rejects(direct('https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S'), { code: 'link_failed' }, 'the page itself is asked for, not its GIF');
+  await assert.rejects(direct('https://tenor.com/view/cat-cute-gif-26060295'), { code: 'not_file' });
+  await assert.rejects(direct('javascript:alert(1)'), { code: 'bad_link' });
+  const mocked = global.fetch;
+  global.fetch = async () => mocked('http://example.com/ok.gif'); // the https link sent on to http
+  await assert.rejects(direct('https://example.com/moved.gif'), { code: 'link_https' });
+  global.fetch = mocked;
+});
+
 test('shrinkOld: uploads from before the 512 px rule shrink once, under the same names; small and broken ones stay', async () => {
   const { DATA_DIR, UPLOADS_DIR } = require('../core/config');
   const put = (name, buf) => fs.writeFileSync(path.join(UPLOADS_DIR, name), buf);

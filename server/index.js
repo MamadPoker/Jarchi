@@ -64,17 +64,22 @@ const fileName = (req) => {
   }
 };
 const raw = express.raw({ type: () => true, limit: media.MAX_BYTES });
-// A widget's file: the request's body, or (x-link header: "Paste a link") the file at that link, downloaded once. Either
-// way at most 10 MB, and an image or GIF over 512 px is shrunk (core/media.js) before save(params, buf, name) keeps it.
+// A file for a widget: the request's body, or (x-link header: "Paste a link") the file at that link, downloaded once. Either
+// way at most 10 MB, and an image or GIF over 512 px is shrunk (core/media.js). opts: media.download()'s.
+async function received(req, opts) {
+  const { buf, name } = req.get('x-link') ? await media.download(req.get('x-link'), opts) : { buf: req.body, name: fileName(req) };
+  return { buf: await media.shrink(buf), name };
+}
+// One that goes in the settings: save(params, buf, name) keeps it.
 const upload = (save) => [
   raw,
   async (req, res) => {
-    const { buf, name } = req.get('x-link') ? await media.download(req.get('x-link')) : { buf: req.body, name: fileName(req) };
-    res.json(changed(save(req.params, await media.shrink(buf), name)));
+    const { buf, name } = await received(req);
+    res.json(changed(save(req.params, buf, name)));
   },
 ];
 
-const ctx = { io, view, changed, raw, upload, fileName, reconnect, DEV, ROOT };
+const ctx = { io, view, changed, raw, received, upload, fileName, reconnect, DEV, ROOT };
 // The same order as ever: every /api route, then what OBS loads (widgets.js ends with the panel's static files).
 for (const routes of [
   'settings',
