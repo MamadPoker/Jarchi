@@ -825,28 +825,24 @@
               </div>
             </div>
             <div id="rwPage" class="rw-page" hidden>
-              <div class="page-head">
-                <label class="lk-tg sr-on"
-                  ><span class="switch"><input id="rwMain" type="checkbox" /><span></span></span
-                  ><span><span data-i18n="rwMain"></span><small data-i18n="rwMainHint"></small></span
+              <div class="lk-card rw-head">
+                <h2 id="rwHead" data-i18n="rwMain"></h2>
+                <label class="switch" data-title="rwMainHint"
+                  ><input id="rwMain" type="checkbox" aria-labelledby="rwHead" aria-describedby="rwMainSays" /><span></span
                 ></label>
+                <button id="rwAdd" class="primary" data-i18n="rwAdd"></button>
+                <p id="rwMainSays" class="lk-sub" role="status"></p>
               </div>
-              <p id="rwMainOff" class="q-notice" role="status" data-i18n="rwMainOff" hidden></p>
-              <div class="lk-card">
-                <div class="cmd-head">
-                  <div>
-                    <h2 data-i18n="rwTitle"></h2>
-                    <p class="lk-sub" data-i18n="rwHint"></p>
-                  </div>
-                  <button id="rwAdd" class="primary" data-i18n="rwAdd"></button>
-                </div>
-                <p id="rwError" class="bot-why" role="alert" hidden></p>
-                <p id="rwNoTwitch" class="lk-sub rw-hint" hidden></p>
-                <p id="rwLoading" class="cmd-empty" data-i18n="rwLoading"></p>
-                <p id="rwEmpty" class="cmd-empty" data-i18n="rwEmpty" hidden></p>
-                <ol id="rwList" class="bot-list"></ol>
-                <p class="lk-sub cmd-list-hint rw-hint" data-i18n="rwClosed"></p>
+              <div id="rwBar" class="rw-bar" hidden>
+                <div id="rwFrom" class="filters"></div>
+                <input id="rwFind" type="search" data-placeholder="rwFind" data-aria="rwFind" />
               </div>
+              <p id="rwError" class="bot-why" role="alert" hidden></p>
+              <p id="rwNoTwitch" class="lk-sub" hidden></p>
+              <p id="rwLoading" class="cmd-empty" data-i18n="rwLoading"></p>
+              <p id="rwEmpty" class="cmd-empty" data-i18n="rwEmpty" hidden></p>
+              <p id="rwNotHere" class="cmd-empty" role="status" data-i18n="rwNotHere" hidden></p>
+              <div id="rwList" class="rw-list"></div>
               <!-- What rewards show on stream: an OBS link of their own (widgets/points), so only the scenes with it show them. -->
               <div class="lk-card">
                 <h2 data-i18n="rwObs"></h2>
