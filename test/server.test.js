@@ -581,6 +581,7 @@ test("Channel points on stream: a reward's file by its real type, only https lin
   assert.deepEqual(await error(file('image', undefined, { 'x-link': 'http://127.0.0.1:9/a.gif' })), [400, 'link_https']);
   assert.deepEqual(await error(call('PUT', '/api/rewards/K1/show', { show: null })), [400, 'reward_off'], 'no Kick account');
   assert.match(await (await fetch(`${base}/widgets/points`)).text(), /points\.js/);
+  assert.deepEqual(await (await call('POST', '/api/rewards/skip')).json(), { now: null, waiting: 0, open: false });
 });
 
 test('Custom CSS is gone: no widget has it, and a change that sends it is refused', async () => {

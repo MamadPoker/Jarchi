@@ -21,6 +21,7 @@ const songRequest = require('../core/songrequest');
 const commands = require('../core/commands');
 const timers = require('../core/timers');
 const rewards = require('../core/rewards');
+const rewardQueue = require('../core/rewardqueue');
 const vpn = require('../core/vpn');
 const release = require('../core/release');
 const strings = require('../i18n/en.json');
@@ -59,24 +60,29 @@ module.exports = function sockets({ io, view, changed, DEV }) {
       socket.join('panel');
       socket.emit('teamMessages', messages.list());
       socket.emit('crypto', pay.now());
+      socket.emit('rewardQueue', rewardQueue.state());
     });
     if (DEV && release.latest()) socket.emit('devUpdate', release.latest()); // a newer Jarchi than this source copy (core/release.js)
     // The alerts overlay joins to get alerts from the queue (the panel's previews don't): the main link, or one type's own
-    // or the crypto alerts' or the channel points rewards' (its lane in core/alerts). The Home page counts the main link and
-    // those two.
+    // or the crypto alerts' (its lane in core/alerts). The Home page counts the main link and the crypto one.
     socket.once('alertsJoin', (only) => {
-      const lane = [...TYPES, 'crypto', 'points'].includes(only) ? only : 'all';
+      const lane = [...TYPES, 'crypto'].includes(only) ? only : 'all';
       socket.join(['alerts', `alerts:${lane}`]);
       alertQueue.join((now) => socket.emit('alert', now), lane);
       socket.once('disconnect', () => alertQueue.leave(lane));
       if (lane === 'all') opened(socket, 'alerts');
       else if (lane === 'crypto') opened(socket, 'alerts-crypto');
-      else if (lane === 'points') opened(socket, 'points');
       socket.on('alertShown', (r) => alertQueue.shown(r, socket.conn.transport.name)); // alert timing line
       // In OBS: its Browser Source's size (on connect, and when it changes). A new one goes to the panel's preview.
       socket.on('obsSize', (s) => settings.setObsSize(s) && io.emit('obsSize', settings.obsSize()));
     });
-    socket.once('widgetJoin', (w) => WIDGETS.includes(w) && !w.startsWith('alerts') && w !== 'points' && opened(socket, w)); // a chat, a goal (alerts and points: alertsJoin)
+    socket.once('widgetJoin', (w) => WIDGETS.includes(w) && !w.startsWith('alerts') && opened(socket, w)); // a chat, a goal (alerts: alertsJoin)
+    // The channel points link: rewards from their own queue.
+    socket.once('pointsJoin', () => {
+      socket.join('points');
+      rewardQueue.join((now) => socket.emit('reward', now));
+      socket.once('disconnect', rewardQueue.leave);
+    });
     // A viewers page (OBS or the panel's preview): the counts are asked while one is open (core/viewers.js).
     socket.once('viewersJoin', () => {
       socket.join('viewers');
@@ -149,6 +155,9 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   commands.events.on('change', (list) => io.to('panel').emit('botCommands', list)); // saved, switched, or an unsafe link found when one is used
   commands.events.on('builtins', (b) => io.to('panel').emit('botBuiltins', b));
   timers.events.on('change', (list) => io.to('panel').emit('botTimers', list));
+  rewardQueue.events.on('play', (r) => io.to('points').emit('reward', r));
+  rewardQueue.events.on('skip', (id) => io.to('points').emit('rewardSkip', id));
+  rewardQueue.events.on('state', (st) => io.to('panel').emit('rewardQueue', st));
   rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };

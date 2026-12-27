@@ -1,9 +1,11 @@
 // ---------- Channel points (core/rewards.js: the channel's Kick rewards) ----------
 // One list of every reward: the ones Jarchi made with a switch and Edit (#rewardDialog; Delete is in it), the ones made on
 // Kick with a button to Kick's own page and one for what they show on stream, the only part of them Jarchi keeps. Under it,
-// the OBS link that plays what rewards show (widgets/points), and who redeemed what, the ones that wait for the streamer
-// first. An old Kick login: only the gold "connect Kick again" bar (js/connections.js); none: a button to connect.
+// the OBS link that plays what rewards show (widgets/points), the one on stream now with Skip, and who redeemed what, the
+// ones that wait for the streamer first. An old Kick login: only the gold "connect Kick again" bar (js/connections.js);
+// none: a button to connect.
 let rewards = null; // core/rewards.js state(): { rewards: [{ id, title, cost, color, on, mine, show, wait, waiting, auto }] | null, recent, error }
+let rewardQueue = null; // core/rewardqueue.js state(): { now: { id, type, user, title, amount } | null, waiting, open }
 const pointsUrl = () => `${location.origin}/widgets/points`;
 const KICK_REWARDS = 'https://dashboard.kick.com/channel/community/channel-points';
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
@@ -36,6 +38,21 @@ function renderRewards() {
   $('#rwList').replaceChildren(...(list ?? []).map(rewardRow));
   renderRecent();
   $('#rwNone').hidden = recent.length > 0;
+}
+function gotRewardQueue(q) {
+  rewardQueue = q;
+  renderRewardQueue();
+}
+function renderRewardQueue() {
+  if (!rewardQueue) return;
+  const { now, waiting, open } = rewardQueue,
+    count = $('#rwWaiting');
+  $('#rwNow').replaceChildren(now ? alertRow(now) : el('p', { className: 'q-empty', textContent: S.panel.rwIdle }));
+  $('#rwSkip').disabled = !now;
+  count.hidden = !waiting;
+  count.textContent = fd(waiting);
+  count.ariaLabel = tpl(S.panel.rwQueued, { n: fd(waiting) });
+  $('#rwNoObs').hidden = open || !waiting;
 }
 const rwYours = (r) => !!r.yours && r.status === 'pending'; // waits for the streamer
 // All that wait, then the last ones.
@@ -143,17 +160,25 @@ function redemptionRow(r) {
   );
 }
 
-// How long a sound plays (ms), as this browser reads it: that's how long its reward is on stream.
-const soundMs = (file) =>
+// How long a sound or a video plays (ms), as this browser reads it. A recording may not say (Infinity): going to its end tells.
+const lengthOf = (tag, file) =>
   new Promise((ok, no) => {
-    const a = new Audio(`/uploads/${encodeURIComponent(file)}`),
+    const av = el(tag, { muted: true }),
       broken = () => no(new Error(S.errors.bad_file));
-    a.onloadedmetadata = () => (a.duration > 0 && a.duration < Infinity ? ok(Math.ceil(a.duration * 1000)) : broken());
-    a.onerror = broken;
+    av.ondurationchange = () => {
+      if (av.duration === Infinity) av.currentTime = 1e9;
+      else if (av.duration > 0) ok(Math.ceil(av.duration * 1000));
+      else if (av.duration === 0) broken();
+    };
+    av.onerror = broken;
+    setTimeout(broken, 15000); // one that never says
+    av.src = `/uploads/${encodeURIComponent(file)}`;
   });
-// The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional. A file is on this PC as
-// soon as it's picked (a link's too), so Preview plays it as OBS will, in the widget itself; the reward gets it at Save.
-// busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), stop() }
+// The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional, and how long they're on
+// (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's picked (a link's too), so
+// Preview plays it as OBS will, in the widget itself; the reward gets it at Save.
+// busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
+// seconds' box), stop() }
 function rewardStream(r, busy) {
   const P = S.panel,
     show = { image: r?.show?.media ?? null, sound: r?.show?.sound ?? null };
@@ -166,13 +191,45 @@ function rewardStream(r, busy) {
   volume.oninput = level;
   level();
   const loud = el('label', { className: 'field' }, el('span', {}, `${P.volume} `, out), volume);
-  const value = () => (show.image || show.sound ? { media: show.image, sound: show.sound, volume: Number(volume.value) } : null);
+
+  // Show for. seconds: 0 is Auto, null a box without a number.
+  const was = r?.show?.seconds ?? 0,
+    typed = el('input', {
+      className: 'on',
+      type: 'number',
+      required: true,
+      min: 1,
+      max: 60,
+      step: 1,
+      value: was || 5,
+      ariaLabel: `${P.rwShowFor}: ${P.rwShowSec}`,
+    }),
+    unit = el('small', { textContent: P.rwShowSec }), // not a span: those are chips here
+    how = el('p', { className: 'lk-sub rw-hint' });
+  const [auto, custom] = [!was, !!was].map((checked) => el('input', { type: 'radio', name: 'rw-show', checked }));
+  const seconds = () => (auto.checked ? 0 : Number(typed.value) || null);
+  const length = el(
+    'div',
+    {},
+    el('span', { className: 'lk-l', textContent: P.rwShowFor }),
+    el(
+      'div',
+      { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwShowFor },
+      el('label', {}, auto, el('span', { textContent: P.rwShowAuto })),
+      el('label', {}, custom, el('span', { textContent: P.rwShowCustom })),
+      typed,
+      unit,
+    ),
+    how,
+  );
+  const value = () => (show.image || show.sound ? { media: show.image, sound: show.sound, volume: Number(volume.value), seconds: seconds() } : null);
 
   const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
   const play = el('button', { className: 'ghost', textContent: P.rwPreview });
   play.onclick = () => {
     frame.hidden = !show.image; // a sound alone: nothing to see
-    const ev = { ...value(), ms: show.sound?.ms ?? 5000 }; // as long as on stream (core/rewards.js play())
+    const ev = value();
+    ev.ms = ev.seconds * 1000 || Math.max(show.image?.ms ?? 0, show.sound?.ms ?? 0) || 5000; // as long as on stream (core/rewards.js play())
     frame.onload = () => frame.contentWindow.postMessage({ show: ev }, location.origin);
     frame.src = '/widgets/points/?preview'; // loaded again each time: the one before stops
   };
@@ -181,7 +238,15 @@ function rewardStream(r, busy) {
   const draw = () => {
     draws.forEach((f) => f());
     loud.hidden = !show.sound;
-    play.disabled = !value();
+    typed.hidden = unit.hidden = auto.checked;
+    how.textContent = auto.checked ? P.rwShowAutoHint : P.rwShowCustomHint;
+    play.disabled = !value() || (custom.checked && !typed.checkValidity());
+  };
+  auto.onchange = typed.oninput = draw;
+  custom.onchange = () => {
+    draw();
+    typed.focus();
+    typed.select(); // typing takes the place of what's there
   };
   const file = (kind, label, hint) => {
     const name = el('span', { className: 'fname', dir: 'auto' }),
@@ -210,7 +275,8 @@ function rewardStream(r, busy) {
         busy(true);
         try {
           const got = await api(method, url, body, headers);
-          show[kind] = kind === 'sound' ? { ...got, ms: await soundMs(got.file) } : got;
+          const tag = kind === 'sound' ? 'audio' : /\.(webm|mp4)$/.test(got.file) ? 'video' : ''; // a GIF's length came with it
+          show[kind] = tag ? { ...got, ms: await lengthOf(tag, got.file) } : got;
           draw();
         } catch (e) {
           toast(e.message, true, false, 4000);
@@ -227,11 +293,12 @@ function rewardStream(r, busy) {
     file('image', P.rwMedia, P.rwMediaHint),
     file('sound', P.rwSound, P.rwSoundHint),
     loud,
+    length,
     el('div', {}, play),
     frame,
   );
   draw();
-  return { box, value, stop: () => frame.remove() };
+  return { box, value, typed, stop: () => frame.remove() };
 }
 
 // The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick: only "On stream" can be
@@ -310,7 +377,7 @@ function rewardEditor(r) {
       toast(P.saved);
     } catch (e) {
       err.textContent = rwError(e);
-      ({ reward_title: name, reward_cost: cost, reward_wait: custom })[e.code]?.focus();
+      ({ reward_title: name, reward_cost: cost, reward_wait: custom, reward_seconds: stream.typed })[e.code]?.focus();
     }
     save.disabled = false;
   };
@@ -370,11 +437,14 @@ function wireRewards(socket) {
   $('#rwConnect').onclick = connectKick;
   $('#rwUrl').textContent = pointsUrl();
   $('#rwUrlCopy').onclick = () => copyLink(pointsUrl());
+  $('#rwSkip').onclick = () => api('POST', '/api/rewards/skip').then(gotRewardQueue, (err) => toast(err.message, true));
   socket.on('rewards', gotRewards);
+  socket.on('rewardQueue', gotRewardQueue);
   socket.on('kickAccount', renderRewards); // connected, disconnected, or connected again
   window.addEventListener('focus', () => view === 'points' && loadRewards()); // back from Kick's page
   setInterval(renderRecentTimes, 60000);
   inLang(renderRewards);
+  inLang(renderRewardQueue);
 }
 // "5 min. ago" goes on while the page is open.
 function renderRecentTimes() {

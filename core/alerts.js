@@ -10,8 +10,7 @@
 // alert at a time on all of them together, with the gap after it, so two links never play at once on stream.
 // Crypto alerts play on the main link, or, with "Crypto alerts on their own link" on, only on /widgets/alerts/crypto
 // (they wait while it's closed, like the main link's when OBS is closed).
-// Channel points rewards with something to show (core/rewards.js push()es one once its redemption is accepted) play only
-// on their own link, /widgets/points, in the same queue: never on top of an alert or of each other.
+// Channel points rewards aren't here: they have their own queue (core/rewardqueue.js). Only the feed has them (redemption()).
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { randomUUID } = require('node:crypto');
@@ -40,9 +39,8 @@ const feed = (Array.isArray(savedFeed) ? savedFeed : [])
   .filter((e) => (TYPES.includes(e?.type) || e?.type === 'reward') && PLATFORMS.includes(e.platform))
   .slice(0, FEED);
 // A lane per link. playing: { id, ev, ms, started }, on one lane at most.
-const lanes = Object.fromEntries(['all', ...TYPES, 'crypto', 'points'].map((l) => [l, { playing: null, overlays: 0, goneAt: 0, timer: null }]));
-const laneOf = (ev, cryptoOwn) =>
-  ev.type === 'reward' ? 'points' : ev.type === 'crypto' ? (cryptoOwn ? 'crypto' : 'all') : lanes[ev.type].overlays ? ev.type : 'all';
+const lanes = Object.fromEntries(['all', ...TYPES, 'crypto'].map((l) => [l, { playing: null, overlays: 0, goneAt: 0, timer: null }]));
+const laneOf = (ev, cryptoOwn) => (ev.type === 'crypto' ? (cryptoOwn ? 'crypto' : 'all') : lanes[ev.type].overlays ? ev.type : 'all');
 const showing = () => Object.values(lanes).find((l) => l.playing); // the one playing: the panel shows it (and skips it)
 let paused = false,
   busy = false; // an alert is playing on some link, or it's the gap after one
@@ -53,7 +51,6 @@ const EMOJI_LEAD = { burst: 1500, rain: 1800, rocket: 1700 };
 
 // How long an alert stays on screen (ms), before its exit animation.
 function onScreenMs(ev) {
-  if (ev.type === 'reward') return ev.ms;
   if (ev.type === 'crypto') return settings.cryptoDuration(ev.look) * 1000 + (ev.emoji ? EMOJI_LEAD[ev.emoji.animation] : 0);
   const steps = STEPS[ev.type];
   const tier = steps ? 1 + steps.filter((n) => ev.amount >= n).length : 0;
@@ -62,15 +59,7 @@ function onScreenMs(ev) {
 
 // What the panel shows: the alert on now (with its length and time left, for the progress bar), the waiting ones
 // in order, and the last played.
-const brief = ({ id, ev }) => ({
-  id,
-  type: ev.type,
-  user: ev.user,
-  amount: ev.amount,
-  months: ev.months,
-  platform: ev.platform,
-  ...(ev.type === 'reward' && { title: ev.title }),
-});
+const brief = ({ id, ev }) => ({ id, type: ev.type, user: ev.user, amount: ev.amount, months: ev.months, platform: ev.platform });
 const current = ({ playing: p }) => p && { id: p.id, ev: p.ev, left: p.ms - (Date.now() - p.started) };
 const state = () => {
   const on = showing();
@@ -90,7 +79,7 @@ const played = ({ id, ev }) => {
 };
 
 // A crypto donation's alert (core/pay.js; the Crypto page's tests and Replay): the same queue, on the main link. It
-// isn't an event of Kick / Twitch: no feed, no goals, no Home numbers. Or an accepted channel points reward (core/rewards.js).
+// isn't an event of Kick / Twitch: no feed, no goals, no Home numbers.
 function push(ev) {
   queue.push({ id: ev.id, ev });
   if (queue.length > MAX_WAITING) queue.shift();
@@ -203,7 +192,7 @@ function remove(id) {
   return state();
 }
 // One of the last played (or of the feed), again, at the end of the queue. Not a new event: goals don't count it twice.
-// A redemption on the feed isn't an alert (it may be waiting, or refunded): only one that played can play again.
+// A redemption on the feed isn't an alert.
 function replay(id) {
   const ev = history.find((h) => h.id === id)?.ev ?? feed.find((e) => e.id === id && e.type !== 'reward');
   if (ev) queue.push({ id: randomUUID(), ev });

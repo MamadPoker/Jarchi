@@ -83,18 +83,22 @@ test('links: a file, Giphy and Tenor pages, and what fails', async () => {
   await assert.rejects(media.download('not a link'), { code: 'bad_link' });
 });
 
-test('direct links (channel points rewards): https only, to the file itself, also after a redirect', async () => {
-  const direct = (url) => media.download(url, { direct: true });
+test('https links (channel points rewards): Giphy and Tenor pages too, but https all the way, also after a redirect', async () => {
+  const secure = (url) => media.download(url, { https: true });
   web['https://example.com/ok.gif'] = [GIF, { 'content-type': 'text/html' }];
-  assert.deepEqual(await direct('https://example.com/ok.gif'), { buf: GIF, name: 'ok.gif' }, 'by its bytes');
+  assert.deepEqual(await secure('https://example.com/ok.gif'), { buf: GIF, name: 'ok.gif' }, 'by its bytes');
+  assert.deepEqual((await secure('https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S')).buf, GIF);
+  assert.deepEqual((await secure('https://tenor.com/view/cat-cute-gif-26060295')).buf, MP4);
   web['http://example.com/ok.gif'] = [GIF];
-  await assert.rejects(direct('http://example.com/ok.gif'), { code: 'link_https' });
-  await assert.rejects(direct('https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S'), { code: 'link_failed' }, 'the page itself is asked for, not its GIF');
-  await assert.rejects(direct('https://tenor.com/view/cat-cute-gif-26060295'), { code: 'not_file' });
-  await assert.rejects(direct('javascript:alert(1)'), { code: 'bad_link' });
+  await assert.rejects(secure('http://example.com/ok.gif'), { code: 'link_https' });
+  await assert.rejects(secure('http://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S'), { code: 'link_https' });
+  await assert.rejects(secure('https://example.com/page'), { code: 'not_media' });
+  await assert.rejects(secure('javascript:alert(1)'), { code: 'bad_link' });
+  web['https://tenor.com/view/http-1'] = ['<meta property="og:image" content="http://example.com/ok.gif">', { 'content-type': 'text/html' }];
+  await assert.rejects(secure('https://tenor.com/view/http-1'), { code: 'link_https' }, 'the file on the page');
   const mocked = global.fetch;
   global.fetch = async () => mocked('http://example.com/ok.gif'); // the https link sent on to http
-  await assert.rejects(direct('https://example.com/moved.gif'), { code: 'link_https' });
+  await assert.rejects(secure('https://example.com/moved.gif'), { code: 'link_https' });
   global.fetch = mocked;
 });
 
