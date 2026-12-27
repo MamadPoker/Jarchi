@@ -14,6 +14,7 @@ const twitchAccount = require('../connectors/twitch-account');
 const kickAccount = require('../connectors/kick-account');
 const stats = require('../core/stats');
 const rewards = require('../core/rewards');
+const obs = require('../connectors/obs');
 require('../core/messages'); // before the first usage ping: it takes the team's messages from each ping's answer
 const designs = require('../core/designs');
 const pay = require('../core/pay');
@@ -158,12 +159,13 @@ server.listen(PORT, HOST, () => {
   chat.sync(); // connect to the saved Kick / Twitch channels
   twitchAccount.start(); // and the Twitch and Kick accounts, when they're connected
   kickAccount.start();
+  obs.start(); // OBS on this PC, when it was connected before
   media.shrinkOld().catch(console.error); // uploads from before the 512 px rule, once
   stats.start().then(() => designs.sync()); // usage pings (with the team's messages), once the Privacy Policy is accepted; then the designs (the relay knows this install by its ping)
   pay.start(); // the crypto gateway's state (Jarchi Pay), the same
   if (DEV) release.start(); // a dev run doesn't update itself: it hears of new versions (core/release.js)
 });
-// Closing: the last usage ping, and Jarchi's own Kick and Twitch rewards paused.
+// Closing: the last usage ping, Jarchi's own Kick and Twitch rewards paused, and OBS back from a reward's scene.
 const goodbye = () => Promise.allSettled([stats.ping(false), rewards.close()]);
 // The desktop app (electron/main.js) asks: 'quit' -> goodbye (`npm start` gets Ctrl+C);
 // 'proxy' -> the proxy in use as a URL (or null), before each update check, so updates come the same way.

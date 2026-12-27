@@ -1,8 +1,10 @@
 // The Channel points page (core/rewards.js): the channel's Kick and Twitch rewards and last redemptions, its main switch, a
 // new reward or a change to one Jarchi made (saved on the platforms it's on), on / off, delete, what a reward shows on stream,
 // and the streamer's answer to a waiting redemption. Each answers with the page as it is now, which also goes out by socket.
+// And its "Connect to OBS" card (connectors/obs.js): the password only ever comes in, in the body; no answer has it.
 const rewards = require('../../core/rewards');
 const rewardQueue = require('../../core/rewardqueue');
+const obs = require('../../connectors/obs');
 
 module.exports = function register(app, { raw, received }) {
   app.get('/api/rewards', async (req, res) => res.json(await rewards.load())); // asks Kick and Twitch again
@@ -22,5 +24,7 @@ module.exports = function register(app, { raw, received }) {
   app.post('/api/rewards/skip', (req, res) => res.json(rewardQueue.skip())); // the one on stream now
   app.post('/api/rewards/:id/on', async (req, res) => res.json(await rewards.setOn(req.params.id, req.body?.on)));
   app.post('/api/rewards/redemptions/:id', async (req, res) => res.json(await rewards.decide(req.params.id, req.body?.accept)));
+  app.post('/api/obs', (req, res) => res.json(obs.connect(req.body))); // { password, port }
+  app.delete('/api/obs', (req, res) => res.json(obs.disconnect()));
   app.delete('/api/rewards/:id', async (req, res) => res.json(await rewards.remove(req.params.id)));
 };

@@ -5,8 +5,12 @@
 // them, the OBS link that plays what rewards show (widgets/points), the one on stream now with Skip, and who redeemed what, the
 // ones that wait for the streamer first. An old login: the gold "connect again" bar for that platform (Kick's:
 // js/connections.js), the other one goes on; no account: buttons to connect.
+// The "Connect to OBS" card (connectors/obs.js) lets a reward switch OBS to one of its scenes: its password goes to Jarchi once
+// and never comes back here.
 let rewards = null; // core/rewards.js state(): { on, platforms: { kick?, twitch? } (its error, '' fine), rewards: [{ id, title, cost, color, on, mine, where, show, wait, waiting, auto }] | null, recent }
 let rewardQueue = null; // core/rewardqueue.js state(): { now: { id, type, user, title, amount } | null, waiting, open }
+let obs = null; // connectors/obs.js status(): { state, port, scenes: [name], saved: its password is kept on this PC }
+let rwEditorDraw = null; // the open editor's "On stream", drawn again when OBS comes or goes
 const pointsUrl = () => `${location.origin}/widgets/points`;
 const RW_PAGES = {
   kick: () => 'https://dashboard.kick.com/channel/community/channel-points',
@@ -20,11 +24,13 @@ const RW_ICONS = {
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   gif: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
   sound: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  scene: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   you: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
 };
 let rwFrom = 'all'; // the chip that's on: 'all' or one of RW_FROM
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
+const RW_BACKS = [0, 5, 10, 30]; // seconds on an OBS scene; 0: it stays
 const RW_SHOWN = 10; // redemptions
 const RW_SONG = 30; // seconds: the most of a SoundCloud song Auto plays (core/rewards.js SONG_MS)
 
@@ -80,6 +86,44 @@ function renderRewards() {
   renderRecent();
   $('#rwNone').hidden = recent.length > 0;
 }
+function gotObs(st) {
+  obs = st;
+  renderObs();
+  renderRewards();
+  rwEditorDraw?.();
+}
+function renderObs() {
+  if (!obs) return;
+  const P = S.panel,
+    { state, scenes, saved } = obs,
+    on = state === 'connected',
+    typing = state === 'off' || state === 'password';
+  $('#obsCard').classList.toggle('on', on);
+  $('#obsTitle').textContent = on ? P.obsOn : state === 'connecting' ? P.obsConnecting : state === 'waiting' ? P.obsWaiting : P.obsLink;
+  $('#obsSays').textContent = on
+    ? [tpl(P.obsScenes, { n: fd(scenes.length) }), saved ? P.obsSaved : ''].filter(Boolean).join(' · ')
+    : { off: P.obsText, waiting: P.obsWaitingText, password: P.obsBadPassword }[state];
+  $('#obsSays').classList.toggle('bad', state === 'password');
+  $('#obsSays').hidden = state === 'connecting';
+  $('#obsForm').hidden = !typing;
+  $('#obsHow').hidden = on || state === 'connecting';
+  $('#obsSafe').hidden = !typing;
+  $('#obsDisconnect').hidden = state === 'off';
+}
+// How it goes comes by socket: this call's own answer could be older by the time it's here.
+function connectObs() {
+  api('POST', '/api/obs', { password: $('#obsPassword').value, port: Number($('#obsPort').value) }).then(
+    () => ($('#obsPassword').value = ''),
+    (err) => toast(err.message, true),
+  );
+}
+// Why a reward's scene wouldn't come on now: 'rwSceneOff' (OBS isn't connected), 'rwSceneGone' (it has no such scene), or ''.
+const rwSceneBad = (to) => {
+  if (!to || !obs) return '';
+  if (obs.state !== 'connected') return 'rwSceneOff';
+  return obs.scenes.length && !obs.scenes.includes(to.scene) ? 'rwSceneGone' : '';
+};
+const rwSceneWhy = (to) => tpl(S.panel[`${rwSceneBad(to)}Why`] ?? '', to);
 // The rewards the chips and the search box leave, by where they were made. The chips' counts are of all of them.
 function renderRewardList(list, on) {
   const find = $('#rwFind').value.trim().toLowerCase(),
@@ -143,7 +187,8 @@ const rwYouTube = (sound) => sound?.source === 'youtube';
 // on: the main switch. Off, every card looks off; its own switch still says what it goes back to.
 function rewardCard(r, on) {
   const P = S.panel,
-    { media, sound } = r.show ?? {},
+    { media, sound, obs: to } = r.show ?? {},
+    noScene = rwSceneBad(to),
     silent = rwYouTube(sound) ? S.errors.song_youtube : sound?.failed ? P.rwSongBad : '',
     chip = (text, cls, ...more) => el('span', { className: `cmd-chip ${cls}` }, text, ...more),
     icon = (name, title, cls = '') => el('span', { className: `rw-icon ${cls}`, role: 'img', title, ariaLabel: title, innerHTML: rwSvg(name) }),
@@ -165,10 +210,12 @@ function rewardCard(r, on) {
         rwMarks(r.where),
         media ? icon('gif', P.rwMedia) : '',
         sound && !silent ? icon('sound', P.rwSound) : '',
+        to && !noScene ? icon('scene', tpl(P.rwSceneIcon, to)) : '',
         r.wait && !r.waiting.length ? icon('wait', tpl(P.rwWaitChip, { time: rwWait(r.wait) }), 'dim') : '',
         r.mine && !r.auto ? icon('you', P.rwYou, 'you') : '',
         r.waiting?.length ? chip(P.rwWaiting, 'on', r.where.length > r.waiting.length ? rwMarks(r.waiting) : '') : '', // each platform has its own wait
         silent ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: silent }) : '',
+        noScene ? Object.assign(chip(P[noScene], 'bad'), { title: rwSceneWhy(to) }) : '',
       ),
     ),
   );
@@ -281,13 +328,96 @@ function rwStart(text) {
     m = /^(?:(\d{1,4}):(?=[0-5]?\d$))?(\d{0,5})$/.exec(t);
   return m && Number(m[1] ?? 0) * 60 + Number(m[2]);
 }
+// The editor's "OBS action": one of OBS's scenes, and when to go back. One OBS doesn't have now stays picked, with why it won't
+// work. changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
+function rewardScene(was, changed) {
+  const P = S.panel;
+  let picked = was?.scene ?? '',
+    back = was?.back ?? 10;
+  const scene = el('select', { ariaLabel: P.rwScene }),
+    connect = el('p', { className: 'lk-sub', textContent: P.rwSceneConnect }),
+    bad = el('p', { className: 'q-notice' }),
+    hint = el('p', { className: 'lk-sub rw-hint' });
+  const value = () => (picked ? { scene: picked, back } : null);
+  const other = !RW_BACKS.includes(back);
+  const own = el('input', {
+    type: 'number',
+    min: 1,
+    max: 300,
+    step: 1,
+    value: other ? back : '',
+    className: other ? 'on' : '',
+    placeholder: P.botTimerCustom,
+    ariaLabel: `${P.rwBack}: ${P.rwShowSec}`,
+  });
+  const radios = RW_BACKS.map((v) =>
+    el('input', {
+      type: 'radio',
+      name: 'rw-back',
+      checked: back === v,
+      onchange: () => {
+        back = v;
+        own.value = '';
+        own.classList.remove('on');
+        draw();
+      },
+    }),
+  );
+  own.oninput = () => {
+    back = Number(own.value) || null;
+    radios.forEach((x) => (x.checked = false));
+    own.classList.add('on');
+    draw();
+  };
+  scene.onchange = () => {
+    picked = scene.value;
+    draw();
+    changed();
+  };
+  const backBox = el(
+    'div',
+    {},
+    el('span', { className: 'lk-l', textContent: P.rwBack }),
+    el(
+      'div',
+      { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwBack },
+      ...RW_BACKS.map((v, i) => el('label', {}, radios[i], el('span', { textContent: v ? tpl(P.rwSec, { n: fd(v) }) : P.rwBackOff }))),
+      own,
+      el('small', { textContent: P.rwShowSec }),
+    ),
+    hint,
+  );
+  function draw() {
+    const names = obs?.scenes ?? [],
+      list = picked && !names.includes(picked) ? [picked, ...names] : names;
+    scene.replaceChildren(new Option(P.rwNone, ''), ...list.map((name) => new Option(name, name, false, name === picked)));
+    scene.disabled = !list.length;
+    connect.hidden = obs?.state === 'connected' || !!picked;
+    bad.hidden = !rwSceneBad(value());
+    bad.textContent = rwSceneWhy(value());
+    backBox.hidden = !picked;
+    hint.textContent = back === 0 ? P.rwBackOffHint : P.rwBackHint;
+  }
+  draw();
+  const box = el(
+    'div',
+    { className: 'rw-scene' },
+    el('span', { className: 'lk-l', textContent: P.rwObsAction }),
+    el('label', {}, el('small', { textContent: P.rwScene }), scene),
+    connect,
+    bad,
+    backBox,
+  );
+  return { box, value, own, draw };
+}
 // The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional, and how long they're on
 // (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's picked (a link's too), so
 // Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a SoundCloud link instead
 // (a song): nothing is downloaded, and "Start at" picks the second it plays from. An old YouTube link is only named, with a
 // note: it counts as no sound, so Save leaves it out.
+// Under them, the OBS action (rewardScene()): Preview never touches OBS.
 // busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
-// seconds' box), startAt (Start at's), stop() }
+// seconds' box), startAt (Start at's), back (the OBS action's), stop() }
 function rewardStream(r, busy) {
   const P = S.panel,
     show = { image: r?.show?.media ?? null, sound: r?.show?.sound ?? null };
@@ -346,7 +476,10 @@ function rewardStream(r, busy) {
     ),
     how,
   );
-  const value = () => (show.image || sound() ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds() } : null);
+  const plays = () => !!(show.image || sound());
+  const scene = rewardScene(r?.show?.obs, () => draw());
+  const value = () =>
+    plays() || scene.value() ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds(), obs: scene.value() } : null;
 
   const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
   const play = el('button', { className: 'ghost', textContent: P.rwPreview });
@@ -368,7 +501,8 @@ function rewardStream(r, busy) {
   };
   window.addEventListener('message', heard);
 
-  const draws = [];
+  const draws = [scene.draw],
+    sceneGif = el('p', { className: 'lk-sub', textContent: P.rwSceneGif });
   const draw = () => {
     draws.forEach((f) => f());
     loud.hidden = !sound();
@@ -378,7 +512,8 @@ function rewardStream(r, busy) {
     startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
     bad.hidden = !old() && !show.sound?.failed;
     bad.textContent = old() ? S.errors.song_youtube : P.rwSongBad;
-    play.disabled = !value() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
+    sceneGif.hidden = !scene.value() || !show.image;
+    play.disabled = !plays() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
   auto.onchange = typed.oninput = startAt.oninput = draw;
   custom.onchange = () => {
@@ -437,13 +572,17 @@ function rewardStream(r, busy) {
     length,
     el('div', {}, play),
     frame,
+    scene.box,
+    sceneGif,
   );
   draw();
+  rwEditorDraw = draw;
   const stop = () => {
+    rwEditorDraw = null;
     window.removeEventListener('message', heard);
     frame.remove();
   };
-  return { box, value, typed, startAt, stop };
+  return { box, value, typed, startAt, back: scene.own, stop };
 }
 
 // The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick or Twitch: only "On stream"
@@ -560,6 +699,7 @@ function rewardEditor(r) {
         reward_wait: custom,
         reward_seconds: stream.typed,
         song_start: stream.startAt,
+        reward_back: stream.back,
       };
       at[e.code]?.focus();
     }
@@ -663,6 +803,13 @@ function wireRewards(socket) {
   $('#rwSkip').onclick = () => api('POST', '/api/rewards/skip').then(gotRewardQueue, (err) => toast(err.message, true));
   socket.on('rewards', gotRewards);
   socket.on('rewardQueue', gotRewardQueue);
+  socket.on('obs', gotObs);
+  $('#obsPort').value = 4455; // OBS's own
+  $('#obsConnect').onclick = connectObs;
+  $('#obsPassword').onkeydown = (e) => e.key === 'Enter' && connectObs();
+  $('#obsDisconnect').onclick = () => api('DELETE', '/api/obs').catch((err) => toast(err.message, true));
+  inLang(() => $('#obsSteps').replaceChildren(...S.panel.obsSteps.map((textContent) => el('li', { textContent }))));
+  inLang(renderObs);
   for (const account of ['kickAccount', 'twitchAccount']) socket.on(account, renderRewards); // connected, disconnected, or connected again
   window.addEventListener('focus', () => view === 'points' && loadRewards()); // back from Kick's or Twitch's page
   setInterval(renderRecentTimes, 60000);

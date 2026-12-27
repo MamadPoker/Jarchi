@@ -22,6 +22,7 @@ const commands = require('../core/commands');
 const timers = require('../core/timers');
 const rewards = require('../core/rewards');
 const rewardQueue = require('../core/rewardqueue');
+const obs = require('../connectors/obs');
 const vpn = require('../core/vpn');
 const release = require('../core/release');
 const strings = require('../i18n/en.json');
@@ -61,6 +62,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
       socket.emit('teamMessages', messages.list());
       socket.emit('crypto', pay.now());
       socket.emit('rewardQueue', rewardQueue.state());
+      socket.emit('obs', obs.status());
     });
     if (DEV && release.latest()) socket.emit('devUpdate', release.latest()); // a newer Jarchi than this source copy (core/release.js)
     // The alerts overlay joins to get alerts from the queue (the panel's previews don't): the main link, or one type's own
@@ -160,5 +162,6 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   rewardQueue.events.on('skip', (id) => io.to('points').emit('rewardSkip', id));
   rewardQueue.events.on('state', (st) => io.to('panel').emit('rewardQueue', st));
   rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
+  obs.events.on('change', (st) => io.to('panel').emit('obs', st)); // connected, gone, or its scenes changed
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };
