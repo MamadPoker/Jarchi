@@ -554,6 +554,33 @@ test('rewards on stream: a YouTube link saved before those stopped working never
   rewards.setShow('Hydrate', { show: null });
 });
 
+test('rewards on stream: an OBS scene, alone or with a GIF; only its name and how long are kept', async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
+  const base = { media: null, sound: null, volume: 1, seconds: 0 };
+  const set = (obs, more) => rewards.setShow('Hydrate', { show: { ...base, ...more, obs } });
+  for (const [bad, code] of [
+    [{ scene: '', back: 10 }, 'bad_request'],
+    [{ scene: 5, back: 10 }, 'bad_request'],
+    [{ scene: 'x'.repeat(501), back: 10 }, 'bad_request'],
+    ['BRB', 'bad_request'],
+    ...[301, -1, 2.5, '5', null, undefined].map((back) => [{ scene: 'BRB', back }, 'reward_back']),
+  ])
+    assert.throws(() => set(bad), { code });
+  set({ scene: 'BRB', back: 300, requestType: 'StopStream' });
+  assert.deepEqual(saved().shows.Hydrate, { ...base, obs: { scene: 'BRB', back: 300 } });
+  redeem('Hydrate', 'mia'); // waits for its answer on Kick
+  assert.equal(pushed.callCount(), 0);
+  redeem('Hydrate', 'mia', 'accepted');
+  assert.deepEqual([pushed.calls[0].arguments[0].obs, pushed.calls[0].arguments[0].ms], [{ scene: 'BRB', back: 300 }, 0], 'nothing for the overlay');
+  const media = await rewards.keepFile('image', GIF, 'dot.gif');
+  set({ scene: 'BRB', back: 0 }, { media });
+  redeem('Hydrate', 'mia', 'accepted');
+  assert.deepEqual([pushed.calls[1].arguments[0].obs.back, pushed.calls[1].arguments[0].ms], [0, 5000]);
+  set(null);
+  assert.equal(row('Hydrate').show, null);
+  took();
+});
+
 test("rewards on stream: a song's time starts when it plays; one that can't leaves only the picture", (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const plays = [],

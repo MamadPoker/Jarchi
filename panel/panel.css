@@ -458,6 +458,7 @@ button.armed:hover {
 input[type='text'],
 input[type='number'],
 input[type='search'],
+input[type='password'],
 select,
 textarea {
   width: 100%;
@@ -3516,6 +3517,54 @@ main {
   min-height: 1.5em; /* empty until the rewards are here */
   margin: 0;
 }
+/* Connect to OBS: a dot (green: connected), the password and port, and how to find them */
+.obs-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.obs-top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+.obs-card.on .dot {
+  background: var(--ok);
+}
+.obs-card .lk-sub {
+  margin: 6px 0 0;
+}
+.obs-card .lk-sub.bad {
+  color: var(--warn);
+}
+.obs-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.obs-form[hidden] {
+  display: none;
+}
+.obs-form label:first-child {
+  flex: 1 1 220px;
+}
+.obs-form #obsPort {
+  width: 90px;
+}
+.obs-card details {
+  margin-top: 10px;
+}
+.obs-card ol {
+  margin: 10px 0 0;
+  padding-inline-start: 22px;
+  font-size: 13px;
+  line-height: 1.9;
+}
+[dir='rtl'] .obs-card ol {
+  list-style: persian;
+}
 /* All / Jarchi / Kick / Twitch, and the search box in the room that's left */
 .rw-bar {
   display: flex;
@@ -3792,6 +3841,26 @@ main {
   min-width: 0;
   color: var(--muted);
   font-size: 13px;
+}
+/* Its OBS action, under a line */
+.rw-scene {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.rw-scene > .lk-l {
+  margin-top: 0;
+}
+.rw-scene > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rw-scene select {
+  flex: 1;
+  min-width: 0; /* a long scene name is cut */
+}
+.rw-scene .q-notice {
+  margin-top: 10px;
 }
 .rw-start {
   display: flex;

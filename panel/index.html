@@ -833,6 +833,29 @@
                 <button id="rwAdd" class="primary" data-i18n="rwAdd"></button>
                 <p id="rwMainSays" class="lk-sub" role="status"></p>
               </div>
+              <!-- OBS itself (connectors/obs.js), for rewards that switch the scene. Not a <form>: one the browser sent itself
+               would put the password in the address. -->
+              <div id="obsCard" class="lk-card obs-card">
+                <div class="obs-top">
+                  <span class="dot"></span>
+                  <h2 id="obsTitle"></h2>
+                  <button id="obsDisconnect" class="ghost small-btn" data-i18n="twDisconnect"></button>
+                </div>
+                <p id="obsSays" class="lk-sub" role="status"></p>
+                <div id="obsForm" class="obs-form">
+                  <label
+                    ><span class="lk-l" data-i18n="obsPassword"></span
+                    ><input id="obsPassword" type="password" dir="ltr" maxlength="500" autocomplete="off" spellcheck="false"
+                  /></label>
+                  <label><span class="lk-l" data-i18n="obsPort"></span><input id="obsPort" type="number" dir="ltr" min="1" max="65535" /></label>
+                  <button id="obsConnect" class="primary" data-i18n="obsConnect"></button>
+                </div>
+                <details id="obsHow" class="cmd-vars">
+                  <summary data-i18n="obsHow"></summary>
+                  <ol id="obsSteps"></ol>
+                </details>
+                <p id="obsSafe" class="lk-sub" data-i18n="obsSafe"></p>
+              </div>
               <div id="rwBar" class="rw-bar" hidden>
                 <div id="rwFrom" class="filters"></div>
                 <input id="rwFind" type="search" data-placeholder="rwFind" data-aria="rwFind" />
