@@ -9705,6 +9705,53 @@ button.sr-pp svg {
   gap: 6px;
   min-width: 150px;
 }
+/* The votes to skip the song on now: a dot for each one needed, gold once it's in. */
+.sr-votes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.sr-votes[hidden] {
+  display: none;
+}
+.sr-votes b {
+  color: var(--text);
+}
+.sr-dots {
+  display: flex;
+  gap: 4px;
+}
+.sr-dots i {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+}
+.sr-dots i.on {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+/* Vote skip's card: its name and NEW tag, the switch at the end. */
+.sr-vote-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sr-vote-head h2 {
+  margin: 0;
+}
+.sr-vote-head .nav-new {
+  margin: 0;
+}
+.sr-vote-head .switch {
+  margin-inline-start: auto;
+}
+#srVoteHint {
+  margin: 6px 0 0;
+}
 /* The queue's head: its name, then the count and Clear queue at the end. */
 .sr-qhead #srCount {
   margin-inline-start: auto;

@@ -29,7 +29,14 @@ async function open() {
     replaceChildren() {},
   });
   const $ = (id) => (els[id] ??= el());
-  const server = { settings: { perViewer: 1, queueLimit: 25, maxMinutes: 6, volume: 60 }, on: true, playing: true, now: null, queue: [] };
+  const server = {
+    settings: { perViewer: 1, queueLimit: 25, maxMinutes: 6, volume: 60, voteSkip: true, votesNeeded: 3 },
+    on: true,
+    playing: true,
+    now: null,
+    queue: [],
+    votes: 0,
+  };
   server.now = { id: 's1', vid: 'aaaaaaaaaa1', title: 'Song', secs: 200, by: { platform: 'kick', name: 'v' } };
   const state = () => structuredClone(server);
   const page = vm.createContext({
@@ -84,6 +91,7 @@ async function open() {
     letGo,
     button: () => $('#srPP').textContent,
     push: () => on.songrequest(state()),
+    votes: () => ($('#srVotes').hidden ? null : $('#srVotesN').textContent),
     page,
     frame: () => $('#srFrame'),
     langDraws,
@@ -154,6 +162,23 @@ test('loading is not paused: the button stays as it is', async () => {
   const p = await open();
   p.heard({ playing: false, paused: false });
   assert.equal(p.button(), 'Pause');
+});
+
+test('the skip votes show beside the song only while viewers can vote', async () => {
+  const p = await open();
+  assert.equal(p.votes(), '0/3');
+  p.server.votes = 2;
+  p.push();
+  assert.equal(p.votes(), '2/3');
+  for (const off of [() => (p.server.now = null), () => (p.server.on = false), () => (p.server.settings.voteSkip = false)]) {
+    const was = structuredClone(p.server);
+    off();
+    p.push();
+    assert.equal(p.votes(), null);
+    Object.assign(p.server, was);
+    p.push();
+    assert.equal(p.votes(), '2/3');
+  }
 });
 
 test('a language switch changes the words and leaves the song alone', async () => {
