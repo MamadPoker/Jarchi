@@ -1,8 +1,9 @@
-// The player page (battle-player.html) of the battle screen and ClipQ: one song or clip in its site's own player
+// The player page (battle-player.html) of the battle screen, ClipQ, Song Request and a channel points reward's song
+// (js/rewards.js, and widgets/points in OBS, where only its sound is wanted): one song or clip in its site's own player
 // (YouTube's, Spotify's, SoundCloud's; Kick's and Instagram's clips as a video, Kick's with hls.js; Twitch's embed, and
 // Instagram's for a clip Jarchi has no video for), driven by the panel's buttons (js/battle.js, js/clipq.js) over
 // postMessage: { play } or { pause }, { seek: seconds }, { volume: 0..1 }, { muted }, in one message or several. ?vol=
-// and ?muted=1 set the sound, ?play=1 starts it once it's ready. It tells the panel { st: { ready, playing, ended, pos,
+// and ?muted=1 set the sound, ?at= the second it starts from, ?play=1 starts it once it's ready. It tells the panel { st: { ready, playing, ended, pos,
 // dur, ar (a video's width / height), error } }, and YouTube's paused too: not playing may be only loading. Its own page on http://localhost because YouTube refuses most music videos (error 150) on a page at http://127.0.0.1, where the panel
 // is, and plays them here. It answers only the panel, and does nothing anywhere else.
 const q = new URLSearchParams(location.search),
@@ -12,6 +13,7 @@ const q = new URLSearchParams(location.search),
 let player = null, // { play, pause, seek(seconds), volume(0..1), mute(on) } once its site's player is ready
   waiting = {
     ...(q.has('vol') && { volume: Number(q.get('vol')), muted: q.get('muted') === '1' }),
+    ...(q.has('at') && { seek: Number(q.get('at')) }),
     ...(q.get('play') === '1' && { play: true }),
   }, // what to do once it is: the commands from before that
   st = { ready: false, playing: false, ended: false, pos: 0, dur: 0, error: false },
@@ -96,9 +98,19 @@ function spotify(id) {
 }
 
 async function soundcloud(url) {
+  const look = {
+    auto_play: 'false',
+    visual: 'true',
+    show_comments: 'false',
+    hide_related: 'true',
+    show_teaser: 'false',
+    sharing: 'false',
+    buying: 'false',
+    download: 'false',
+  };
   const f = Object.assign(document.createElement('iframe'), {
     allow: 'autoplay',
-    src: `https://w.soundcloud.com/player/?${new URLSearchParams({ url, auto_play: 'false', visual: 'true', show_comments: 'false', hide_related: 'true', show_teaser: 'false', sharing: 'false', buying: 'false', download: 'false' })}`,
+    src: `https://w.soundcloud.com/player/?${new URLSearchParams({ url, ...look })}`,
   });
   box.append(f);
   try {
@@ -110,23 +122,41 @@ async function soundcloud(url) {
     w = SC.Widget(f),
     E = SC.Widget.Events;
   let vol = 100,
-    off = false; // SoundCloud's widget has a volume but no mute: muted is volume 0
+    off = false, // SoundCloud's widget has a volume but no mute: muted is volume 0
+    over = false, // the track ended: from then on the widget seeks but never plays (tested), until it's loaded again
+    from = 0;
   const sound = () => w.setVolume(off ? 0 : vol);
+  const play = () => {
+    if (!over) return w.play();
+    over = false;
+    w.load(url, {
+      ...look,
+      callback: () => {
+        sound();
+        w.seekTo(from * 1000);
+        w.play();
+        from = 0;
+      },
+    });
+  };
   w.bind(E.READY, () =>
     w.getDuration((d) => {
       tell({ dur: d / 1000 });
       ready({
-        play: () => w.play(),
+        play,
         pause: () => w.pause(),
-        seek: (s) => w.seekTo(s * 1000),
+        seek: (s) => (over ? (from = s) : w.seekTo(s * 1000)),
         volume: (v) => ((vol = v * 100), sound()),
         mute: (on) => ((off = on), sound()),
       });
     }),
   );
-  w.bind(E.PLAY, () => tell({ playing: true }));
+  w.bind(E.PLAY, () => tell({ playing: true, ended: false }));
   w.bind(E.PAUSE, () => tell({ playing: false }));
-  w.bind(E.FINISH, () => tell({ playing: false, pos: st.dur }));
+  w.bind(E.FINISH, () => {
+    over = true;
+    tell({ playing: false, ended: true, pos: st.dur });
+  });
   w.bind(E.PLAY_PROGRESS, (e) => tell({ pos: e.currentPosition / 1000 }));
   w.bind(E.ERROR, broken);
 }
