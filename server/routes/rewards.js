@@ -9,7 +9,11 @@ module.exports = function register(app, { raw, received }) {
   app.post('/api/rewards', async (req, res) => res.json(await rewards.save('', req.body)));
   app.put('/api/rewards/:id', async (req, res) => res.json(await rewards.save(req.params.id, req.body)));
   // A file for "On stream" (kind: image, a video too, or sound) -> { file, name, ms? }, for the editor to save with the reward.
+  // A sound's link can be a YouTube video's or SoundCloud track's: nothing is downloaded -> { source, link, name }.
   app.post('/api/rewards/files/:kind', raw, async (req, res) => {
+    const link = req.params.kind === 'sound' && req.get('x-link'),
+      song = link && (await rewards.song(link));
+    if (song) return res.json(song);
     const { buf, name } = await received(req, { https: true });
     res.json(await rewards.keepFile(req.params.kind, buf, name));
   });

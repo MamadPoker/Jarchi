@@ -3523,6 +3523,10 @@ main {
   border-color: var(--gold-line);
   color: var(--gold-text);
 }
+.cmd-chip.bad {
+  border-color: var(--warn-line);
+  color: var(--warn);
+}
 /* A redemption that waits for the streamer, and how many do */
 .rw-yours {
   flex-wrap: wrap;
@@ -3574,6 +3578,7 @@ main {
 /* The editor's "On stream" part, and its Preview (the widget itself) */
 .rw-stream {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long file or song name is cut, it doesn't widen the editor */
   gap: 16px;
   padding: 14px;
   border: 1px solid var(--border);
@@ -3582,9 +3587,30 @@ main {
 .rw-stream .lk-sub {
   margin: 4px 0 0;
 }
+.rw-stream .file {
+  grid-template-columns: minmax(0, 1fr);
+}
 .rw-stream .fname {
+  min-width: 0;
   color: var(--muted);
   font-size: 13px;
+}
+.rw-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.rw-start[hidden] {
+  display: none;
+}
+.rw-start .lk-l {
+  margin: 0;
+}
+.timer-dialog .rw-start input {
+  width: 76px;
+  padding: 5px 8px;
+  text-align: center;
 }
 .rw-preview {
   width: 100%;

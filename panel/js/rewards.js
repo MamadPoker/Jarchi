@@ -10,6 +10,7 @@ const pointsUrl = () => `${location.origin}/widgets/points`;
 const KICK_REWARDS = 'https://dashboard.kick.com/channel/community/channel-points';
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
 const RW_SHOWN = 10; // redemptions
+const RW_SONG = 30; // seconds: the most of a YouTube or SoundCloud song Auto plays (core/rewards.js SONG_MS)
 
 const loadRewards = () =>
   kick?.state === 'off' || kick?.old ? renderRewards() : api('GET', '/api/rewards').then(gotRewards, (err) => toast(err.message, true));
@@ -85,6 +86,7 @@ function rewardRow(r) {
       r.mine ? (r.waiting ? chip(P.rwWaiting, 'on') : r.wait ? chip(tpl(P.rwWaitChip, { time: rwWait(r.wait) })) : '') : chip(P.rwOnKick),
       r.mine ? (r.auto ? chip(P.rwAuto) : chip(P.rwYou, 'you')) : '',
       r.show ? chip(P.rwShows, 'on') : '',
+      r.show?.sound?.failed ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: P.rwSongBad }) : '',
     ),
   );
   const row = (...kids) => el('li', { className: `bot-row cmd-row rw-row${r.on ? '' : ' off'}` }, tile, mid, ...kids);
@@ -174,11 +176,43 @@ const lengthOf = (tag, file) =>
     setTimeout(broken, 15000); // one that never says
     av.src = `/uploads/${encodeURIComponent(file)}`;
   });
+// How long a YouTube or SoundCloud song is (whole seconds), as its site's player says, loaded for a moment in the page that
+// plays it on stream too (battle-player.html): one that can't play there is refused here. Ready but without a length: live.
+const songSecs = ({ source, link }) =>
+  new Promise((ok, no) => {
+    const f = el('iframe', { hidden: true, src: `${BT_PLAYER}/battle-player.html?${new URLSearchParams({ source, link })}` });
+    const done = (code, secs) => {
+      clearTimeout(late);
+      window.removeEventListener('message', heard);
+      f.remove();
+      if (code) no(new Error(S.errors[code]));
+      else ok(secs);
+    };
+    const heard = (e) => {
+      const st = e.source === f.contentWindow && e.data?.st;
+      if (!st) return;
+      if (st.error) return done('song_cant');
+      if (!st.ready) return;
+      if (st.dur >= 1) return done('', Math.floor(st.dur));
+      clearTimeout(late);
+      late = setTimeout(done, 1500, 'song_link'); // why it can't play comes just after "ready"
+    };
+    let late = setTimeout(done, 20000, 'song_offline');
+    window.addEventListener('message', heard);
+    document.body.append(f);
+  });
+// "Start at" as typed: seconds or m:ss, on a Persian keyboard too; empty is the song's start. -> seconds, null: neither.
+function rwStart(text) {
+  const t = text.trim().replace(/[۰-۹٠-٩]/g, (d) => String(d.charCodeAt(0) & 15)),
+    m = /^(?:(\d{1,4}):(?=[0-5]?\d$))?(\d{0,5})$/.exec(t);
+  return m && Number(m[1] ?? 0) * 60 + Number(m[2]);
+}
 // The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional, and how long they're on
 // (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's picked (a link's too), so
-// Preview plays it as OBS will, in the widget itself; the reward gets it at Save.
+// Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a YouTube or SoundCloud
+// link instead (a song): nothing is downloaded, and "Start at" picks the second it plays from.
 // busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
-// seconds' box), stop() }
+// seconds' box), startAt (Start at's), stop() }
 function rewardStream(r, busy) {
   const P = S.panel,
     show = { image: r?.show?.media ?? null, sound: r?.show?.sound ?? null };
@@ -191,6 +225,20 @@ function rewardStream(r, busy) {
   volume.oninput = level;
   level();
   const loud = el('label', { className: 'field' }, el('span', {}, `${P.volume} `, out), volume);
+
+  const isSong = () => !!show.sound?.link;
+  const startAt = el('input', { type: 'text', dir: 'ltr', maxLength: 8, value: btClock(show.sound?.start ?? 0) }),
+    startHint = el('small'),
+    from = el('label', { className: 'rw-start' }, el('span', { className: 'lk-l', textContent: P.rwStart }), startAt, startHint),
+    bad = el('p', { className: 'q-notice', textContent: P.rwSongBad });
+  // The sound with its Start at. ms: how much of it Auto plays. start: null when it isn't a time, or not in the song.
+  const sound = () => {
+    if (!isSong()) return show.sound;
+    const { secs } = show.sound,
+      at = rwStart(startAt.value),
+      start = at !== null && at < secs ? at : null;
+    return { ...show.sound, start, ms: Math.min(RW_SONG, secs - (start ?? 0)) * 1000 };
+  };
 
   // Show for. seconds: 0 is Auto, null a box without a number.
   const was = r?.show?.seconds ?? 0,
@@ -222,27 +270,40 @@ function rewardStream(r, busy) {
     ),
     how,
   );
-  const value = () => (show.image || show.sound ? { media: show.image, sound: show.sound, volume: Number(volume.value), seconds: seconds() } : null);
+  const value = () => (show.image || show.sound ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds() } : null);
 
   const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
   const play = el('button', { className: 'ghost', textContent: P.rwPreview });
   play.onclick = () => {
     frame.hidden = !show.image; // a sound alone: nothing to see
     const ev = value();
-    ev.ms = ev.seconds * 1000 || Math.max(show.image?.ms ?? 0, show.sound?.ms ?? 0) || 5000; // as long as on stream (core/rewards.js play())
+    const lasts = (soundMs = 0) => ev.seconds * 1000 || Math.max(show.image?.ms ?? 0, soundMs) || 5000; // as long as on stream (core/rewards.js play())
+    ev.ms = lasts(ev.sound?.ms);
+    ev.alone = show.image ? lasts() : 0;
     frame.onload = () => frame.contentWindow.postMessage({ show: ev }, location.origin);
     frame.src = '/widgets/points/?preview'; // loaded again each time: the one before stops
   };
+
+  // Preview says if the song played: the warning comes or goes, and Save keeps it.
+  const heard = (e) => {
+    if (e.source !== frame.contentWindow || typeof e.data?.song !== 'boolean' || !isSong()) return;
+    show.sound = { ...show.sound, failed: !e.data.song };
+    draw();
+  };
+  window.addEventListener('message', heard);
 
   const draws = [];
   const draw = () => {
     draws.forEach((f) => f());
     loud.hidden = !show.sound;
     typed.hidden = unit.hidden = auto.checked;
-    how.textContent = auto.checked ? P.rwShowAutoHint : P.rwShowCustomHint;
-    play.disabled = !value() || (custom.checked && !typed.checkValidity());
+    how.textContent = custom.checked ? P.rwShowCustomHint : isSong() ? P.rwShowAutoSong : P.rwShowAutoHint;
+    from.hidden = !isSong();
+    startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
+    bad.hidden = !show.sound?.failed;
+    play.disabled = !value() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
-  auto.onchange = typed.oninput = draw;
+  auto.onchange = typed.oninput = startAt.oninput = draw;
   custom.onchange = () => {
     draw();
     typed.focus();
@@ -276,7 +337,8 @@ function rewardStream(r, busy) {
         try {
           const got = await api(method, url, body, headers);
           const tag = kind === 'sound' ? 'audio' : /\.(webm|mp4)$/.test(got.file) ? 'video' : ''; // a GIF's length came with it
-          show[kind] = tag ? { ...got, ms: await lengthOf(tag, got.file) } : got;
+          show[kind] = got.link ? { ...got, secs: await songSecs(got) } : tag ? { ...got, ms: await lengthOf(tag, got.file) } : got;
+          if (got.link) startAt.value = btClock(0);
           draw();
         } catch (e) {
           toast(e.message, true, false, 4000);
@@ -292,13 +354,19 @@ function rewardStream(r, busy) {
     el('div', {}, el('span', { className: 'lk-l', textContent: P.rwStream }), el('p', { className: 'lk-sub', textContent: P.rwStreamHint })),
     file('image', P.rwMedia, P.rwMediaHint),
     file('sound', P.rwSound, P.rwSoundHint),
+    bad,
+    from,
     loud,
     length,
     el('div', {}, play),
     frame,
   );
   draw();
-  return { box, value, typed, stop: () => frame.remove() };
+  const stop = () => {
+    window.removeEventListener('message', heard);
+    frame.remove();
+  };
+  return { box, value, typed, startAt, stop };
 }
 
 // The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick: only "On stream" can be
@@ -377,7 +445,7 @@ function rewardEditor(r) {
       toast(P.saved);
     } catch (e) {
       err.textContent = rwError(e);
-      ({ reward_title: name, reward_cost: cost, reward_wait: custom, reward_seconds: stream.typed })[e.code]?.focus();
+      ({ reward_title: name, reward_cost: cost, reward_wait: custom, reward_seconds: stream.typed, song_start: stream.startAt })[e.code]?.focus();
     }
     save.disabled = false;
   };

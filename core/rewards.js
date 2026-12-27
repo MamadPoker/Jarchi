@@ -7,7 +7,8 @@
 // streamer instead (decide()), however often Jarchi restarts. Rewards made on Kick, and their redemptions, are only shown.
 // Any reward, one made on Kick too, can have something to show on stream: a picture, GIF or video, and a sound. It plays on
 // its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
-// that waits or was refunded.
+// that waits or was refunded. The sound can also be a YouTube video's or a SoundCloud track's link, played by its site's own
+// player from the second the streamer picked (Song).
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
@@ -16,6 +17,7 @@ const store = require('./store');
 const alerts = require('./alerts');
 const rewardQueue = require('./rewardqueue');
 const media = require('./media');
+const { linkOf } = require('./songrequest');
 const { writeUpload } = require('./settings/files');
 const account = require('../connectors/kick-account');
 
@@ -29,6 +31,8 @@ const CLOSE_MS = 4000; // the most quitting waits for Kick
 const STILL_MS = 5000; // a picture that doesn't move, without a sound
 const LENGTH_MAX_MS = 60 * 60 * 1000; // of a file
 const SECONDS_MAX = 60;
+const SONG_MS = 30_000; // the most of a song Auto plays
+const SONG_MAX = 24 * 60 * 60; // seconds, of a song
 
 /**
  * held: Jarchi paused it: until when it waits (ms), or 0 when it was closing. Kept until Kick took the un-pause, so a pause
@@ -38,8 +42,12 @@ const SECONDS_MAX = 60;
  * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string, yours?: boolean }} Redemption status: pending | accepted | rejected (refunded) | answered (on Kick, while Jarchi wasn't there to hear which); yours: the streamer decides
  * A file in uploads; ms: how long it plays (none: a picture that doesn't move).
  * @typedef {{ file: string, name: string, ms?: number }} Played
- * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the end.
- * @typedef {{ media: Played | null, sound: Played | null, volume: number, seconds: number }} Show
+ * A YouTube video or SoundCloud track as the sound (songFrom() gives link its one form). start: the second it plays from;
+ * secs: how long all of it is; ms: how much of it Auto plays; failed: it couldn't play last time.
+ * @typedef {{ source: 'youtube' | 'soundcloud', link: string, name: string, start: number, secs: number, ms: number, failed?: boolean }} Song
+ * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the
+ * end, a Song for 30 seconds at most.
+ * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number }} Show
  * @typedef {{ mine: Record<string, Mine>, recent: Redemption[], shows?: Record<string, Show> }} Channel
  */
 /** @type {Record<string, Channel>} */
@@ -246,15 +254,25 @@ function tell(r) {
   alerts.redemption({ id: r.id, time: r.at, platform: 'kick', type: 'reward', user: r.user, title: r.title, amount: r.cost, status });
 }
 // Accepted: what its reward shows, if anything, joins the rewards' queue. On stream for the seconds the streamer typed, else as
-// long as the longer of the two (panel/js/rewards.js says the same for its Preview).
+// long as the longer of the two (panel/js/rewards.js says the same for its Preview). alone: how long when its song can't play:
+// the picture as if it had no sound, nothing at all without one.
 /** @param {Redemption} r */
 function play(r) {
   const show = showOf(r.reward);
   if (!show) return;
-  const { id, user, title, cost: amount } = r;
-  const ms = show.seconds * 1000 || Math.max(show.media?.ms ?? 0, show.sound?.ms ?? 0) || STILL_MS;
-  rewardQueue.push({ id, user, title, amount, ...show, ms });
+  const { id, user, title, cost: amount, reward } = r,
+    { media: pic, sound, seconds } = show;
+  const lasts = (soundMs = 0) => seconds * 1000 || Math.max(pic?.ms ?? 0, soundMs) || STILL_MS;
+  rewardQueue.push({ id, reward, user, title, amount, ...show, ms: lasts(sound?.ms), ...(isSong(sound) && { alone: pic ? lasts() : 0 }) });
 }
+// The overlay says if a reward's song played: the page warns about one that didn't, until it plays again.
+rewardQueue.events.on('song', ({ reward, sound }, ok) => {
+  const show = showOf(reward);
+  if (!isSong(show?.sound) || show.sound.link !== sound.link || !!show.sound.failed === !ok) return;
+  const { failed, ...song } = show.sound;
+  here().shows[reward] = { ...show, sound: ok ? song : { ...song, failed: true } };
+  keep();
+});
 // Its answer. Kick's reply and Kick's event both tell it, in either order: it plays once.
 /** @param {Redemption} r @param {string} status */
 function answered(r, status) {
@@ -391,7 +409,47 @@ async function keepFile(kind, buf, name) {
   const { buf: whole, ms } = await media.animation(buf);
   return { ...writeUpload(`reward-${kind}`, kind, whole, name), ...(ms && { ms }) };
 }
-// What the editor sends for "On stream": only files keepFile() wrote. Neither a picture nor a sound: null, nothing shows.
+/** @returns {s is Song} */
+const isSong = (/** @type {any} */ s) => !!s?.link;
+// A link to one YouTube video (a Short, or YouTube Music's, too) or SoundCloud track -> { source, link }, its link in the one
+// form the player page knows (panel/js/battle-player.js). '': another link of theirs (a playlist, a channel, a live page).
+// null: not theirs.
+/** @returns {Pick<Song, 'source' | 'link'> | '' | null} */
+function songFrom(link) {
+  const yt = linkOf(link);
+  if (yt?.kind === 'link') return { source: 'youtube', link: `https://www.youtube.com/watch?v=${yt.vid}` };
+  if (yt?.kind === 'youtube') return '';
+  const u = URL.canParse(link) ? new URL(link) : null;
+  if (!/^((www|m)\.)?soundcloud\.com$/.test(u?.hostname ?? '')) return null;
+  const track = /^\/[\w-]+\/(?!sets\/?$)[\w-]+(\/s-\w+)?(?=\/?$)/.exec(u.pathname)?.[0]; // s-…: a private track's own link
+  return track ? { source: 'soundcloud', link: `https://soundcloud.com${track}` } : '';
+}
+// A link pasted for a reward's sound -> { source, link, name } when it's a song's, null: some other link, a file's maybe. The
+// site's oEmbed names it, and says when it's gone or private. Whether it plays outside its site, how long it is and if it's
+// live, only its player can tell: the panel asks that (panel/js/rewards.js songSecs()).
+async function song(link) {
+  const ask = (url, more) =>
+    fetch(url, { signal: AbortSignal.timeout(10_000), ...more }).catch(() => {
+      throw fail('song_offline');
+    });
+  // What SoundCloud's app copies: a redirect to the track.
+  if (/^https?:\/\/on\.soundcloud\.com\//i.test(link)) {
+    const to = (await ask(link.replace(/^http:/i, 'https:'), { method: 'HEAD', redirect: 'manual' })).headers.get('location');
+    if (!to) throw fail('song_cant');
+    link = to;
+  }
+  const found = songFrom(link);
+  if (found === null) return null;
+  if (!found) throw fail('song_link');
+  const site = found.source === 'youtube' ? 'https://www.youtube.com' : 'https://soundcloud.com',
+    res = await ask(`${site}/oembed?${new URLSearchParams({ format: 'json', url: found.link })}`);
+  if ([400, 401, 403, 404].includes(res.status)) throw fail('song_cant');
+  const about = res.ok && (await res.json().catch(() => null));
+  if (!about) throw fail('song_offline');
+  if (found.source === 'soundcloud' && !/api\.soundcloud\.com(%2F|\/)tracks/i.test(about.html)) throw fail('song_link'); // a page that only looks like a track's
+  return { ...found, name: String(about.title || found.link).slice(0, 120) };
+}
+// What the editor sends for "On stream": only files keepFile() wrote, or a song. Neither a picture nor a sound: null, nothing shows.
 /** @returns {Show | null} */
 function cleanShow(b) {
   if (b === null) return null;
@@ -404,8 +462,18 @@ function cleanShow(b) {
     if (!(ms === undefined && picture) && !(Number.isInteger(ms) && ms > 0 && ms <= LENGTH_MAX_MS)) throw fail('bad_file');
     return { file: f.file, name: String(f.name ?? '').slice(0, 120), ...(ms && { ms }) };
   };
+  /** @returns {Song | null} */
+  const track = (s) => {
+    const found = typeof s?.link === 'string' && songFrom(s.link);
+    if (!found) return null;
+    const { start, secs } = s;
+    if (found.link !== s.link || !(Number.isInteger(secs) && secs > 0 && secs <= SONG_MAX)) throw fail('bad_request');
+    if (!Number.isInteger(start) || start < 0 || start >= secs) throw fail('song_start');
+    const ms = Math.min(SONG_MS, (secs - start) * 1000);
+    return { source: found.source, link: s.link, name: String(s.name ?? '').slice(0, 120), start, secs, ms, ...(s.failed === true && { failed: true }) };
+  };
   const image = file(b.media, 'image'),
-    sound = file(b.sound, 'sound'),
+    sound = track(b.sound) ?? file(b.sound, 'sound'),
     { volume, seconds = 0 } = b;
   if (!image && !sound) return null;
   if (typeof volume !== 'number' || !(volume >= 0 && volume <= 1)) throw fail('bad_request');
@@ -506,4 +574,4 @@ async function decide(id, accept) {
   return state();
 }
 
-module.exports = { state, load, save, setOn, setShow, keepFile, remove, decide, sleep, events };
+module.exports = { state, load, save, setOn, setShow, keepFile, song, songFrom, remove, decide, sleep, events };

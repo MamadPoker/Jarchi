@@ -426,6 +426,183 @@ test('rewards on stream: Auto is as long as the longer of the two, 5 s for a sti
   rewards.setShow('Hydrate', { show: null });
 });
 
+const SONG = { source: 'youtube', link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', name: 'Never', start: 60, secs: 213 };
+
+test("rewards on stream: a song's link is one YouTube video or SoundCloud track, and nothing else of theirs", async (t) => {
+  const yt = { source: 'youtube', link: SONG.link },
+    sc = (path) => ({ source: 'soundcloud', link: `https://soundcloud.com/${path}` });
+  for (const [link, want] of [
+    [`${SONG.link}&list=PL1&t=9`, yt],
+    ['https://youtu.be/dQw4w9WgXcQ?si=x', yt],
+    ['https://www.youtube.com/shorts/dQw4w9WgXcQ', yt],
+    ['https://music.youtube.com/watch?v=dQw4w9WgXcQ', yt],
+    ['https://www.youtube.com/playlist?list=PL1', ''],
+    ['https://www.youtube.com/live/dQw4w9WgXcQ', ''],
+    ['https://www.youtube.com/@rick', ''],
+    ['https://soundcloud.com/forss/flickermood?in=forss/sets/soulhack', sc('forss/flickermood')],
+    ['http://m.soundcloud.com/forss/flickermood/', sc('forss/flickermood')],
+    ['https://soundcloud.com/forss/demo/s-AbC123', sc('forss/demo/s-AbC123')],
+    ['https://soundcloud.com/forss/sets/soulhack', ''],
+    ['https://soundcloud.com/forss/sets', ''],
+    ['https://soundcloud.com/forss', ''],
+    ['https://soundcloud.com.evil.com/forss/flickermood', null],
+    ['https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ', null],
+    ['https://example.com/horn.mp3', null],
+    ['nonsense', null],
+  ])
+    assert.deepEqual(rewards.songFrom(link), want, link);
+
+  // The sites: oEmbed names it, or says it's gone.
+  let answer;
+  const asked = t.mock.method(globalThis, 'fetch', async (url) => answer(String(url))).mock;
+  const json = (o) => new Response(JSON.stringify(o));
+  answer = () => json({ title: 'Never Gonna' });
+  assert.deepEqual(await rewards.song('https://youtu.be/dQw4w9WgXcQ'), { ...yt, name: 'Never Gonna' });
+  assert.equal(await rewards.song('https://example.com/horn.mp3'), null);
+  await assert.rejects(rewards.song('https://soundcloud.com/forss/sets/soulhack'), { code: 'song_link' });
+  assert.equal(asked.callCount(), 1, 'a link that is no song is never asked for');
+  for (const [status, code] of [
+    [404, 'song_cant'],
+    [403, 'song_cant'],
+    [500, 'song_offline'],
+  ]) {
+    answer = () => new Response('', { status });
+    await assert.rejects(rewards.song(SONG.link), { code, status: 400 });
+  }
+  answer = () => {
+    throw new TypeError('fetch failed');
+  };
+  await assert.rejects(rewards.song(SONG.link), { code: 'song_offline' });
+  // SoundCloud's app copies a short link.
+  answer = (url) =>
+    url.startsWith('https://on.')
+      ? new Response(null, { status: 302, headers: { location: 'https://soundcloud.com/forss/flickermood?si=1' } })
+      : json({ title: 'Flickermood', html: 'src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293"' });
+  assert.deepEqual(await rewards.song('https://on.soundcloud.com/abc'), { ...sc('forss/flickermood'), name: 'Flickermood' });
+  answer = () => json({ title: 'Popular', html: 'src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1"' });
+  await assert.rejects(rewards.song('https://soundcloud.com/forss/popular-tracks'), { code: 'song_link' });
+});
+
+test("rewards on stream: a song plays 30 seconds at most in Auto, and one that can't is marked until it plays again", async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
+  const media = { ...(await rewards.keepFile('image', WEBM, 'clip.webm')), ms: 9000 };
+  const set = (sound, more) => rewards.setShow('Hydrate', { show: { media, sound, volume: 0.5, seconds: 0, ...more } });
+  for (const [bad, code] of [
+    [{ ...SONG, link: 'https://youtu.be/dQw4w9WgXcQ' }, 'bad_request'], // not in the one form the player takes
+    [{ ...SONG, secs: 0 }, 'bad_request'],
+    [{ ...SONG, start: 213 }, 'song_start'],
+    [{ ...SONG, start: null }, 'song_start'],
+    [{ ...SONG, start: 1.5 }, 'song_start'],
+    [{ ...SONG, link: 'https://evil.com/x' }, 'bad_file'],
+  ])
+    assert.throws(() => set(bad), { code });
+
+  for (const [sound, more, ms, alone] of [
+    [SONG, {}, 30_000, 9000],
+    [{ ...SONG, start: 200 }, {}, 13_000, 9000], // to its end
+    [{ ...SONG, start: 210 }, {}, 9000, 9000], // the video is longer
+    [SONG, { seconds: 45 }, 45_000, 45_000],
+    [SONG, { media: null }, 30_000, 0], // nothing to show without its song
+  ]) {
+    set(sound, more);
+    redeem('Hydrate', 'mia', 'accepted');
+    const ev = pushed.calls.at(-1).arguments[0];
+    assert.deepEqual([ev.reward, ev.ms, ev.alone], ['Hydrate', ms, alone]);
+  }
+
+  set({ ...SONG, html: '<b>' });
+  const said = (ok, sound = SONG) => rewardQueue.events.emit('song', { reward: 'Hydrate', sound }, ok);
+  const kept = { ...SONG, ms: 30_000 };
+  assert.deepEqual(row('Hydrate').show.sound, kept, 'only what it knows');
+  said(false, { ...SONG, link: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' });
+  assert.deepEqual(row('Hydrate').show.sound, kept, 'about the song it had before: not this one');
+  said(false);
+  assert.deepEqual(saved().shows.Hydrate.sound, { ...kept, failed: true });
+  set(row('Hydrate').show.sound, { volume: 1 });
+  assert.equal(row('Hydrate').show.sound.failed, true, 'the volume changed, not the song');
+  said(true);
+  assert.deepEqual(saved().shows.Hydrate.sound, kept);
+  rewards.setShow('Hydrate', { show: null });
+  said(false);
+  assert.equal(row('Hydrate').show, null);
+});
+
+test("rewards on stream: a song's time starts when it plays; one that can't leaves only the picture", (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const plays = [],
+    songs = [],
+    onPlay = (r) => plays.push(r.id),
+    onSong = (ev, ok) => songs.push([ev.id, ok]);
+  rewardQueue.events.on('play', onPlay);
+  rewardQueue.events.on('song', onSong);
+  const media = { file: 'reward-image-1.gif', name: '', ms: 600 };
+  const ev = (id, more) => rewardQueue.push({ id, media, sound: SONG, volume: 1, seconds: 0, ms: 30_000, alone: 600, ...more });
+  const joined = () => {
+    let now;
+    rewardQueue.join((r) => (now = r));
+    rewardQueue.leave();
+    return now && [now.id, now.left, now.begun, now.ev.sound?.link];
+  };
+  rewardQueue.join(() => {});
+  ev('A');
+  ev('B');
+  ev('C', { media: null, alone: 0 });
+  ev('D');
+  ev('E', { sound: null, ms: 1000 });
+  t.mock.timers.tick(5000);
+  assert.deepEqual(joined(), ['A', 30_000, false, SONG.link], 'still loading: a refreshed overlay starts it anew');
+  for (const junk of [['B', true], ['A'], ['A', 'yes'], [undefined, true]]) rewardQueue.heard(...junk);
+  assert.deepEqual([joined()[2], songs], [false, []]);
+  rewardQueue.heard('A', true);
+  rewardQueue.heard('A', false); // a second overlay's
+  t.mock.timers.tick(20_000);
+  assert.deepEqual([joined(), songs], [['A', 10_000, true, SONG.link], [['A', true]]]);
+  t.mock.timers.tick(10_600);
+
+  rewardQueue.heard('B', false);
+  assert.deepEqual([plays, joined(), songs.at(-1)], [['A', 'B'], undefined, ['B', false]], 'too short now to send again');
+  t.mock.timers.tick(1200);
+  rewardQueue.heard('C', false);
+  t.mock.timers.tick(600);
+  assert.equal(plays.at(-1), 'D', 'a sound alone that cannot play: the next one at once');
+  t.mock.timers.tick(12_000); // the overlay never says
+  assert.deepEqual(joined(), ['D', 30_000, true, SONG.link]);
+  t.mock.timers.tick(30_600);
+  assert.deepEqual([plays.at(-1), rewardQueue.state().waiting], ['E', 0]);
+  rewardQueue.heard('E', false);
+  assert.equal(songs.length, 3, 'no song in this one');
+  rewardQueue.skip();
+  ev('F');
+  t.mock.timers.tick(600);
+  assert.equal(rewardQueue.skip().now, null, 'skipped while it loads');
+  t.mock.timers.tick(20_000);
+  assert.deepEqual([plays.at(-1), rewardQueue.state().waiting], ['F', 0]);
+  rewardQueue.leave();
+  rewardQueue.events.off('play', onPlay);
+  rewardQueue.events.off('song', onSong);
+});
+
+test('rewards in the panel: Start at takes seconds or m:ss, on a Persian keyboard too', () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', 'rewards.js'), 'utf8');
+  const rwStart = require('node:vm').runInNewContext(`${code.match(/^function rwStart[\s\S]*?^}/m)[0]}; rwStart`);
+  for (const [text, want] of [
+    ['75', 75],
+    [' 1:15 ', 75],
+    ['1:5', 65],
+    ['۱:۱۵', 75],
+    ['٧٥', 75],
+    ['62:03', 3723],
+    ['', 0],
+    ['1:75', null],
+    ['1:', null],
+    ['1:02:03', null],
+    ['-5', null],
+    ['1.5', null],
+    ['abc', null],
+  ])
+    assert.equal(rwStart(text), want, text);
+});
+
 test('rewards on stream: their own queue, one after another; alerts and rewards never wait for each other', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const { emitEvent } = require('../core/events');

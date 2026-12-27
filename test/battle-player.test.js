@@ -14,9 +14,11 @@ const PANEL = 'http://127.0.0.1:3000';
 // send the page a message as the panel.
 async function load(query, from = PANEL) {
   const volumes = [],
+    did = [],
+    told = [],
     handlers = {},
     listeners = [],
-    parent = { postMessage() {} };
+    parent = { postMessage: (m) => told.push(m.st) };
   const el = () => ({ append() {} });
   const window = {
     SC: {
@@ -25,9 +27,10 @@ async function load(query, from = PANEL) {
           bind: (e, f) => (handlers[e] = f),
           getDuration: (f) => f(200000),
           setVolume: (v) => volumes.push(v),
-          play() {},
+          play: () => did.push('play'),
           pause() {},
-          seekTo() {},
+          load: (url, o) => (did.push(`load ${url}`), o.callback()),
+          seekTo: (ms) => did.push(`seek ${ms}`),
         }),
         { Events: { READY: 'ready', PLAY: 'play', PAUSE: 'pause', FINISH: 'finish', PLAY_PROGRESS: 'progress', ERROR: 'error' } },
       ),
@@ -56,7 +59,7 @@ async function load(query, from = PANEL) {
   await new Promise(setImmediate);
   handlers.ready?.();
   const say = (data, origin = PANEL) => listeners.forEach((f) => f({ source: parent, origin, data }));
-  return { volumes, say };
+  return { volumes, did, told, handlers, say };
 }
 
 const SONG = { source: 'soundcloud', link: 'https://soundcloud.com/forss/flickermood' };
@@ -79,4 +82,21 @@ test('without ?vol= SoundCloud keeps its own volume; only the panel can change i
   assert.deepEqual(p.volumes, []);
   const q = await load({ ...SONG, vol: '0.5' }, 'https://example.com'); // inside someone else's page: does nothing
   assert.deepEqual(q.volumes, []);
+});
+
+test('?at= starts it from that second, and SoundCloud says when it ended', async () => {
+  const p = await load({ ...SONG, vol: '0.5', at: '90', play: '1' });
+  assert.deepEqual(p.did, ['seek 90000', 'play']);
+  p.handlers.play();
+  assert.deepEqual([p.told.at(-1).playing, p.told.at(-1).ended], [true, false]);
+  p.handlers.finish();
+  assert.deepEqual([p.told.at(-1).playing, p.told.at(-1).ended], [false, true]);
+  p.did.length = 0;
+  p.say({ seek: 90, play: true });
+  assert.deepEqual(p.did, [`load ${SONG.link}`, 'seek 90000', 'play'], 'after its end the widget only plays loaded again');
+  p.handlers.play();
+  assert.equal(p.told.at(-1).ended, false);
+  p.did.length = 0;
+  p.say({ seek: 20, play: true });
+  assert.deepEqual(p.did, ['seek 20000', 'play']);
 });
