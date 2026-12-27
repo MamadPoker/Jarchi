@@ -28,7 +28,7 @@ const platMarks = (type) =>
       return el('img', { src: `/assets/platform-logos/${p}.svg`, alt: only, title: only });
     }),
   );
-// "Rich · Gifted subs · 10": icon, name, type (a channel points reward: its name), and the amount (or a resub's months).
+// "Rich · Gifted subs · 10": icon, name, type (a channel points reward, js/rewards.js: its name), and the amount (or a resub's months).
 function alertRow(a, action) {
   const amount =
     a.type === 'crypto' ? `${a.amount} USDT` : a.type === 'resub' && a.months ? tpl(S.panel.qMonths, { n: fmt(a.months) }) : a.amount ? fmt(a.amount) : '';

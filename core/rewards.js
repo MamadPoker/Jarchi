@@ -6,13 +6,16 @@
 // waiting at the next start, and the viewer gets the points back. With "Accept automatically" off, they wait for the
 // streamer instead (decide()), however often Jarchi restarts. Rewards made on Kick, and their redemptions, are only shown.
 // Any reward, one made on Kick too, can have something to show on stream: a picture, GIF or video, and a sound. It plays on
-// its own OBS link (widgets/points) once a redemption is accepted, never for one that waits or was refunded.
+// its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
+// that waits or was refunded.
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR, UPLOADS_DIR } = require('./config');
 const store = require('./store');
 const alerts = require('./alerts');
+const rewardQueue = require('./rewardqueue');
+const media = require('./media');
 const { writeUpload } = require('./settings/files');
 const account = require('../connectors/kick-account');
 
@@ -23,8 +26,9 @@ const RECENT = 50;
 const LATE_MS = 15_000; // a redemption's event gets this long to come before the redemption counts as missed
 const RETRY_MS = 30_000;
 const CLOSE_MS = 4000; // the most quitting waits for Kick
-const SILENT_MS = 5000; // on stream this long without a sound; else as long as the sound
-const SOUND_MAX_MS = 60 * 60 * 1000;
+const STILL_MS = 5000; // a picture that doesn't move, without a sound
+const LENGTH_MAX_MS = 60 * 60 * 1000; // of a file
+const SECONDS_MAX = 60;
 
 /**
  * held: Jarchi paused it: until when it waits (ms), or 0 when it was closing. Kept until Kick took the un-pause, so a pause
@@ -32,8 +36,10 @@ const SOUND_MAX_MS = 60 * 60 * 1000;
  * manual: the streamer decides about each redemption.
  * @typedef {{ wait: number, held?: number, manual?: boolean }} Mine
  * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string, yours?: boolean }} Redemption status: pending | accepted | rejected (refunded) | answered (on Kick, while Jarchi wasn't there to hear which); yours: the streamer decides
- * What a reward shows on stream: its files in uploads, ms the sound's length. None: nothing.
- * @typedef {{ media: { file: string, name: string } | null, sound: { file: string, name: string, ms: number } | null, volume: number }} Show
+ * A file in uploads; ms: how long it plays (none: a picture that doesn't move).
+ * @typedef {{ file: string, name: string, ms?: number }} Played
+ * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the end.
+ * @typedef {{ media: Played | null, sound: Played | null, volume: number, seconds: number }} Show
  * @typedef {{ mine: Record<string, Mine>, recent: Redemption[], shows?: Record<string, Show> }} Channel
  */
 /** @type {Record<string, Channel>} */
@@ -239,13 +245,15 @@ function tell(r) {
   const status = unanswered(r) ? 'waiting' : r.status === 'rejected' ? 'rejected' : '';
   alerts.redemption({ id: r.id, time: r.at, platform: 'kick', type: 'reward', user: r.user, title: r.title, amount: r.cost, status });
 }
-// Accepted: what its reward shows, if anything, joins the alert queue.
+// Accepted: what its reward shows, if anything, joins the rewards' queue. On stream for the seconds the streamer typed, else as
+// long as the longer of the two (panel/js/rewards.js says the same for its Preview).
 /** @param {Redemption} r */
 function play(r) {
   const show = showOf(r.reward);
   if (!show) return;
   const { id, user, title, cost: amount } = r;
-  alerts.push({ id, type: 'reward', platform: 'kick', user, title, amount, ...show, ms: show.sound?.ms ?? SILENT_MS });
+  const ms = show.seconds * 1000 || Math.max(show.media?.ms ?? 0, show.sound?.ms ?? 0) || STILL_MS;
+  rewardQueue.push({ id, user, title, amount, ...show, ms });
 }
 // Its answer. Kick's reply and Kick's event both tell it, in either order: it plays once.
 /** @param {Redemption} r @param {string} status */
@@ -376,10 +384,12 @@ function own(id) {
   return m;
 }
 
-// A file for a reward, uploaded or from a link: kept in uploads, but the reward has it only once it's saved.
-function keepFile(kind, buf, name) {
+// A file for a reward, uploaded or from a link: kept in uploads, but the reward has it only once it's saved. -> a Played; a
+// video's and a sound's length is the panel's to add (only a browser can tell).
+async function keepFile(kind, buf, name) {
   if (!['image', 'sound'].includes(kind)) throw fail('bad_request');
-  return writeUpload(`reward-${kind}`, kind, buf, name);
+  const { buf: whole, ms } = await media.animation(buf);
+  return { ...writeUpload(`reward-${kind}`, kind, whole, name), ...(ms && { ms }) };
 }
 // What the editor sends for "On stream": only files keepFile() wrote. Neither a picture nor a sound: null, nothing shows.
 /** @returns {Show | null} */
@@ -389,14 +399,18 @@ function cleanShow(b) {
     if (!f) return null;
     if (typeof f.file !== 'string' || !new RegExp(`^reward-${kind}-\\d+\\.\\w+$`).test(f.file) || !fs.existsSync(path.join(UPLOADS_DIR, f.file)))
       throw fail('bad_file');
-    return { file: f.file, name: String(f.name ?? '').slice(0, 120) };
+    const { ms } = f,
+      picture = /\.(png|jpg|gif|webp)$/.test(f.file); // may be a still one: no length
+    if (!(ms === undefined && picture) && !(Number.isInteger(ms) && ms > 0 && ms <= LENGTH_MAX_MS)) throw fail('bad_file');
+    return { file: f.file, name: String(f.name ?? '').slice(0, 120), ...(ms && { ms }) };
   };
-  const media = file(b.media, 'image'),
+  const image = file(b.media, 'image'),
     sound = file(b.sound, 'sound'),
-    ms = b.sound?.ms;
-  if (typeof b.volume !== 'number' || !(b.volume >= 0 && b.volume <= 1)) throw fail('bad_request');
-  if (sound && !(Number.isInteger(ms) && ms > 0 && ms <= SOUND_MAX_MS)) throw fail('bad_file');
-  return media || sound ? { media, sound: sound && { ...sound, ms }, volume: b.volume } : null;
+    { volume, seconds = 0 } = b;
+  if (!image && !sound) return null;
+  if (typeof volume !== 'number' || !(volume >= 0 && volume <= 1)) throw fail('bad_request');
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > SECONDS_MAX) throw fail('reward_seconds');
+  return { media: image, sound, volume, seconds };
 }
 /** @param {Show | null} show */
 function keepShow(id, show) {

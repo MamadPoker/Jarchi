@@ -3558,6 +3558,19 @@ main {
   justify-content: flex-end;
   gap: 6px;
 }
+/* On stream now: the reward (as on the Alert queue page), and Skip */
+.rw-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rw-now .q-now {
+  flex: 1;
+  min-width: 0;
+}
+.rw-now + .q-notice {
+  margin-top: 12px;
+}
 /* The editor's "On stream" part, and its Preview (the widget itself) */
 .rw-stream {
   display: grid;
@@ -4645,6 +4658,10 @@ button:disabled {
 }
 .q-who small {
   font-size: 12px;
+}
+.q-who > * {
+  justify-self: start; /* an English name or title in the Persian panel starts on the right too */
+  max-width: 100%;
 }
 .q-amt {
   flex: none;

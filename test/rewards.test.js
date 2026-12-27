@@ -64,6 +64,8 @@ Object.assign(account, {
 });
 const rewards = require('../core/rewards');
 const alerts = require('../core/alerts');
+const rewardQueue = require('../core/rewardqueue');
+const sharp = require('sharp');
 const saved = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'rewards.json'), 'utf8'))[channel];
 const row = (id) => rewards.state().rewards.find((r) => r.id === id);
 const soon = async () => {
@@ -301,18 +303,21 @@ test('rewards: "you decide" ones wait for the streamer, also over a restart', as
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const WAV = Buffer.from('RIFF\0\0\0\0WAVE', 'latin1');
+const WEBM = Buffer.from('1a45dfa3', 'hex');
 const onFeed = (id) => alerts.feed().find((e) => e.id === id);
 
 test('rewards on stream: only files Jarchi keeps, for rewards made on Kick too, and nothing of it goes to Kick', async () => {
-  const media = rewards.keepFile('image', GIF, 'party.gif'),
-    sound = { ...rewards.keepFile('sound', WAV, 'horn.wav'), ms: 1200 };
+  const media = await rewards.keepFile('image', GIF, 'party.gif'),
+    sound = { ...(await rewards.keepFile('sound', WAV, 'horn.wav')), ms: 1200 },
+    video = await rewards.keepFile('image', WEBM, 'clip.webm');
   assert.match(media.file, /^reward-image-\d+\.gif$/);
-  assert.throws(() => rewards.keepFile('sound', GIF, 'x.gif'), { code: 'bad_type' });
-  assert.throws(() => rewards.keepFile('image', Buffer.from('<script>alert(1)</script>'), 'x.gif'), { code: 'bad_type' }, 'by its bytes, not its name');
-  assert.throws(() => rewards.keepFile('../x', GIF, 'x.gif'), { code: 'bad_request' });
+  assert.equal(media.ms, undefined, 'one frame: a still picture');
+  await assert.rejects(rewards.keepFile('sound', GIF, 'x.gif'), { code: 'bad_type' });
+  await assert.rejects(rewards.keepFile('image', Buffer.from('<script>alert(1)</script>'), 'x.gif'), { code: 'bad_type' }, 'by its bytes, not its name');
+  await assert.rejects(rewards.keepFile('../x', GIF, 'x.gif'), { code: 'bad_request' });
   assert.equal(row('Hydrate').show, null, 'nothing at first');
 
-  const show = { media, sound, volume: 0.4 };
+  const show = { media, sound, volume: 0.4, seconds: 10 };
   assert.throws(() => rewards.setShow('nope', { show }), { code: 'bad_request' });
   assert.throws(() => rewards.setShow('Hydrate', {}), { code: 'bad_request' });
   for (const [bad, code] of [
@@ -320,21 +325,24 @@ test('rewards on stream: only files Jarchi keeps, for rewards made on Kick too, 
     [{ ...show, media: { file: 'reward-image-1.gif', name: '' } }, 'bad_file'], // not there
     [{ ...show, media: sound }, 'bad_file'],
     [{ ...show, sound: { file: sound.file, name: '' } }, 'bad_file'], // no length
+    [{ ...show, media: video }, 'bad_file'], // no length
+    [{ ...show, media: { ...media, ms: -1 } }, 'bad_file'],
     [{ ...show, volume: 2 }, 'bad_request'],
+    ...[61, -1, 2.5, '5', null].map((seconds) => [{ ...show, seconds }, 'reward_seconds']),
   ])
     assert.throws(() => rewards.setShow('Hydrate', { show: bad }), { code });
   rewards.setShow('Hydrate', { show });
   assert.deepEqual([row('Hydrate').show, row('Hydrate').mine], [show, false]);
   await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, show: { media, sound: null, volume: 1 } });
-  assert.deepEqual(saved().shows, { Hydrate: show, J3: { media, sound: null, volume: 1 } });
+  assert.deepEqual(saved().shows, { Hydrate: show, J3: { media, sound: null, volume: 1, seconds: 0 } }, 'Auto unless it says');
   await rewards.save('J3', { title: 'Song', cost: 10, wait: 0 });
   assert.ok(row('J3').show, 'left out: stays as it is');
   assert.deepEqual(took(), []);
 });
 
-test('rewards on stream: one plays once it is accepted, once, and never when it waits or was refunded', async () => {
-  alerts.clear();
-  const queued = () => alerts.state().list.map((a) => a.id);
+test('rewards on stream: one plays once it is accepted, once, and never when it waits or was refunded', async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock,
+    queued = () => pushed.calls.map((c) => c.arguments[0].id);
   const answer = (id, reward, status) => account.events.emit('redemption', { id, status, reward: { id: reward }, redeemer: { username: 'ava' } });
 
   const auto = redeem('J3', 'leo');
@@ -374,38 +382,113 @@ test('rewards on stream: one plays once it is accepted, once, and never when it 
   assert.deepEqual([queued().slice(3), onFeed(later).status, onFeed(away).status], [[now, later], '', '']);
 
   // Nothing set: on the feed, not on stream.
-  rewards.setShow('Hydrate', { show: { media: null, sound: null, volume: 0.7 } });
+  rewards.setShow('Hydrate', { show: { media: null, sound: null, volume: 0.7, seconds: 5 } });
   assert.equal(row('Hydrate').show, null);
   const plain = redeem('Hydrate', 'mia', 'accepted');
   assert.deepEqual([queued().length, onFeed(plain).status], [5, '']);
-  assert.equal(alerts.replay(plain).list.length, 5, 'a line on the feed is no alert to replay');
+  assert.deepEqual([alerts.replay(plain).list, alerts.state().list], [[], []], 'never an alert, also not from its line on the feed');
   await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, auto: true });
   took();
 });
 
-test("rewards on stream: only on their own link, one after another, for the sound's length or 5 s", (t) => {
+test('rewards on stream: Auto is as long as the longer of the two, 5 s for a still picture; Custom exactly the seconds', async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
+  const frame = (color) =>
+    sharp({ create: { width: 4, height: 4, channels: 3, background: color } })
+      .png()
+      .toBuffer();
+  const animated = sharp([await frame('#f00'), await frame('#0f0'), await frame('#00f')], { join: { animated: true } });
+  const once = await animated.gif({ delay: [0, 200, 300], loop: 1 }).toBuffer();
+  const gif = await rewards.keepFile('image', once, 'once.gif');
+  assert.equal(gif.ms, 600, 'a frame without a time is on for 100 ms, as in a browser');
+  const { loop, pages, delay } = await sharp(path.join(dataDir, 'uploads', gif.file), { animated: true }).metadata();
+  assert.deepEqual([loop, pages, delay], [0, 3, [0, 200, 300]], 'one that plays once goes round and round');
+
+  const still = await rewards.keepFile('image', GIF, 'dot.gif'),
+    video = { ...(await rewards.keepFile('image', WEBM, 'clip.webm')), ms: 9000 },
+    horn = { ...(await rewards.keepFile('sound', WAV, 'horn.wav')), ms: 1200 };
+  for (const [media, sound, seconds, ms] of [
+    [still, null, 0, 5000],
+    [still, horn, 0, 1200],
+    [gif, null, 0, 600],
+    [gif, horn, 0, 1200],
+    [video, horn, 0, 9000],
+    [null, horn, 0, 1200],
+    [video, horn, 3, 3000],
+    [gif, horn, 60, 60_000],
+    [still, null, 1, 1000],
+  ]) {
+    rewards.setShow('Hydrate', { show: { media, sound, volume: 1, seconds } });
+    redeem('Hydrate', 'mia', 'accepted');
+    const ev = pushed.calls.at(-1).arguments[0];
+    assert.deepEqual([ev.media, ev.sound, ev.seconds, ev.ms], [media, sound, seconds, ms]);
+  }
+  rewards.setShow('Hydrate', { show: null });
+});
+
+test('rewards on stream: their own queue, one after another; alerts and rewards never wait for each other', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-  alerts.clear();
+  const { emitEvent } = require('../core/events');
   const plays = [],
-    onPlay = (a, lane) => plays.push([a.id, lane, a.left]);
-  alerts.events.on('play', onPlay);
-  const ev = (id, ms) => alerts.push({ id, type: 'reward', platform: 'kick', user: 'ava', title: 'Song', amount: 10, media: null, sound: null, volume: 1, ms });
-  alerts.join(() => {}); // the alerts link: not for these
-  ev('A', 1200);
+    onPlay = (a) => plays.push([a.id ?? a.ev.id, a.left]),
+    alertPlays = [],
+    onAlert = (a) => alertPlays.push(a.ev.user);
+  rewardQueue.events.on('play', onPlay);
+  alerts.events.on('play', onAlert);
+  const ev = (id, ms) => rewardQueue.push({ id, user: 'ava', title: 'Song', amount: 10, media: null, sound: null, volume: 1, seconds: 0, ms });
+  const follow = (user) => emitEvent({ platform: 'kick', type: 'follow', user, test: true });
+  alerts.clear();
+  alerts.join(() => {}); // the alerts link: not for rewards
+  ev('A', 60_000);
   ev('B', 5000);
-  assert.deepEqual(plays, []);
-  alerts.join(() => {}, 'points');
-  assert.deepEqual(plays, [['A', 'points', 1200]]);
-  assert.equal(alerts.state().now.title, 'Song');
-  t.mock.timers.tick(1200);
-  assert.equal(plays.length, 1, 'still fading out');
-  t.mock.timers.tick(600);
-  t.mock.timers.tick(require('../core/settings').get().alertGap * 1000);
-  assert.deepEqual(plays[1], ['B', 'points', 5000]);
+  assert.deepEqual([plays, rewardQueue.state()], [[], { now: null, waiting: 2, open: false }], 'they wait for their link');
+  const joined = [];
+  rewardQueue.join((r) => joined.push(r));
+  assert.deepEqual([plays, joined], [[['A', 60_000]], []]);
+  assert.deepEqual(rewardQueue.state(), { now: { id: 'A', type: 'reward', user: 'ava', title: 'Song', amount: 10 }, waiting: 1, open: true });
+
+  // An alert starts at once under a long reward, and pausing or skipping alerts leaves the reward alone.
+  follow('leo');
+  assert.deepEqual(alertPlays, ['leo']);
+  assert.ok(!alerts.state().list.length && alerts.state().now.type === 'follow');
   alerts.skip();
-  alerts.leave('points');
+  alerts.pause(true);
+  assert.equal(rewardQueue.state().now.id, 'A');
+
+  // A second overlay (or a refreshed one) goes on where it is.
+  t.mock.timers.tick(20_000);
+  rewardQueue.join((r) => joined.push(r));
+  rewardQueue.leave();
+  assert.deepEqual([joined.length, joined[0].id, joined[0].left], [1, 'A', 40_000]);
+
+  // Skip, also with alerts paused: the next one once the picture has faded.
+  assert.deepEqual([rewardQueue.skip().now, plays.length], [null, 1]);
+  assert.equal(rewardQueue.skip().waiting, 1, 'nothing on: nothing to skip');
+  t.mock.timers.tick(600);
+  assert.deepEqual(plays[1], ['B', 5000]);
+  ev('C', 1000);
+  t.mock.timers.tick(5000);
+  assert.equal(plays.length, 2, 'still fading out');
+
+  // OBS closed in the middle of one: it plays again when it's back.
+  t.mock.timers.tick(600);
+  assert.deepEqual(plays[2], ['C', 1000]);
+  t.mock.timers.tick(1600);
+  ev('D', 10_000);
+  rewardQueue.leave();
+  t.mock.timers.tick(10_600);
+  assert.deepEqual(rewardQueue.state(), { now: null, waiting: 1, open: false });
+  rewardQueue.join(() => {});
+  assert.deepEqual(plays.slice(3), [
+    ['D', 10_000],
+    ['D', 10_000],
+  ]);
+  rewardQueue.skip();
+  rewardQueue.leave();
+  alerts.pause(false);
   alerts.leave();
-  alerts.events.off('play', onPlay);
+  rewardQueue.events.off('play', onPlay);
+  alerts.events.off('play', onAlert);
 });
 
 test('rewards: delete, another channel, an old login, quitting', async () => {

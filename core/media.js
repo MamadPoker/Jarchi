@@ -29,6 +29,21 @@ async function shrink(buf) {
   }
 }
 
+// An animated GIF or WebP -> { buf, ms }: how long one round of it takes, and the file made to go round and round (some play
+// once and stop). Anything else: { buf }, as it is.
+// ponytail: an animated PNG counts as a still picture (sharp reads only its first frame); read its fcTL chunks if one matters
+async function animation(buf) {
+  if (!['gif', 'webp'].includes(sniff(buf))) return { buf };
+  try {
+    const { format, pages, delay = [], loop } = await sharp(buf, { animated: true }).metadata();
+    if (!(pages > 1)) return { buf };
+    const ms = delay.reduce((sum, d) => sum + (d <= 10 ? 100 : d), 0); // browsers show a frame of 10 ms or less for 100
+    return { buf: loop ? await sharp(buf, { animated: true }).toFormat(format, { loop: 0 }).toBuffer() : buf, ms };
+  } catch {
+    throw bad('bad_file');
+  }
+}
+
 // Uploads kept before the 512 px rule: shrunk once, by the same rules, each under its own file name (the settings point
 // at it). Done = the marker file; a run cut short (or a file in use) goes again next start, small files stay as they are.
 const SHRUNK = path.join(DATA_DIR, 'uploads-shrunk.txt');
@@ -100,28 +115,23 @@ function tenor(url, html) {
 }
 
 // A link -> { buf, name }. Errors: bad_link (not a web address), link_failed, too_large, not_media (a page, or a file
-// that isn't an image, GIF, video or sound). direct (channel points rewards): only an https link to the file itself, so no
-// http (link_https) and no Giphy or Tenor pages (not_file).
-async function download(link, { direct = false } = {}) {
+// that isn't an image, GIF, video or sound). https (channel points rewards): only https all the way (link_https), the file
+// on a Giphy or Tenor page too.
+async function download(link, { https = false } = {}) {
   let url;
   try {
     url = new URL(link);
   } catch {}
   if (!url || !/^https?:$/.test(url.protocol)) throw bad('bad_link');
-  if (direct && url.protocol !== 'https:') throw bad('link_https');
+  if (https && url.protocol !== 'https:') throw bad('link_https');
   let name;
   try {
     name = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '');
   } catch {}
   name ||= url.hostname;
-  if (direct) {
-    const { buf } = await get(url, true);
-    if (!sniff(buf)) throw bad('not_file');
-    return { buf, name };
-  }
   let files = giphy(url);
   if (!files) {
-    const got = await get(url);
+    const got = await get(url, https);
     if (sniff(got.buf)) return { buf: got.buf, name };
     files = /html/i.test(got.type) ? (giphy(got.url) ?? tenor(got.url, got.buf.toString('utf8'))) : null; // a short link can end up on a page
     if (!files?.length) throw bad('not_media');
@@ -130,7 +140,7 @@ async function download(link, { direct = false } = {}) {
   let err;
   for (const file of files) {
     try {
-      const got = await get(new URL(file, url));
+      const got = await get(new URL(file, url), https);
       if (sniff(got.buf)) return { buf: got.buf, name };
       err = bad('not_media');
     } catch (e) {
@@ -140,4 +150,4 @@ async function download(link, { direct = false } = {}) {
   throw err;
 }
 
-module.exports = { shrink, shrinkOld, download, MAX_BYTES };
+module.exports = { shrink, animation, shrinkOld, download, MAX_BYTES };
