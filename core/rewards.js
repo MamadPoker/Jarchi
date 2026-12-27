@@ -7,8 +7,8 @@
 // streamer instead (decide()), however often Jarchi restarts. Rewards made on Kick, and their redemptions, are only shown.
 // Any reward, one made on Kick too, can have something to show on stream: a picture, GIF or video, and a sound. It plays on
 // its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
-// that waits or was refunded. The sound can also be a YouTube video's or a SoundCloud track's link, played by its site's own
-// player from the second the streamer picked (Song).
+// that waits or was refunded. The sound can also be a SoundCloud track's link, played by SoundCloud's own player from the
+// second the streamer picked (Song). Never YouTube's: its rules don't allow the sound of a video without its picture.
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
@@ -17,7 +17,6 @@ const store = require('./store');
 const alerts = require('./alerts');
 const rewardQueue = require('./rewardqueue');
 const media = require('./media');
-const { linkOf } = require('./songrequest');
 const { writeUpload } = require('./settings/files');
 const account = require('../connectors/kick-account');
 
@@ -42,9 +41,10 @@ const SONG_MAX = 24 * 60 * 60; // seconds, of a song
  * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string, yours?: boolean }} Redemption status: pending | accepted | rejected (refunded) | answered (on Kick, while Jarchi wasn't there to hear which); yours: the streamer decides
  * A file in uploads; ms: how long it plays (none: a picture that doesn't move).
  * @typedef {{ file: string, name: string, ms?: number }} Played
- * A YouTube video or SoundCloud track as the sound (songFrom() gives link its one form). start: the second it plays from;
- * secs: how long all of it is; ms: how much of it Auto plays; failed: it couldn't play last time.
- * @typedef {{ source: 'youtube' | 'soundcloud', link: string, name: string, start: number, secs: number, ms: number, failed?: boolean }} Song
+ * A SoundCloud track as the sound (songFrom() gives link its one form). start: the second it plays from; secs: how long all of
+ * it is; ms: how much of it Auto plays; failed: it couldn't play last time. source 'youtube': saved before those links
+ * stopped working here; it never plays, and the page says so until the streamer picks another sound.
+ * @typedef {{ source: 'soundcloud' | 'youtube', link: string, name: string, start: number, secs: number, ms: number, failed?: boolean }} Song
  * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the
  * end, a Song for 30 seconds at most.
  * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number }} Show
@@ -261,9 +261,11 @@ function play(r) {
   const show = showOf(r.reward);
   if (!show) return;
   const { id, user, title, cost: amount, reward } = r,
-    { media: pic, sound, seconds } = show;
+    { media: pic, seconds } = show,
+    sound = isSong(show.sound) && show.sound.source === 'youtube' ? null : show.sound;
+  if (!pic && !sound) return;
   const lasts = (soundMs = 0) => seconds * 1000 || Math.max(pic?.ms ?? 0, soundMs) || STILL_MS;
-  rewardQueue.push({ id, reward, user, title, amount, ...show, ms: lasts(sound?.ms), ...(isSong(sound) && { alone: pic ? lasts() : 0 }) });
+  rewardQueue.push({ id, reward, user, title, amount, ...show, sound, ms: lasts(sound?.ms), ...(isSong(sound) && { alone: pic ? lasts() : 0 }) });
 }
 // The overlay says if a reward's song played: the page warns about one that didn't, until it plays again.
 rewardQueue.events.on('song', ({ reward, sound }, ok) => {
@@ -411,23 +413,20 @@ async function keepFile(kind, buf, name) {
 }
 /** @returns {s is Song} */
 const isSong = (/** @type {any} */ s) => !!s?.link;
-// A link to one YouTube video (a Short, or YouTube Music's, too) or SoundCloud track -> { source, link }, its link in the one
-// form the player page knows (panel/js/battle-player.js). '': another link of theirs (a playlist, a channel, a live page).
-// null: not theirs.
+// A link to one SoundCloud track -> { source, link }, its link in the one form the player page knows
+// (panel/js/battle-player.js). '': another link of SoundCloud's (a playlist, a profile). null: not SoundCloud's.
 /** @returns {Pick<Song, 'source' | 'link'> | '' | null} */
 function songFrom(link) {
-  const yt = linkOf(link);
-  if (yt?.kind === 'link') return { source: 'youtube', link: `https://www.youtube.com/watch?v=${yt.vid}` };
-  if (yt?.kind === 'youtube') return '';
   const u = URL.canParse(link) ? new URL(link) : null;
   if (!/^((www|m)\.)?soundcloud\.com$/.test(u?.hostname ?? '')) return null;
   const track = /^\/[\w-]+\/(?!sets\/?$)[\w-]+(\/s-\w+)?(?=\/?$)/.exec(u.pathname)?.[0]; // s-…: a private track's own link
   return track ? { source: 'soundcloud', link: `https://soundcloud.com${track}` } : '';
 }
-// A link pasted for a reward's sound -> { source, link, name } when it's a song's, null: some other link, a file's maybe. The
-// site's oEmbed names it, and says when it's gone or private. Whether it plays outside its site, how long it is and if it's
-// live, only its player can tell: the panel asks that (panel/js/rewards.js songSecs()).
+// A link pasted for a reward's sound -> { source, link, name } when it's a song's, null: some other link, a file's maybe.
+// SoundCloud's oEmbed names it, and says when it's gone or private. Whether it plays outside SoundCloud and how long it is,
+// only its player can tell: the panel asks that (panel/js/rewards.js songSecs()).
 async function song(link) {
+  if (/^https?:\/\/([\w-]+\.)*(youtube\.com|youtu\.be)([:/?#]|$)/i.test(link)) throw fail('song_youtube');
   const ask = (url, more) =>
     fetch(url, { signal: AbortSignal.timeout(10_000), ...more }).catch(() => {
       throw fail('song_offline');
@@ -441,12 +440,11 @@ async function song(link) {
   const found = songFrom(link);
   if (found === null) return null;
   if (!found) throw fail('song_link');
-  const site = found.source === 'youtube' ? 'https://www.youtube.com' : 'https://soundcloud.com',
-    res = await ask(`${site}/oembed?${new URLSearchParams({ format: 'json', url: found.link })}`);
+  const res = await ask(`https://soundcloud.com/oembed?${new URLSearchParams({ format: 'json', url: found.link })}`);
   if ([400, 401, 403, 404].includes(res.status)) throw fail('song_cant');
   const about = res.ok && (await res.json().catch(() => null));
   if (!about) throw fail('song_offline');
-  if (found.source === 'soundcloud' && !/api\.soundcloud\.com(%2F|\/)tracks/i.test(about.html)) throw fail('song_link'); // a page that only looks like a track's
+  if (!/api\.soundcloud\.com(%2F|\/)tracks/i.test(about.html)) throw fail('song_link'); // a page that only looks like a track's
   return { ...found, name: String(about.title || found.link).slice(0, 120) };
 }
 // What the editor sends for "On stream": only files keepFile() wrote, or a song. Neither a picture nor a sound: null, nothing shows.

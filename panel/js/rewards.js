@@ -10,7 +10,7 @@ const pointsUrl = () => `${location.origin}/widgets/points`;
 const KICK_REWARDS = 'https://dashboard.kick.com/channel/community/channel-points';
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
 const RW_SHOWN = 10; // redemptions
-const RW_SONG = 30; // seconds: the most of a YouTube or SoundCloud song Auto plays (core/rewards.js SONG_MS)
+const RW_SONG = 30; // seconds: the most of a SoundCloud song Auto plays (core/rewards.js SONG_MS)
 
 const loadRewards = () =>
   kick?.state === 'off' || kick?.old ? renderRewards() : api('GET', '/api/rewards').then(gotRewards, (err) => toast(err.message, true));
@@ -67,8 +67,12 @@ function renderRecent() {
   $('#rwRecent').replaceChildren(...[...yours, ...recent.filter((r) => !rwYours(r)).slice(0, RW_SHOWN)].map(redemptionRow));
 }
 
+// Its sound is a YouTube link from before those stopped working here: it never plays (core/rewards.js Song).
+const rwYouTube = (sound) => sound?.source === 'youtube';
 function rewardRow(r) {
   const P = S.panel,
+    sound = r.show?.sound,
+    old = rwYouTube(sound),
     chip = (text, cls = '') => el('span', { className: `cmd-chip ${cls}`, textContent: text });
   const tile = el('span', {
     className: 'rw-tile',
@@ -85,9 +89,10 @@ function rewardRow(r) {
       el('span', { className: 'rw-cost', textContent: tpl(P.rwPoints, { n: fmt(r.cost) }) }),
       r.mine ? (r.waiting ? chip(P.rwWaiting, 'on') : r.wait ? chip(tpl(P.rwWaitChip, { time: rwWait(r.wait) })) : '') : chip(P.rwOnKick),
       r.mine ? (r.auto ? chip(P.rwAuto) : chip(P.rwYou, 'you')) : '',
-      r.show ? chip(P.rwShows, 'on') : '',
-      r.show?.sound?.failed ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: P.rwSongBad }) : '',
+      r.show?.media || (sound && !old) ? chip(P.rwShows, 'on') : '',
+      sound?.failed && !old ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: P.rwSongBad }) : '',
     ),
+    old ? el('p', { className: 'rw-why', textContent: S.errors.song_youtube }) : '',
   );
   const row = (...kids) => el('li', { className: `bot-row cmd-row rw-row${r.on ? '' : ' off'}` }, tile, mid, ...kids);
   if (!r.mine)
@@ -176,8 +181,8 @@ const lengthOf = (tag, file) =>
     setTimeout(broken, 15000); // one that never says
     av.src = `/uploads/${encodeURIComponent(file)}`;
   });
-// How long a YouTube or SoundCloud song is (whole seconds), as its site's player says, loaded for a moment in the page that
-// plays it on stream too (battle-player.html): one that can't play there is refused here. Ready but without a length: live.
+// How long a SoundCloud song is (whole seconds), as SoundCloud's player says, loaded for a moment in the page that plays it
+// on stream too (battle-player.html): one that can't play there is refused here.
 const songSecs = ({ source, link }) =>
   new Promise((ok, no) => {
     const f = el('iframe', { hidden: true, src: `${BT_PLAYER}/battle-player.html?${new URLSearchParams({ source, link })}` });
@@ -191,13 +196,10 @@ const songSecs = ({ source, link }) =>
     const heard = (e) => {
       const st = e.source === f.contentWindow && e.data?.st;
       if (!st) return;
-      if (st.error) return done('song_cant');
-      if (!st.ready) return;
-      if (st.dur >= 1) return done('', Math.floor(st.dur));
-      clearTimeout(late);
-      late = setTimeout(done, 1500, 'song_link'); // why it can't play comes just after "ready"
+      if (st.error || (st.ready && !(st.dur >= 1))) done('song_cant');
+      else if (st.ready) done('', Math.floor(st.dur));
     };
-    let late = setTimeout(done, 20000, 'song_offline');
+    const late = setTimeout(done, 20000, 'song_offline');
     window.addEventListener('message', heard);
     document.body.append(f);
   });
@@ -209,8 +211,9 @@ function rwStart(text) {
 }
 // The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional, and how long they're on
 // (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's picked (a link's too), so
-// Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a YouTube or SoundCloud
-// link instead (a song): nothing is downloaded, and "Start at" picks the second it plays from.
+// Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a SoundCloud link instead
+// (a song): nothing is downloaded, and "Start at" picks the second it plays from. An old YouTube link is only named, with a
+// note: it counts as no sound, so Save leaves it out.
 // busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
 // seconds' box), startAt (Start at's), stop() }
 function rewardStream(r, busy) {
@@ -226,14 +229,15 @@ function rewardStream(r, busy) {
   level();
   const loud = el('label', { className: 'field' }, el('span', {}, `${P.volume} `, out), volume);
 
-  const isSong = () => !!show.sound?.link;
+  const old = () => rwYouTube(show.sound),
+    isSong = () => !!show.sound?.link && !old();
   const startAt = el('input', { type: 'text', dir: 'ltr', maxLength: 8, value: btClock(show.sound?.start ?? 0) }),
     startHint = el('small'),
     from = el('label', { className: 'rw-start' }, el('span', { className: 'lk-l', textContent: P.rwStart }), startAt, startHint),
-    bad = el('p', { className: 'q-notice', textContent: P.rwSongBad });
+    bad = el('p', { className: 'q-notice' });
   // The sound with its Start at. ms: how much of it Auto plays. start: null when it isn't a time, or not in the song.
   const sound = () => {
-    if (!isSong()) return show.sound;
+    if (!isSong()) return old() ? null : show.sound;
     const { secs } = show.sound,
       at = rwStart(startAt.value),
       start = at !== null && at < secs ? at : null;
@@ -270,7 +274,7 @@ function rewardStream(r, busy) {
     ),
     how,
   );
-  const value = () => (show.image || show.sound ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds() } : null);
+  const value = () => (show.image || sound() ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds() } : null);
 
   const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
   const play = el('button', { className: 'ghost', textContent: P.rwPreview });
@@ -295,12 +299,13 @@ function rewardStream(r, busy) {
   const draws = [];
   const draw = () => {
     draws.forEach((f) => f());
-    loud.hidden = !show.sound;
+    loud.hidden = !sound();
     typed.hidden = unit.hidden = auto.checked;
     how.textContent = custom.checked ? P.rwShowCustomHint : isSong() ? P.rwShowAutoSong : P.rwShowAutoHint;
     from.hidden = !isSong();
     startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
-    bad.hidden = !show.sound?.failed;
+    bad.hidden = !old() && !show.sound?.failed;
+    bad.textContent = old() ? S.errors.song_youtube : P.rwSongBad;
     play.disabled = !value() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
   auto.onchange = typed.oninput = startAt.oninput = draw;
