@@ -11,14 +11,17 @@ module.exports = function register(app) {
   // goals) comes by socket too.
   app.get('/api/twitch', (req, res) => res.json(twitchAccount.status()));
   app.post('/api/twitch/connect', async (req, res) => res.json(await twitchAccount.login()));
-  app.post('/api/twitch/disconnect', async (req, res) => res.json(await twitchAccount.disconnect()));
+  app.post('/api/twitch/disconnect', async (req, res) => {
+    await rewards.sleep('twitch'); // Jarchi's own rewards are paused: nobody is here for them after this
+    res.json(await twitchAccount.disconnect());
+  });
 
   // The Kick account (Connections page): Connect gives Kick's login page (through Jarchi's Kick relay), which comes back
   // to /api/kick/callback in the browser, and that opens Connections again. Its status comes by socket too.
   app.get('/api/kick', (req, res) => res.json(kickAccount.status()));
   app.post('/api/kick/connect', async (req, res) => res.json(await kickAccount.login()));
   app.post('/api/kick/disconnect', async (req, res) => {
-    await rewards.sleep(); // Jarchi's own rewards are paused: nobody is here for them after this
+    await rewards.sleep('kick');
     res.json(await kickAccount.disconnect());
   });
   // Live on Kick or Twitch now? A downloaded update restarts Jarchi by itself only on false (electron/main.js). An account

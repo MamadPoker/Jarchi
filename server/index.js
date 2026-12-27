@@ -109,7 +109,8 @@ app.use((err, req, res, next) => {
     ...(err.status && err.field && { field: err.field }),
     ...(err.status && err.at !== undefined && { at: err.at }),
     ...(err.status && err.said && { said: err.said }),
-  }); // field: core/pay.js; at: core/timers.js; said: core/rewards.js
+    ...(err.status && err.platform && { platform: err.platform }),
+  }); // field: core/pay.js; at: core/timers.js; said, platform: core/rewards.js
 });
 
 require('./sockets')(ctx);
@@ -162,8 +163,8 @@ server.listen(PORT, HOST, () => {
   pay.start(); // the crypto gateway's state (Jarchi Pay), the same
   if (DEV) release.start(); // a dev run doesn't update itself: it hears of new versions (core/release.js)
 });
-// Closing: the last usage ping, and Jarchi's own Kick rewards paused.
-const goodbye = () => Promise.allSettled([stats.ping(false), rewards.sleep(true)]);
+// Closing: the last usage ping, and Jarchi's own Kick and Twitch rewards paused.
+const goodbye = () => Promise.allSettled([stats.ping(false), rewards.close()]);
 // The desktop app (electron/main.js) asks: 'quit' -> goodbye (`npm start` gets Ctrl+C);
 // 'proxy' -> the proxy in use as a URL (or null), before each update check, so updates come the same way.
 process.parentPort?.on('message', async (e) => {

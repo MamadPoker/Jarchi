@@ -349,7 +349,7 @@ function build() {
       },
       (err) => toast(err.message, true),
     );
-  $('#twConnect').onclick = () => twitchCall('POST', '/api/twitch/connect').then((t) => t?.uri && window.open(t.uri, '_blank', 'noopener'));
+  $('#twConnect').onclick = connectTwitch;
   $('#twDisconnect').onclick = () => twitchCall('POST', '/api/twitch/disconnect');
   $('#twOpen').onclick = () => window.open(twitch.uri, '_blank', 'noopener');
   $('#twitchGoalsConnect').onclick = $('#twitchSyncConnect').onclick = () => select('connections');

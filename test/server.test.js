@@ -104,6 +104,7 @@ test('migration, settings, uploads, reset, events', async () => {
     goals: [],
     name: '',
     picture: '',
+    old: false,
   });
   assert.equal((await call('PATCH', '/api/twitch', { clientId: 'abc123' })).status, 404);
   assert.equal(s.theme, 'fun');

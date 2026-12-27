@@ -132,13 +132,17 @@ test('rewards: one list; Jarchi changes, pauses and deletes only its own', async
 
 test("rewards: Kick's own words when it refuses, and Kick out of reach", async () => {
   await rewards.save('', { title: 'Song', cost: 10, wait: 60 });
-  await assert.rejects(rewards.save('', { title: 'One more', cost: 10, wait: 0 }), { code: 'reward_kick', said: 'You have too many rewards' });
+  await assert.rejects(rewards.save('', { title: 'One more', cost: 10, wait: 0 }), {
+    code: 'reward_refused',
+    platform: 'kick',
+    said: 'You have too many rewards',
+  });
   down = true;
   await assert.rejects(rewards.setOn('J3', false), { code: 'reward_offline' });
-  assert.equal((await rewards.load()).error, 'reward_offline');
+  assert.equal((await rewards.load()).platforms.kick, 'reward_offline');
   assert.equal(rewards.state().rewards.length, 4, 'the last list stays');
   down = false;
-  assert.equal((await rewards.load()).error, '');
+  assert.equal((await rewards.load()).platforms.kick, '');
   took();
 });
 
@@ -159,14 +163,14 @@ test('rewards: the wait pauses a reward after each use, then turns it on again',
       [second, 'rejected'],
     ],
   );
-  assert.deepEqual([row('J3').on, row('J3').waiting], [true, true]);
+  assert.deepEqual([row('J3').on, row('J3').waiting], [true, ['kick']]);
   t.mock.timers.tick(59_000);
   await soon();
   assert.deepEqual(took(), []);
   t.mock.timers.tick(1000);
   await soon();
   assert.deepEqual(took(), ['J3 {"is_paused":false}']);
-  assert.deepEqual([row('J3').waiting, saved().mine.J3], [false, { wait: 60 }]);
+  assert.deepEqual([row('J3').waiting, saved().mine.J3], [[], { wait: 60 }]);
 
   // Kick away when the wait is over: tried again.
   redeem('J3');
@@ -191,7 +195,7 @@ test('rewards: closing pauses the ones that are on, opening turns only those bac
   await rewards.save('J3', { title: 'Song', cost: 10, wait: 0 });
   list.find((r) => r.id === 'Hydrate').is_paused = true;
   took();
-  await rewards.sleep();
+  await rewards.sleep('kick');
   assert.deepEqual(took(), ['J3 {"is_paused":true}']);
   assert.equal(saved().mine.J3.held, 0);
   await connect('connecting');
@@ -203,7 +207,7 @@ test('rewards: closing pauses the ones that are on, opening turns only those bac
   list.find((r) => r.id === 'J3').is_paused = true;
   await rewards.load();
   assert.equal(row('J3').on, false);
-  await rewards.sleep();
+  await rewards.sleep('kick');
   await connect('connecting');
   await connect();
   assert.deepEqual(took(), []);
@@ -274,7 +278,7 @@ test('rewards: "you decide" ones wait for the streamer, also over a restart', as
   assert.deepEqual(waits(), [d]);
 
   // Away: one more came. Back: both wait, with a name, and time passing changes nothing.
-  await rewards.sleep();
+  await rewards.sleep('kick');
   await connect('connecting');
   pending.push({ id: 'AWAY', reward: 'J3' });
   took();
@@ -693,19 +697,19 @@ test('rewards on stream: their own queue, one after another; alerts and rewards 
 
 test('rewards: delete, another channel, an old login, quitting', async () => {
   await rewards.remove('J9');
-  assert.deepEqual([took(), row('J9'), saved().mine.J9], [['delete J9'], undefined, undefined]);
+  assert.deepEqual([took(), row('J9'), saved().mine.J9], [['J9 {"is_paused":true}', 'delete J9'], undefined, undefined]);
   await connect('off');
   channel = 7;
   await connect();
   assert.deepEqual([row('J3').mine, rewards.state().recent], [false, []], "another channel's");
   channel = 42;
   allowed = false;
-  assert.deepEqual(rewards.state(), { rewards: null, recent: [], error: '' });
-  await rewards.sleep();
+  assert.deepEqual(rewards.state(), { on: true, platforms: {}, rewards: null, recent: [] });
+  await rewards.sleep('kick');
   await assert.rejects(rewards.save('', { title: 'x', cost: 1, wait: 0 }), { code: 'reward_off' });
   assert.deepEqual(took(), []);
   allowed = true;
-  await rewards.sleep(true);
+  await rewards.close();
   assert.deepEqual(took(), ['J3 {"is_paused":true}']);
   await connect('connecting');
   await connect();
