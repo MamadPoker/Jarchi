@@ -10,6 +10,8 @@
 // alert at a time on all of them together, with the gap after it, so two links never play at once on stream.
 // Crypto alerts play on the main link, or, with "Crypto alerts on their own link" on, only on /widgets/alerts/crypto
 // (they wait while it's closed, like the main link's when OBS is closed).
+// Channel points rewards with something to show (core/rewards.js push()es one once its redemption is accepted) play only
+// on their own link, /widgets/points, in the same queue: never on top of an alert or of each other.
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { randomUUID } = require('node:crypto');
@@ -27,17 +29,20 @@ const MAX_WAITING = 200,
   HISTORY = 10,
   FEED = 1000; // ponytail: feed.json is rewritten whole per event; an append-only log if more than 1000 ever matters
 
-const alerts = new EventEmitter(); // 'play' ({ id, ev, left }), 'skip' (id), 'state' (state())
+const alerts = new EventEmitter(); // 'play' ({ id, ev, left }), 'skip' (id), 'state' (state()), 'redemption' (its feed line)
 const queue = []; // { id, ev }
 const history = []; // the last played, newest first: { id, ev }
 // The last events, newest first, also ones that didn't play (switched off, below the minimum). Kept in feed.json, so
 // the Home page still has them after a restart.
 const FEED_FILE = path.join(DATA_DIR, 'feed.json');
 const savedFeed = store.load(FEED_FILE);
-const feed = (Array.isArray(savedFeed) ? savedFeed : []).filter((e) => TYPES.includes(e?.type) && PLATFORMS.includes(e.platform)).slice(0, FEED);
+const feed = (Array.isArray(savedFeed) ? savedFeed : [])
+  .filter((e) => (TYPES.includes(e?.type) || e?.type === 'reward') && PLATFORMS.includes(e.platform))
+  .slice(0, FEED);
 // A lane per link. playing: { id, ev, ms, started }, on one lane at most.
-const lanes = Object.fromEntries(['all', ...TYPES, 'crypto'].map((l) => [l, { playing: null, overlays: 0, goneAt: 0, timer: null }]));
-const laneOf = (ev, cryptoOwn) => (ev.type === 'crypto' ? (cryptoOwn ? 'crypto' : 'all') : lanes[ev.type].overlays ? ev.type : 'all');
+const lanes = Object.fromEntries(['all', ...TYPES, 'crypto', 'points'].map((l) => [l, { playing: null, overlays: 0, goneAt: 0, timer: null }]));
+const laneOf = (ev, cryptoOwn) =>
+  ev.type === 'reward' ? 'points' : ev.type === 'crypto' ? (cryptoOwn ? 'crypto' : 'all') : lanes[ev.type].overlays ? ev.type : 'all';
 const showing = () => Object.values(lanes).find((l) => l.playing); // the one playing: the panel shows it (and skips it)
 let paused = false,
   busy = false; // an alert is playing on some link, or it's the gap after one
@@ -48,6 +53,7 @@ const EMOJI_LEAD = { burst: 1500, rain: 1800, rocket: 1700 };
 
 // How long an alert stays on screen (ms), before its exit animation.
 function onScreenMs(ev) {
+  if (ev.type === 'reward') return ev.ms;
   if (ev.type === 'crypto') return settings.cryptoDuration(ev.look) * 1000 + (ev.emoji ? EMOJI_LEAD[ev.emoji.animation] : 0);
   const steps = STEPS[ev.type];
   const tier = steps ? 1 + steps.filter((n) => ev.amount >= n).length : 0;
@@ -56,7 +62,15 @@ function onScreenMs(ev) {
 
 // What the panel shows: the alert on now (with its length and time left, for the progress bar), the waiting ones
 // in order, and the last played.
-const brief = ({ id, ev }) => ({ id, type: ev.type, user: ev.user, amount: ev.amount, months: ev.months, platform: ev.platform });
+const brief = ({ id, ev }) => ({
+  id,
+  type: ev.type,
+  user: ev.user,
+  amount: ev.amount,
+  months: ev.months,
+  platform: ev.platform,
+  ...(ev.type === 'reward' && { title: ev.title }),
+});
 const current = ({ playing: p }) => p && { id: p.id, ev: p.ev, left: p.ms - (Date.now() - p.started) };
 const state = () => {
   const on = showing();
@@ -76,7 +90,7 @@ const played = ({ id, ev }) => {
 };
 
 // A crypto donation's alert (core/pay.js; the Crypto page's tests and Replay): the same queue, on the main link. It
-// isn't an event of Kick / Twitch: no feed, no goals, no Home numbers.
+// isn't an event of Kick / Twitch: no feed, no goals, no Home numbers. Or an accepted channel points reward (core/rewards.js).
 function push(ev) {
   queue.push({ id: ev.id, ev });
   if (queue.length > MAX_WAITING) queue.shift();
@@ -93,6 +107,20 @@ bus.on('event', (ev) => {
   if (queue.length > MAX_WAITING) queue.shift(); // ponytail: a flood drops the oldest; merge similar alerts if that ever matters
   next();
 });
+
+// A channel points redemption on the feed (core/rewards.js): a new line, or the same one again once it's answered. One
+// Jarchi hears of late goes in at its own time.
+function redemption(ev) {
+  const i = feed.findIndex((e) => e.id === ev.id);
+  if (i >= 0) feed[i] = ev;
+  else {
+    const at = feed.findIndex((e) => e.time <= ev.time);
+    feed.splice(at < 0 ? feed.length : at, 0, ev);
+    feed.length = Math.min(feed.length, FEED);
+  }
+  store.save(FEED_FILE, feed);
+  alerts.emit('redemption', ev);
+}
 
 // Once the alert before and its gap are over, the first waiting alert whose link has an open overlay starts; one whose
 // link is closed waits without holding up the rest. 'play' names the lane: only its overlays show it.
@@ -175,8 +203,9 @@ function remove(id) {
   return state();
 }
 // One of the last played (or of the feed), again, at the end of the queue. Not a new event: goals don't count it twice.
+// A redemption on the feed isn't an alert (it may be waiting, or refunded): only one that played can play again.
 function replay(id) {
-  const ev = history.find((h) => h.id === id)?.ev ?? feed.find((e) => e.id === id);
+  const ev = history.find((h) => h.id === id)?.ev ?? feed.find((e) => e.id === id && e.type !== 'reward');
   if (ev) queue.push({ id: randomUUID(), ev });
   next();
   return state();
@@ -204,4 +233,4 @@ function shown(r, transport) {
   return line;
 }
 
-module.exports = { join, leave, push, next, skip, clear, remove, replay, pause, shown, state, feed: () => feed, events: alerts };
+module.exports = { join, leave, push, redemption, next, skip, clear, remove, replay, pause, shown, state, feed: () => feed, events: alerts };

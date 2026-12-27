@@ -63,6 +63,7 @@ Object.assign(account, {
   },
 });
 const rewards = require('../core/rewards');
+const alerts = require('../core/alerts');
 const saved = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'rewards.json'), 'utf8'))[channel];
 const row = (id) => rewards.state().rewards.find((r) => r.id === id);
 const soon = async () => {
@@ -296,6 +297,115 @@ test('rewards: "you decide" ones wait for the streamer, also over a restart', as
   await rewards.decide(d, true);
   assert.deepEqual(waits(), []);
   took();
+});
+
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const WAV = Buffer.from('RIFF\0\0\0\0WAVE', 'latin1');
+const onFeed = (id) => alerts.feed().find((e) => e.id === id);
+
+test('rewards on stream: only files Jarchi keeps, for rewards made on Kick too, and nothing of it goes to Kick', async () => {
+  const media = rewards.keepFile('image', GIF, 'party.gif'),
+    sound = { ...rewards.keepFile('sound', WAV, 'horn.wav'), ms: 1200 };
+  assert.match(media.file, /^reward-image-\d+\.gif$/);
+  assert.throws(() => rewards.keepFile('sound', GIF, 'x.gif'), { code: 'bad_type' });
+  assert.throws(() => rewards.keepFile('image', Buffer.from('<script>alert(1)</script>'), 'x.gif'), { code: 'bad_type' }, 'by its bytes, not its name');
+  assert.throws(() => rewards.keepFile('../x', GIF, 'x.gif'), { code: 'bad_request' });
+  assert.equal(row('Hydrate').show, null, 'nothing at first');
+
+  const show = { media, sound, volume: 0.4 };
+  assert.throws(() => rewards.setShow('nope', { show }), { code: 'bad_request' });
+  assert.throws(() => rewards.setShow('Hydrate', {}), { code: 'bad_request' });
+  for (const [bad, code] of [
+    [{ ...show, media: { file: '../settings.json', name: '' } }, 'bad_file'],
+    [{ ...show, media: { file: 'reward-image-1.gif', name: '' } }, 'bad_file'], // not there
+    [{ ...show, media: sound }, 'bad_file'],
+    [{ ...show, sound: { file: sound.file, name: '' } }, 'bad_file'], // no length
+    [{ ...show, volume: 2 }, 'bad_request'],
+  ])
+    assert.throws(() => rewards.setShow('Hydrate', { show: bad }), { code });
+  rewards.setShow('Hydrate', { show });
+  assert.deepEqual([row('Hydrate').show, row('Hydrate').mine], [show, false]);
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, show: { media, sound: null, volume: 1 } });
+  assert.deepEqual(saved().shows, { Hydrate: show, J3: { media, sound: null, volume: 1 } });
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0 });
+  assert.ok(row('J3').show, 'left out: stays as it is');
+  assert.deepEqual(took(), []);
+});
+
+test('rewards on stream: one plays once it is accepted, once, and never when it waits or was refunded', async () => {
+  alerts.clear();
+  const queued = () => alerts.state().list.map((a) => a.id);
+  const answer = (id, reward, status) => account.events.emit('redemption', { id, status, reward: { id: reward }, redeemer: { username: 'ava' } });
+
+  const auto = redeem('J3', 'leo');
+  assert.deepEqual([queued(), onFeed(auto).status], [[], ''], 'not before Kick has the answer; Jarchi gives it, so nobody waits');
+  answer(auto, 'J3', 'accepted'); // Kick's event before its reply
+  await soon();
+  answer(auto, 'J3', 'accepted');
+  assert.deepEqual(queued(), [auto]);
+  assert.deepEqual(
+    [onFeed(auto).type, onFeed(auto).user, onFeed(auto).title, onFeed(auto).amount, onFeed(auto).platform],
+    ['reward', 'leo', 'J3', 100, 'kick'],
+  );
+
+  // Two at the same moment, with a wait: the second is refunded.
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 60 });
+  const [first, late] = [redeem('J3'), redeem('J3')];
+  await soon();
+  assert.deepEqual([queued(), onFeed(late).status], [[auto, first], 'rejected']);
+
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, auto: false });
+  const [yes, no] = [redeem('J3'), redeem('J3')];
+  await soon();
+  assert.deepEqual([queued().length, onFeed(yes).status, onFeed(no).status], [2, 'waiting', 'waiting']);
+  await rewards.decide(yes, true);
+  await rewards.decide(no, false);
+  assert.deepEqual([queued(), onFeed(yes).status, onFeed(no).status], [[auto, first, yes], '', 'rejected']);
+
+  // Made on Kick: accepted there, at once or later. One answered while Jarchi was away stops waiting, but doesn't play.
+  const now = redeem('Hydrate', 'mia', 'accepted'),
+    later = redeem('Hydrate', 'mia'),
+    away = redeem('Hydrate', 'mia');
+  assert.deepEqual([queued().slice(3), onFeed(later).status], [[now], 'waiting']);
+  answer(later, 'Hydrate', 'accepted');
+  pending = pending.filter((p) => p.id !== away);
+  await connect('connecting');
+  await connect();
+  assert.deepEqual([queued().slice(3), onFeed(later).status, onFeed(away).status], [[now, later], '', '']);
+
+  // Nothing set: on the feed, not on stream.
+  rewards.setShow('Hydrate', { show: { media: null, sound: null, volume: 0.7 } });
+  assert.equal(row('Hydrate').show, null);
+  const plain = redeem('Hydrate', 'mia', 'accepted');
+  assert.deepEqual([queued().length, onFeed(plain).status], [5, '']);
+  assert.equal(alerts.replay(plain).list.length, 5, 'a line on the feed is no alert to replay');
+  await rewards.save('J3', { title: 'Song', cost: 10, wait: 0, auto: true });
+  took();
+});
+
+test("rewards on stream: only on their own link, one after another, for the sound's length or 5 s", (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  alerts.clear();
+  const plays = [],
+    onPlay = (a, lane) => plays.push([a.id, lane, a.left]);
+  alerts.events.on('play', onPlay);
+  const ev = (id, ms) => alerts.push({ id, type: 'reward', platform: 'kick', user: 'ava', title: 'Song', amount: 10, media: null, sound: null, volume: 1, ms });
+  alerts.join(() => {}); // the alerts link: not for these
+  ev('A', 1200);
+  ev('B', 5000);
+  assert.deepEqual(plays, []);
+  alerts.join(() => {}, 'points');
+  assert.deepEqual(plays, [['A', 'points', 1200]]);
+  assert.equal(alerts.state().now.title, 'Song');
+  t.mock.timers.tick(1200);
+  assert.equal(plays.length, 1, 'still fading out');
+  t.mock.timers.tick(600);
+  t.mock.timers.tick(require('../core/settings').get().alertGap * 1000);
+  assert.deepEqual(plays[1], ['B', 'points', 5000]);
+  alerts.skip();
+  alerts.leave('points');
+  alerts.leave();
+  alerts.events.off('play', onPlay);
 });
 
 test('rewards: delete, another channel, an old login, quitting', async () => {

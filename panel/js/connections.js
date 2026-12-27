@@ -182,9 +182,10 @@ function wireProxy() {
 }
 
 // A .file row's Upload, Paste a link and Remove. A link: Jarchi downloads the file once and keeps it like an upload
-// (the x-link header; the same 10 MB limit and shrinking, core/media.js). A file over 10 MB isn't even sent.
+// (the x-link header; the same 10 MB limit and shrinking, core/media.js). A file over 10 MB isn't even sent. go: what makes
+// the calls, for a file that isn't a setting (js/rewards.js).
 const MAX_FILE = 10 * 1024 * 1024;
-function wireFile(row, upload, remove) {
+function wireFile(row, upload, remove, go = send) {
   const input = $('input[type=file]', row),
     up = $('.upload', row);
   up.onclick = () => input.click();
@@ -193,9 +194,9 @@ function wireFile(row, upload, remove) {
     input.value = '';
     if (!f) return;
     if (f.size > MAX_FILE) return toast(S.errors.too_large, true);
-    send('POST', upload(), f, { 'content-type': f.type || 'application/octet-stream', 'x-filename': encodeURIComponent(f.name) });
+    go('POST', upload(), f, { 'content-type': f.type || 'application/octet-stream', 'x-filename': encodeURIComponent(f.name) });
   };
-  $('.remove', row).onclick = () => send('DELETE', remove());
+  $('.remove', row).onclick = () => go('DELETE', remove());
   // Paste a link: a field under the buttons. "giphy.com/…" without https:// is fine too.
   const field = el('input', { type: 'text', inputMode: 'url', dir: 'ltr', placeholder: 'https://', spellcheck: false });
   field.dataset.aria = 'pasteLink'; // its words by their key, like the page's own: a language switch changes them
@@ -219,7 +220,7 @@ function wireFile(row, upload, remove) {
     form.hidden = true;
     field.value = '';
     toast(S.panel.linkLoading);
-    send('POST', upload(), null, { 'x-link': link });
+    go('POST', upload(), null, { 'x-link': link });
   };
   up.after(
     sayKey(

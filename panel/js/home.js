@@ -59,12 +59,15 @@ const widgetPages = () => [
     tpl(S.panel.goalOn, { goal: S.panel.navViewers, platform: p === 'total' ? S.panel.viewersTotal : S.platforms[p] }),
     `${location.origin}/widgets/viewers/${p}`,
   ]),
+  ['points', S.panel.navChannelPoints, pointsUrl()],
 ];
-// In use (Home's Widgets): on, and a Viewer count link only once it was opened in OBS (seenWidgets, from the server).
+// In use (Home's Widgets): on, and a Viewer count or the Channel points link only once it was opened in OBS (seenWidgets,
+// from the server).
 let seenWidgets = [];
-const widgetUsed = (id) => widgetOn(id) && (!id.startsWith('viewers-') || open[id] > 0 || seenWidgets.includes(id));
-const widgetOn = (id) => id.startsWith('alerts') || id.startsWith('viewers-') || (CHAT_KEYS.includes(id) ? settings[id] : settings.goals[id]).enabled;
-const FEED_FILTERS = { all: null, subs: ['sub', 'resub', 'gift_sub'], kicks: ['kicks'], raids: ['raid'], follows: ['follow'] };
+const noSwitch = (id) => id.startsWith('viewers-') || id === 'points';
+const widgetUsed = (id) => widgetOn(id) && (!noSwitch(id) || open[id] > 0 || seenWidgets.includes(id));
+const widgetOn = (id) => id.startsWith('alerts') || noSwitch(id) || (CHAT_KEYS.includes(id) ? settings[id] : settings.goals[id]).enabled;
+const FEED_FILTERS = { all: null, subs: ['sub', 'resub', 'gift_sub'], kicks: ['kicks'], raids: ['raid'], follows: ['follow'], points: ['reward'] };
 const ofType = (list, f) => list.filter((ev) => !FEED_FILTERS[f] || FEED_FILTERS[f].includes(ev.type));
 const pressFilter = (box, f) => $$('button', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
 
@@ -85,6 +88,7 @@ function issues() {
 
 // "gifted 5 subs", "sent 100 Kicks"; feedDidOne for 1 (and a resub without its months).
 function did(ev) {
+  if (ev.type === 'reward') return tpl(S.panel.feedDid.reward, { title: ev.title, n: fmt(ev.amount) });
   const n = ev.type === 'resub' ? ev.months : ev.amount;
   const one = S.panel.feedDidOne[ev.type];
   return one && (n === 1 || (ev.type === 'resub' && !n)) ? one : tpl(S.panel.feedDid[ev.type], { n: fmt(n) });
@@ -115,7 +119,8 @@ const loadHome = () =>
     () => {},
   );
 
-// An event (Home's live feed, History), with when it came; a test button's alert says so.
+// An event (Home's live feed, History), with when it came; a test button's alert says so. A channel points redemption says
+// when it still waits for an answer, or got its points back, and isn't an alert to replay.
 const feedRow = (ev, when) =>
   el(
     'li',
@@ -129,13 +134,17 @@ const feedRow = (ev, when) =>
       el('b', { textContent: ev.user, dir: 'auto' }),
       ` ${did(ev)}`,
       ev.test ? el('span', { className: 'pill', textContent: S.platforms.test }) : '',
+      ev.status === 'waiting' ? el('span', { className: 'pill gold', textContent: S.panel.feedWaiting }) : '',
+      ev.status === 'rejected' ? el('span', { className: 'pill', textContent: S.panel.rwRefunded }) : '',
     ),
     el('small', { textContent: when }),
-    el('button', {
-      className: 'replay',
-      textContent: S.panel.qReplay,
-      onclick: () => queueCall('POST', `replay/${encodeURIComponent(ev.id)}`).then((q) => q && toast(S.panel.qReplayed)),
-    }),
+    ev.type === 'reward'
+      ? ''
+      : el('button', {
+          className: 'replay',
+          textContent: S.panel.qReplay,
+          onclick: () => queueCall('POST', `replay/${encodeURIComponent(ev.id)}`).then((q) => q && toast(S.panel.qReplayed)),
+        }),
   );
 
 // History: every saved event, newest first, 20 a page, each with its local date and time ("19 Oct 2026, 04:50"; in

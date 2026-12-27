@@ -1,0 +1,32 @@
+/* Channel points widget: transparent page, a reward's picture, GIF or video in the middle, as big as the Browser Source
+   lets it be without cutting it. Runs in OBS's built-in Chromium: stick to well-supported CSS. */
+html,
+body,
+#stage {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+#stage > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: in 0.35s ease-out both;
+}
+#stage > .out {
+  animation: out 0.4s ease-in both;
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes out {
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}

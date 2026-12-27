@@ -1,11 +1,18 @@
 // The Channel points page (core/rewards.js): the channel's Kick rewards and last redemptions, a new reward or a change to
-// one Jarchi made (saved on Kick), on / off, delete, and the streamer's answer to a waiting redemption. Each answers with the page as it is now, which also goes out by socket.
+// one Jarchi made (saved on Kick), on / off, delete, what a reward shows on stream, and the streamer's answer to a waiting
+// redemption. Each answers with the page as it is now, which also goes out by socket.
 const rewards = require('../../core/rewards');
 
-module.exports = function register(app) {
+module.exports = function register(app, { raw, received }) {
   app.get('/api/rewards', async (req, res) => res.json(await rewards.load())); // asks Kick again
   app.post('/api/rewards', async (req, res) => res.json(await rewards.save('', req.body)));
   app.put('/api/rewards/:id', async (req, res) => res.json(await rewards.save(req.params.id, req.body)));
+  // A file for "On stream" (kind: image, a video too, or sound) -> { file, name }, for the editor to save with the reward.
+  app.post('/api/rewards/files/:kind', raw, async (req, res) => {
+    const { buf, name } = await received(req, { direct: true });
+    res.json(rewards.keepFile(req.params.kind, buf, name));
+  });
+  app.put('/api/rewards/:id/show', (req, res) => res.json(rewards.setShow(req.params.id, req.body)));
   app.post('/api/rewards/:id/on', async (req, res) => res.json(await rewards.setOn(req.params.id, req.body?.on)));
   app.post('/api/rewards/redemptions/:id', async (req, res) => res.json(await rewards.decide(req.params.id, req.body?.accept)));
   app.delete('/api/rewards/:id', async (req, res) => res.json(await rewards.remove(req.params.id)));

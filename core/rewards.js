@@ -5,10 +5,15 @@
 // wait on Kick until Jarchi accepts them, so one that came while Jarchi wasn't there (after a crash, say) is still
 // waiting at the next start, and the viewer gets the points back. With "Accept automatically" off, they wait for the
 // streamer instead (decide()), however often Jarchi restarts. Rewards made on Kick, and their redemptions, are only shown.
+// Any reward, one made on Kick too, can have something to show on stream: a picture, GIF or video, and a sound. It plays on
+// its own OBS link (widgets/points) once a redemption is accepted, never for one that waits or was refunded.
+const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { DATA_DIR } = require('./config');
+const { DATA_DIR, UPLOADS_DIR } = require('./config');
 const store = require('./store');
+const alerts = require('./alerts');
+const { writeUpload } = require('./settings/files');
 const account = require('../connectors/kick-account');
 
 const FILE = path.join(DATA_DIR, 'rewards.json');
@@ -18,17 +23,32 @@ const RECENT = 50;
 const LATE_MS = 15_000; // a redemption's event gets this long to come before the redemption counts as missed
 const RETRY_MS = 30_000;
 const CLOSE_MS = 4000; // the most quitting waits for Kick
+const SILENT_MS = 5000; // on stream this long without a sound; else as long as the sound
+const SOUND_MAX_MS = 60 * 60 * 1000;
 
 /**
  * held: Jarchi paused it: until when it waits (ms), or 0 when it was closing. Kept until Kick took the un-pause, so a pause
  * is never left behind, and one the streamer (or a mod) made on Kick is never undone.
  * manual: the streamer decides about each redemption.
  * @typedef {{ wait: number, held?: number, manual?: boolean }} Mine
- * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string, yours?: boolean }} Redemption status: pending | accepted | rejected (refunded); yours: the streamer decides
- * @typedef {{ mine: Record<string, Mine>, recent: Redemption[] }} Channel
+ * @typedef {{ id: string, reward: string, title: string, cost: number, user: string, at: number, status: string, yours?: boolean }} Redemption status: pending | accepted | rejected (refunded) | answered (on Kick, while Jarchi wasn't there to hear which); yours: the streamer decides
+ * What a reward shows on stream: its files in uploads, ms the sound's length. None: nothing.
+ * @typedef {{ media: { file: string, name: string } | null, sound: { file: string, name: string, ms: number } | null, volume: number }} Show
+ * @typedef {{ mine: Record<string, Mine>, recent: Redemption[], shows?: Record<string, Show> }} Channel
  */
 /** @type {Record<string, Channel>} */
 const saved = store.load(FILE);
+// Files no reward has any more (replaced, or picked in the editor and never saved) go at start, when nothing waits to play
+// them. Not when rewards.json couldn't be read: then every file would look unused.
+if (Object.keys(saved).length) {
+  const used = JSON.stringify(saved);
+  try {
+    for (const f of fs.readdirSync(UPLOADS_DIR))
+      if (/^reward-(image|sound)-/.test(f) && !used.includes(f)) fs.rmSync(path.join(UPLOADS_DIR, f), { force: true });
+  } catch (err) {
+    console.warn('Reward files:', err.message); // in use: at the next start
+  }
+}
 const events = new EventEmitter(); // 'change': state()
 /** @type {any[] | null} */
 let all = null; // Kick's list, as it last said
@@ -51,6 +71,8 @@ function keep() {
 }
 const mineOf = (id) => (Object.hasOwn(here().mine, id) ? here().mine[id] : null);
 const waiting = (m) => (m?.held ?? 0) > Date.now();
+/** @returns {Show | null} */
+const showOf = (id) => (Object.hasOwn(here().shows ?? {}, id) ? here().shows[id] : null);
 
 function state() {
   if (!allowed()) return { rewards: null, recent: [], error: '' };
@@ -67,6 +89,7 @@ function state() {
           color: /^#[\da-f]{6}$/i.test(r.background_color) ? r.background_color : '',
           on: r.is_enabled && (!r.is_paused || m?.held !== undefined),
           mine: !!m,
+          show: showOf(r.id),
           ...(m && { wait: m.wait, waiting: waiting(m), auto: !m.manual }),
         };
       }),
@@ -207,10 +230,36 @@ const entry = (d, reward, status) => ({
   status,
 });
 const undecided = (r) => !!r.yours && r.status === 'pending';
+// Waits for the streamer's answer, here or (a reward made on Kick) on Kick. Not one Jarchi is about to accept itself.
+const unanswered = (r) => r.status === 'pending' && (!!r.yours || !mineOf(r.reward));
+
+// On Jarchi's feed (Home, History), as it is now.
+/** @param {Redemption} r */
+function tell(r) {
+  const status = unanswered(r) ? 'waiting' : r.status === 'rejected' ? 'rejected' : '';
+  alerts.redemption({ id: r.id, time: r.at, platform: 'kick', type: 'reward', user: r.user, title: r.title, amount: r.cost, status });
+}
+// Accepted: what its reward shows, if anything, joins the alert queue.
+/** @param {Redemption} r */
+function play(r) {
+  const show = showOf(r.reward);
+  if (!show) return;
+  const { id, user, title, cost: amount } = r;
+  alerts.push({ id, type: 'reward', platform: 'kick', user, title, amount, ...show, ms: show.sound?.ms ?? SILENT_MS });
+}
+// Its answer. Kick's reply and Kick's event both tell it, in either order: it plays once.
+/** @param {Redemption} r @param {string} status */
+function answered(r, status) {
+  if (r.status === status) return;
+  r.status = status;
+  tell(r);
+  if (status === 'accepted') play(r);
+}
 function note(r) {
   const c = here();
   let room = RECENT;
   c.recent = [r, ...c.recent].sort((a, b) => b.at - a.at).filter((x) => undecided(x) || room-- > 0); // one waiting for the streamer never drops off
+  tell(r);
 }
 
 // Kick's answer names the ones it didn't settle: those stay as they were.
@@ -222,7 +271,7 @@ async function settle(list, accept) {
         some.map((r) => r.id),
         accept,
       );
-    for (const r of some) if (!failed.includes(r.id)) r.status = accept ? 'accepted' : 'rejected';
+    for (const r of some) if (!failed.includes(r.id)) answered(r, accept ? 'accepted' : 'rejected');
   }
 }
 
@@ -231,8 +280,8 @@ function redeemed(d) {
   if (!d?.id || !d.reward?.id || asleep || !allowed()) return; // while closing: left waiting, refunded at the next start
   const known = here().recent.find((r) => r.id === d.id);
   if (known) {
-    if (known.status !== 'pending' || known.status === d.status) return;
-    known.status = String(d.status);
+    if (['accepted', 'rejected'].includes(known.status) || d.status === 'pending') return;
+    answered(known, String(d.status));
     return keep();
   }
   if (d.status === 'rejected') return;
@@ -240,6 +289,7 @@ function redeemed(d) {
     m = mineOf(r.reward);
   if (m?.manual && r.status === 'pending') r.yours = true;
   note(r);
+  if (r.status === 'accepted') play(r);
   if (m) {
     // Two viewers at the same moment: the second one came before Kick had the pause, so it gets its points back (or the streamer decides).
     const early = waiting(m);
@@ -253,17 +303,18 @@ function redeemed(d) {
 }
 account.events.on('redemption', redeemed);
 
-// What waits on Kick for Jarchi's own rewards. One the streamer was to decide about that isn't there any more was answered
-// on Kick meanwhile: off the list. One that came while this was asked stays.
+// What waits on Kick for Jarchi's own rewards. One that waited for the streamer and isn't there any more was answered on
+// Kick meanwhile: the feed stops saying it waits, and one of Jarchi's own is off the list. One that came while this was asked stays.
 async function waitingOnKick() {
   const channel = account.channelId(),
-    before = here().recent.filter(undecided);
-  const groups = (await account.redemptions()).filter((g) => g.reward?.can_manage);
+    before = here().recent.filter(unanswered);
+  const groups = await account.redemptions();
   if (channel !== account.channelId()) return [];
   const there = new Set(groups.flatMap((g) => g.redemptions.map((d) => String(d.id)))),
     c = here();
-  c.recent = c.recent.filter((r) => !before.includes(r) || !undecided(r) || there.has(r.id));
-  return groups;
+  for (const r of before) if (unanswered(r) && !there.has(r.id)) answered(r, 'answered');
+  c.recent = c.recent.filter((r) => !(r.yours && r.status === 'answered'));
+  return groups.filter((g) => g.reward?.can_manage);
 }
 
 // Redemptions of Jarchi's own rewards still waiting on Kick. The streamer's to decide: back on the list, to wait there.
@@ -291,7 +342,10 @@ async function sweep() {
   keep();
   if (nameless.length) {
     const names = await account.names(nameless.map(([, id]) => id)).catch((err) => (console.warn('Kick names:', err.message), new Map()));
-    for (const [r, id] of nameless) r.user = names.get(id) ?? '';
+    for (const [r, id] of nameless) {
+      r.user = names.get(id) ?? '';
+      if (here().recent.includes(r)) tell(r);
+    }
     keep();
   }
   if (!list.length) return;
@@ -321,6 +375,46 @@ function own(id) {
   if (!m) throw fail('reward_not_mine');
   return m;
 }
+
+// A file for a reward, uploaded or from a link: kept in uploads, but the reward has it only once it's saved.
+function keepFile(kind, buf, name) {
+  if (!['image', 'sound'].includes(kind)) throw fail('bad_request');
+  return writeUpload(`reward-${kind}`, kind, buf, name);
+}
+// What the editor sends for "On stream": only files keepFile() wrote. Neither a picture nor a sound: null, nothing shows.
+/** @returns {Show | null} */
+function cleanShow(b) {
+  if (b === null) return null;
+  const file = (f, kind) => {
+    if (!f) return null;
+    if (typeof f.file !== 'string' || !new RegExp(`^reward-${kind}-\\d+\\.\\w+$`).test(f.file) || !fs.existsSync(path.join(UPLOADS_DIR, f.file)))
+      throw fail('bad_file');
+    return { file: f.file, name: String(f.name ?? '').slice(0, 120) };
+  };
+  const media = file(b.media, 'image'),
+    sound = file(b.sound, 'sound'),
+    ms = b.sound?.ms;
+  if (typeof b.volume !== 'number' || !(b.volume >= 0 && b.volume <= 1)) throw fail('bad_request');
+  if (sound && !(Number.isInteger(ms) && ms > 0 && ms <= SOUND_MAX_MS)) throw fail('bad_file');
+  return media || sound ? { media, sound: sound && { ...sound, ms }, volume: b.volume } : null;
+}
+/** @param {Show | null} show */
+function keepShow(id, show) {
+  const shows = (here().shows ??= {});
+  if (show) shows[id] = show;
+  else delete shows[id];
+}
+// The "On stream" part alone, for a reward made on Kick: nothing goes to Kick.
+function setShow(id, b) {
+  if (!allowed()) throw fail('reward_off');
+  if (b?.show === undefined) throw fail('bad_request');
+  const show = cleanShow(b.show);
+  if (!all?.some((r) => r.id === id)) throw fail('bad_request');
+  keepShow(id, show);
+  keep();
+  return state();
+}
+
 const ask = (p) =>
   p.catch((err) => {
     throw told(err);
@@ -329,12 +423,14 @@ const ask = (p) =>
 // A new reward (no id), or a change to one of Jarchi's own: only what changed goes to Kick, so its color, description and
 // the rest, set on Kick, stay.
 async function save(id, b) {
-  const { title, cost, wait, manual } = clean(b);
+  const { title, cost, wait, manual } = clean(b),
+    show = b.show === undefined ? undefined : cleanShow(b.show); // checked before Kick is asked
   if (!id) {
     if (!allowed()) throw fail('reward_off');
     const r = await ask(account.addReward({ title, cost }));
     changes++;
     here().mine[r.id] = { wait, manual };
+    if (show) keepShow(r.id, show);
     all = [...(all ?? []), r];
     keep();
     return state();
@@ -344,6 +440,7 @@ async function save(id, b) {
     fields = { ...(was?.title !== title && { title }), ...(was?.cost !== cost && { cost }) };
   if (Object.keys(fields).length) await ask(inTurn(id, () => patch(id, fields)));
   m.wait = wait;
+  if (show !== undefined) keepShow(id, show);
   if (b.auto !== undefined) m.manual = manual; // for the next ones: those already waiting still wait for the streamer
   if (waiting(m)) hold(id, Math.min(m.held, Date.now() + wait * 1000)); // a shorter wait counts now too
   keep();
@@ -375,6 +472,7 @@ async function remove(id) {
   clearTimeout(timers.get(id));
   timers.delete(id);
   delete here().mine[id];
+  keepShow(id, null);
   all = all && all.filter((r) => r.id !== id);
   keep();
   return state();
@@ -394,4 +492,4 @@ async function decide(id, accept) {
   return state();
 }
 
-module.exports = { state, load, save, setOn, remove, decide, sleep, events };
+module.exports = { state, load, save, setOn, setShow, keepFile, remove, decide, sleep, events };

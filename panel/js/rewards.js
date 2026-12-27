@@ -1,8 +1,10 @@
 // ---------- Channel points (core/rewards.js: the channel's Kick rewards) ----------
 // One list of every reward: the ones Jarchi made with a switch and Edit (#rewardDialog; Delete is in it), the ones made on
-// Kick only shown, with a button to Kick's own page for them. Under it, who redeemed what, the ones that wait for the streamer first. An old Kick login: only the gold
-// "connect Kick again" bar (js/connections.js); none: a button to connect.
-let rewards = null; // core/rewards.js state(): { rewards: [{ id, title, cost, color, on, mine, wait, waiting, auto }] | null, recent, error }
+// Kick with a button to Kick's own page and one for what they show on stream, the only part of them Jarchi keeps. Under it,
+// the OBS link that plays what rewards show (widgets/points), and who redeemed what, the ones that wait for the streamer
+// first. An old Kick login: only the gold "connect Kick again" bar (js/connections.js); none: a button to connect.
+let rewards = null; // core/rewards.js state(): { rewards: [{ id, title, cost, color, on, mine, show, wait, waiting, auto }] | null, recent, error }
+const pointsUrl = () => `${location.origin}/widgets/points`;
 const KICK_REWARDS = 'https://dashboard.kick.com/channel/community/channel-points';
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
 const RW_SHOWN = 10; // redemptions
@@ -65,18 +67,24 @@ function rewardRow(r) {
       el('span', { className: 'rw-cost', textContent: tpl(P.rwPoints, { n: fmt(r.cost) }) }),
       r.mine ? (r.waiting ? chip(P.rwWaiting, 'on') : r.wait ? chip(tpl(P.rwWaitChip, { time: rwWait(r.wait) })) : '') : chip(P.rwOnKick),
       r.mine ? (r.auto ? chip(P.rwAuto) : chip(P.rwYou, 'you')) : '',
+      r.show ? chip(P.rwShows, 'on') : '',
     ),
   );
   const row = (...kids) => el('li', { className: `bot-row cmd-row rw-row${r.on ? '' : ' off'}` }, tile, mid, ...kids);
   if (!r.mine)
     return row(
       el('span', { className: 'rw-state', textContent: r.on ? P.rwOn : P.rwOffState }),
-      el('button', {
-        className: 'ghost',
-        textContent: P.rwEditKick,
-        ariaLabel: `${P.rwEditKick}: ${r.title}`,
-        onclick: () => window.open(KICK_REWARDS, '_blank', 'noopener'),
-      }),
+      el(
+        'span',
+        { className: 'rw-acts' },
+        el('button', { className: 'ghost', textContent: P.rwStream, ariaLabel: `${P.rwStream}: ${r.title}`, onclick: () => rewardEditor(r) }),
+        el('button', {
+          className: 'ghost',
+          textContent: P.rwEditKick,
+          ariaLabel: `${P.rwEditKick}: ${r.title}`,
+          onclick: () => window.open(KICK_REWARDS, '_blank', 'noopener'),
+        }),
+      ),
     );
   const sw = el('input', {
     type: 'checkbox',
@@ -135,14 +143,115 @@ function redemptionRow(r) {
   );
 }
 
-// The editor, made anew each time it opens: a reward (Edit) or none (a new one).
+// How long a sound plays (ms), as this browser reads it: that's how long its reward is on stream.
+const soundMs = (file) =>
+  new Promise((ok, no) => {
+    const a = new Audio(`/uploads/${encodeURIComponent(file)}`),
+      broken = () => no(new Error(S.errors.bad_file));
+    a.onloadedmetadata = () => (a.duration > 0 && a.duration < Infinity ? ok(Math.ceil(a.duration * 1000)) : broken());
+    a.onerror = broken;
+  });
+// The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional. A file is on this PC as
+// soon as it's picked (a link's too), so Preview plays it as OBS will, in the widget itself; the reward gets it at Save.
+// busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), stop() }
+function rewardStream(r, busy) {
+  const P = S.panel,
+    show = { image: r?.show?.media ?? null, sound: r?.show?.sound ?? null };
+  const out = el('b'),
+    volume = el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: r?.show?.volume ?? 0.7, ariaLabel: P.volume });
+  const level = () => {
+    out.textContent = fd(pct(volume.value));
+    volume.style.setProperty('--fill', pct(volume.value));
+  };
+  volume.oninput = level;
+  level();
+  const loud = el('label', { className: 'field' }, el('span', {}, `${P.volume} `, out), volume);
+  const value = () => (show.image || show.sound ? { media: show.image, sound: show.sound, volume: Number(volume.value) } : null);
+
+  const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
+  const play = el('button', { className: 'ghost', textContent: P.rwPreview });
+  play.onclick = () => {
+    frame.hidden = !show.image; // a sound alone: nothing to see
+    const ev = { ...value(), ms: show.sound?.ms ?? 5000 }; // as long as on stream (core/rewards.js play())
+    frame.onload = () => frame.contentWindow.postMessage({ show: ev }, location.origin);
+    frame.src = '/widgets/points/?preview'; // loaded again each time: the one before stops
+  };
+
+  const draws = [];
+  const draw = () => {
+    draws.forEach((f) => f());
+    loud.hidden = !show.sound;
+    play.disabled = !value();
+  };
+  const file = (kind, label, hint) => {
+    const name = el('span', { className: 'fname', dir: 'auto' }),
+      remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${label}` });
+    const row = el(
+      'div',
+      { className: 'file' },
+      el('div', { className: 'timer-line' }, el('span', { className: 'lk-l', textContent: label }), name),
+      el('div', { className: 'row' }, el('button', { className: 'upload', textContent: P.upload, ariaLabel: `${P.upload}: ${label}` }), remove),
+      el('small', { textContent: hint }),
+      el('input', { type: 'file', hidden: true, accept: ACCEPT[kind] }),
+    );
+    draws.push(() => {
+      name.textContent = show[kind]?.name ?? '';
+      remove.hidden = !show[kind];
+    });
+    wireFile(
+      row,
+      () => `/api/rewards/files/${kind}`,
+      () => '',
+      async (method, url, body, headers) => {
+        if (method === 'DELETE') {
+          show[kind] = null;
+          return draw();
+        }
+        busy(true);
+        try {
+          const got = await api(method, url, body, headers);
+          show[kind] = kind === 'sound' ? { ...got, ms: await soundMs(got.file) } : got;
+          draw();
+        } catch (e) {
+          toast(e.message, true, false, 4000);
+        }
+        busy(false);
+      },
+    );
+    return row;
+  };
+  const box = el(
+    'div',
+    { className: 'rw-stream' },
+    el('div', {}, el('span', { className: 'lk-l', textContent: P.rwStream }), el('p', { className: 'lk-sub', textContent: P.rwStreamHint })),
+    file('image', P.rwMedia, P.rwMediaHint),
+    file('sound', P.rwSound, P.rwSoundHint),
+    loud,
+    el('div', {}, play),
+    frame,
+  );
+  draw();
+  return { box, value, stop: () => frame.remove() };
+}
+
+// The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick: only "On stream" can be
+// changed, its name and points are just shown.
 function rewardEditor(r) {
   const P = S.panel,
+    onKick = !!r && !r.mine,
     d = $('#rewardDialog'),
     err = el('small', { className: 'bot-why', role: 'alert' }),
     title = (text) => el('span', { className: 'lk-l', textContent: text });
-  const name = el('input', { type: 'text', dir: 'auto', maxLength: 50, value: r?.title ?? '', placeholder: P.rwNameHint, ariaLabel: P.botTimerName });
-  const cost = el('input', { type: 'number', min: 1, step: 1, value: r?.cost ?? 500, ariaLabel: P.rwCost });
+  const name = el('input', {
+    type: 'text',
+    dir: 'auto',
+    maxLength: 50,
+    value: r?.title ?? '',
+    placeholder: P.rwNameHint,
+    ariaLabel: P.botTimerName,
+    disabled: onKick,
+  });
+  const cost = el('input', { type: 'number', min: 1, step: 1, value: r?.cost ?? 500, ariaLabel: P.rwCost, disabled: onKick });
 
   // The wait: round chips, and a box with its unit for any other one.
   let wait = r?.wait ?? 0;
@@ -186,12 +295,16 @@ function rewardEditor(r) {
 
   const auto = el('input', { type: 'checkbox', checked: r?.auto ?? true, ariaLabel: P.rwAutoSwitch });
   const save = el('button', { className: 'primary', textContent: P.botSave });
+  let coming = 0; // files on their way: Save waits for them
+  const stream = rewardStream(r, (on) => (save.disabled = (coming += on ? 1 : -1) > 0));
+  d.onclose = stream.stop;
   save.onclick = async () => {
     err.replaceChildren();
     save.disabled = true;
     try {
-      const body = { title: name.value, cost: cost.value === '' ? null : Number(cost.value), wait, auto: auto.checked };
-      const st = await api(r ? 'PUT' : 'POST', `/api/rewards${r ? `/${r.id}` : ''}`, body);
+      const show = stream.value(),
+        body = { title: name.value, cost: cost.value === '' ? null : Number(cost.value), wait, auto: auto.checked, show };
+      const st = onKick ? await api('PUT', `/api/rewards/${r.id}/show`, { show }) : await api(r ? 'PUT' : 'POST', `/api/rewards${r ? `/${r.id}` : ''}`, body);
       d.close();
       gotRewards(st);
       toast(P.saved);
@@ -209,6 +322,25 @@ function rewardEditor(r) {
       (e) => ((err.textContent = rwError(e)), (del.disabled = false)),
     );
   });
+  const waitBox = el(
+    'div',
+    {},
+    title(P.rwWait),
+    el(
+      'div',
+      { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwWait },
+      ...RW_WAITS.map((v, i) => el('label', {}, radios[i], el('span', { textContent: rwWait(v) }))),
+      custom,
+      unit,
+    ),
+    el('p', { className: 'lk-sub rw-hint', textContent: P.rwWaitHint }),
+  );
+  const autoBox = el(
+    'div',
+    {},
+    el('div', { className: 'timer-line' }, title(P.rwAutoSwitch), el('label', { className: 'switch' }, auto, el('span'))),
+    el('p', { className: 'lk-sub rw-hint', textContent: P.rwAutoHint }),
+  );
   d.replaceChildren(
     el(
       'div',
@@ -217,36 +349,27 @@ function rewardEditor(r) {
       el('button', { className: 'timer-x', textContent: '×', ariaLabel: P.botTimerClose, onclick: () => d.close() }),
     ),
     el('div', {}, title(P.botTimerName), name),
-    el('div', {}, title(P.rwCost), cost),
-    el(
-      'div',
-      {},
-      title(P.rwWait),
-      el(
-        'div',
-        { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwWait },
-        ...RW_WAITS.map((v, i) => el('label', {}, radios[i], el('span', { textContent: rwWait(v) }))),
-        custom,
-        unit,
-      ),
-      el('p', { className: 'lk-sub rw-hint', textContent: P.rwWaitHint }),
-    ),
-    el(
-      'div',
-      {},
-      el('div', { className: 'timer-line' }, title(P.rwAutoSwitch), el('label', { className: 'switch' }, auto, el('span'))),
-      el('p', { className: 'lk-sub rw-hint', textContent: P.rwAutoHint }),
-    ),
+    el('div', {}, title(P.rwCost), cost, onKick ? el('p', { className: 'lk-sub rw-hint', textContent: P.rwKickOnly }) : ''),
+    ...(onKick ? [] : [waitBox, autoBox]),
+    stream.box,
     err,
-    el('div', { className: 'profile-actions' }, r ? del : '', el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }), save),
+    el(
+      'div',
+      { className: 'profile-actions' },
+      r && !onKick ? del : '',
+      el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }),
+      save,
+    ),
   );
   if (!d.open) d.showModal();
-  name.focus();
+  if (!onKick) name.focus();
 }
 
 function wireRewards(socket) {
   $('#rwAdd').onclick = () => rewardEditor();
   $('#rwConnect').onclick = connectKick;
+  $('#rwUrl').textContent = pointsUrl();
+  $('#rwUrlCopy').onclick = () => copyLink(pointsUrl());
   socket.on('rewards', gotRewards);
   socket.on('kickAccount', renderRewards); // connected, disconnected, or connected again
   window.addEventListener('focus', () => view === 'points' && loadRewards()); // back from Kick's page

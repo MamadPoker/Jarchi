@@ -10,6 +10,7 @@ const TYPE_ICON = {
   raid: 'M17 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
   crypto:
     'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M14.8 9.2a2.8 2.8 0 0 0-2.8-1.7c-1.6 0-2.8.9-2.8 2.1 0 2.9 5.6 1.5 5.6 4.5 0 1.2-1.2 2.2-2.8 2.2a2.9 2.9 0 0 1-2.8-1.8M12 6v1.5M12 16.3v1.7',
+  reward: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z', // Channel points, as in the sidebar
 };
 function typeIcon(type) {
   const i = el('span', { className: 'q-icon', title: S.types[type] });
@@ -27,16 +28,17 @@ const platMarks = (type) =>
       return el('img', { src: `/assets/platform-logos/${p}.svg`, alt: only, title: only });
     }),
   );
-// "Rich · Gifted subs · 10": icon, name, type, and the amount (or a resub's months).
+// "Rich · Gifted subs · 10": icon, name, type (a channel points reward: its name), and the amount (or a resub's months).
 function alertRow(a, action) {
   const amount =
     a.type === 'crypto' ? `${a.amount} USDT` : a.type === 'resub' && a.months ? tpl(S.panel.qMonths, { n: fmt(a.months) }) : a.amount ? fmt(a.amount) : '';
   const who = a.user || S.panel.cryptoAnon; // only a crypto donation has none: the donor hid it
+  const what = a.type === 'reward' ? a.title : S.types[a.type];
   return el(
     'li',
     { className: 'q-item' },
     typeIcon(a.type),
-    el('span', { className: 'q-who' }, el('b', { textContent: who, title: who, dir: 'auto' }), el('small', { textContent: S.types[a.type] })),
+    el('span', { className: 'q-who' }, el('b', { textContent: who, title: who, dir: 'auto' }), el('small', { textContent: what, title: what, dir: 'auto' })),
     el('span', { className: 'q-amt', textContent: amount }),
     action ?? '',
   );
