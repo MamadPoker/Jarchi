@@ -25,9 +25,33 @@ const ROOT = path.join(__dirname, '..');
 // A dev run (npm start, npm run app): never the installed app (electron/main.js says JARCHI_INSTALLED) or a packaged
 // build (its code is in app.asar). Only then Settings shows its dev tools.
 const DEV = process.env.JARCHI_INSTALLED !== '1' && !__dirname.includes('app.asar');
+
+// Only Jarchi's own pages (the panel, its pop-outs, the widgets in OBS) may talk to this server.
+// The Host has to be this PC's: a website whose name is pointed at 127.0.0.1 (DNS rebinding) comes with its own name there.
+// A request another website's page makes, the socket too, is refused by what the browser says about it: the Origin, or
+// Sec-Fetch-Site where a browser sends no Origin (a picture, a script). Neither is there: not a website (OBS's older
+// browser on our own pages, the desktop app's main process). Opening a page stays free, because it can't be read or
+// change anything from outside: Kick's login coming back (it has its own one-time state), the players' frame, which the
+// panel at 127.0.0.1 loads from localhost.
+const OWN = ['127.0.0.1', 'localhost'].map((h) => new URL(`http://${h}:${PORT}`));
+/** @param {http.IncomingMessage} req */
+function allowed({ method, headers }) {
+  if (!OWN.some((u) => u.host === headers.host)) return false;
+  const site = headers['sec-fetch-site'];
+  const own = headers.origin === undefined ? !site || site === 'same-origin' || site === 'none' : OWN.some((u) => u.origin === headers.origin);
+  return own || (method === 'GET' && headers['sec-fetch-mode'] === 'navigate');
+}
+
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { allowRequest: (req, done) => done(null, allowed(req)) }); // WebSockets, which never come as a 'request'
+// Socket.IO answers its own requests before Express sees them, so the check goes in front of both.
+const answers = server.listeners('request');
+server.removeAllListeners('request');
+server.on('request', (req, res) => {
+  if (allowed(req)) for (const answer of answers) answer.call(server, req, res);
+  else res.writeHead(403, { 'content-type': 'application/json' }).end('{"error":"forbidden"}');
+});
 
 // What the panel and widgets see: the settings plus which accounts are connected (widgets use it for the badge), and
 // whether there's a change to undo (the panel's "Saved" note shows Undo).
@@ -39,11 +63,10 @@ const changed = (s) => {
   return v;
 };
 
-// Only this PC's own panel may use the API: the Host check blocks DNS rebinding, and the custom header
-// forces a CORS preflight (which we never answer), so other websites open in the browser can't call it.
+// A second lock on what changes something, for a browser that says nothing about where a request comes from: the custom
+// header forces a CORS preflight (which we never answer), so another website's page can't send it.
 app.use('/api', (req, res, next) => {
-  const hostOk = [`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host);
-  if (!hostOk || (req.method !== 'GET' && req.get('x-jarchi') !== '1')) return res.status(403).json({ error: 'forbidden' });
+  if (req.method !== 'GET' && req.get('x-jarchi') !== '1') return res.status(403).json({ error: 'forbidden' });
   next();
 });
 app.use(express.json());

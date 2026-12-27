@@ -1,7 +1,7 @@
 [
   {
     "version": "unreleased",
-    "types": ["feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "improve", "fix", "fix"],
+    "types": ["feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "feature", "improve", "fix", "fix", "security"],
     "en": [
       "Channel points: a new page for your Kick rewards. Make your own with a name, points and a wait between uses, see the ones you already have on Kick, and see who redeemed what. Your Jarchi rewards pause while Jarchi is closed",
       "Channel points: turn off \"Accept automatically\" for a reward and you decide each time: accept it, or give the viewer's points back",
@@ -15,7 +15,8 @@
       "Song Request: new Vote skip. Viewers type !skip in Kick or Twitch chat, and when enough votes come in the song is skipped. You choose how many votes it takes, from 2 to 6; you and your mods still skip at once",
       "Kick: some new features need new Kick permissions, so Jarchi asks you once to connect Kick again. It takes a few seconds, and everything you use now keeps working until you do",
       "Song Request: Pause now always pauses the song, also after you move the volume or use YouTube's own buttons",
-      "Language: switching between Persian and English no longer restarts or pauses the Song Request song. Only the words change, and everything that's running goes on"
+      "Language: switching between Persian and English no longer restarts or pauses the Song Request song. Only the words change, and everything that's running goes on",
+      "Other websites open in your browser can't connect to Jarchi on your PC any more. Only Jarchi's own panel, windows and OBS widgets can"
     ],
     "fa": [
       "چنل پوینت: صفحه‌ی جدید برای جایزه‌های کیکت. جایزه‌ی خودت رو با اسم، امتیاز و صبر بین هر استفاده بساز، جایزه‌هایی که از قبل توی کیک داری رو ببین و ببین کی از کدوم استفاده کرده. جایزه‌های جارچی وقتی جارچی بسته‌ست متوقف می‌شن",
@@ -30,7 +31,8 @@
       "درخواست آهنگ: «اسکیپ با رأی» اضافه شد. بیننده‌ها توی چت کیک یا توییچ \u2066!skip\u2069 می‌زنن و رأی‌ها که به اندازه‌ی کافی برسه، آهنگ رد می‌شه. تعداد رأی لازم رو خودتون از ۲ تا ۶ انتخاب می‌کنید و خودتون و مودها مثل قبل همون لحظه رد می‌کنید",
       "کیک: بعضی قابلیت‌های جدید اجازه‌های جدید کیک رو لازم دارن، برای همین جارچی یه بار ازتون می‌خواد کیک رو دوباره وصل کنید. چند ثانیه بیشتر طول نمی‌کشه و تا اون موقع هر چی الان دارید مثل قبل کار می‌کنه",
       "درخواست آهنگ: دکمه‌ی «مکث» حالا همیشه آهنگ رو نگه می‌داره، حتی بعد از تغییر صدا یا استفاده از دکمه‌های خود یوتیوب",
-      "زبان: عوض کردن زبان بین فارسی و انگلیسی دیگه آهنگ «درخواست آهنگ» رو از اول شروع یا متوقف نمی‌کنه. فقط نوشته‌ها عوض می‌شن و هر چی در حال اجراست ادامه پیدا می‌کنه"
+      "زبان: عوض کردن زبان بین فارسی و انگلیسی دیگه آهنگ «درخواست آهنگ» رو از اول شروع یا متوقف نمی‌کنه. فقط نوشته‌ها عوض می‌شن و هر چی در حال اجراست ادامه پیدا می‌کنه",
+      "سایت‌های دیگه‌ای که توی مرورگرت بازن، دیگه نمی‌تونن به جارچی روی کامپیوترت وصل بشن. فقط پنل، پنجره‌ها و ویجت‌های OBS خود جارچی می‌تونن"
     ]
   },
   {
