@@ -15,7 +15,7 @@ Both export `connect(channel, { onStatus, onMessage, onClear, onChannel })` and 
 
 ## Twitch account (built)
 
-`twitch-account.js`: the streamer's own Twitch login (Connections page), for follows and the Twitch channel's goals. Twitch's Device Code Flow with Jarchi's own **Public** Twitch app (its Client ID is built in; Connections can set another); no secret, no redirect page. Tokens in `data/twitch.json`, refreshed by themselves. Events come over EventSub's WebSocket (no public address needed): `channel.follow` becomes a Twitch Follow alert, `channel.goal.*` keeps the goal list (Home's Twitch tab, and "Sync from Twitch" in `core/goals.js`). Not connected: nothing runs.
+`twitch-account.js`: the streamer's own Twitch login (Connections page), for follows, the Twitch channel's goals and its channel points rewards. Twitch's Device Code Flow with Jarchi's own **Public** Twitch app (its Client ID is built in; Connections can set another); no secret, no redirect page. Tokens in `data/twitch.json`, refreshed by themselves. Events come over EventSub's WebSocket (no public address needed): `channel.follow` becomes a Twitch Follow alert, `channel.goal.*` keeps the goal list (Home's Twitch tab, and "Sync from Twitch" in `core/goals.js`), `channel.channel_points_custom_reward_redemption.*` goes to `core/rewards.js`, which also makes, changes and answers the rewards through it (`channel:manage:redemptions`; a login from before that goes on, and the Channel points page asks to connect again). Not connected: nothing runs.
 
 ## Kick account (built)
 

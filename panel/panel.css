@@ -3219,7 +3219,7 @@ main {
 .cmd-own .cmd-text {
   white-space: normal;
 }
-/* Connect Kick again (js/connections.js): the popup, once, and the gold bar on a page that needs it */
+/* Connect Kick again (js/connections.js): the popup, once, and the gold bar on a page that needs it (Twitch's too) */
 .kick-tile {
   display: grid;
   flex: none;
@@ -3234,7 +3234,13 @@ main {
   width: 56%;
   fill: currentColor;
 }
-.kick-again {
+.twitch-again .kick-tile {
+  background: color-mix(in srgb, #9146ff 22%, transparent);
+}
+.twitch-again .kick-tile img {
+  width: 56%;
+}
+:is(.kick-again, .twitch-again) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3245,10 +3251,10 @@ main {
   border-radius: 14px;
   background: var(--gold-soft);
 }
-.kick-again[hidden] {
+:is(.kick-again, .twitch-again)[hidden] {
   display: none;
 }
-.kick-again > div {
+:is(.kick-again, .twitch-again) > div {
   display: grid;
   flex: 1 1 220px;
 }
@@ -3492,7 +3498,55 @@ main {
 .rw-row {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
-/* The reward's color on Kick */
+#rwAdd {
+  flex: none;
+}
+#rwNoTwitch {
+  margin-bottom: 10px;
+}
+/* Where the reward is: Kick's and Twitch's logos, after its name, and in its Waiting chip */
+.rw-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.rw-marks {
+  display: inline-flex;
+  gap: 4px;
+}
+.rw-marks img {
+  width: 15px;
+  height: 15px;
+}
+.cmd-chip .rw-marks {
+  margin-inline-start: 5px;
+  vertical-align: -2px;
+}
+.cmd-chip .rw-marks img {
+  width: 11px;
+  height: 11px;
+}
+/* The editor's Kick and Twitch ticks */
+.rw-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rw-where label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.rw-where label:has(:checked) {
+  border-color: var(--teal);
+}
+/* The reward's color on its platform */
 .rw-tile {
   --rw: var(--gold);
   display: grid;

@@ -260,6 +260,18 @@ const connectKick = () =>
     },
     (err) => toast(err.message, true),
   );
+// Twitch's page, in the browser, its code already in it. The same over an old login (twitch.old: from before channel points).
+const connectTwitch = () =>
+  api('POST', '/api/twitch/connect').then(
+    (t) => {
+      if (t.uri) window.open(t.uri, '_blank', 'noopener');
+      else if (t.old && t.error) toast(S.panel.twErrors[t.error], true);
+      if (t.old) return;
+      twitch = t;
+      render();
+    },
+    (err) => toast(err.message, true),
+  );
 function wireKickAgain() {
   const d = $('#kickAgain');
   $('#kickAgainLater').onclick = () => d.close();

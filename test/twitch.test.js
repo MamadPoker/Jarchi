@@ -1,6 +1,6 @@
 // The Twitch account (connectors/twitch-account.js) against a fake Twitch (fetch and WebSocket replaced, no network):
 // the login with a code, tokens kept and refreshed once, EventSub follows and goals, Twitch's reconnect, a dropped
-// socket, and Disconnect.
+// socket, Disconnect, the channel points rewards, and connecting again over a login from before those.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,25 +20,33 @@ let tokenDown = false,
   chat = 'ok',
   pending = 1,
   issued = 0,
+  scope = [], // what a login may do
+  denied = false,
+  points = () => [404, {}], // the channel points API: (method, path, query, body) -> [status, answer]
   verifyAt = 'https://www.twitch.tv/activate?public=true&device-code=ABCDEFGH'; // what /oauth2/device says
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   const body = init.body instanceof URLSearchParams ? Object.fromEntries(init.body) : init.body ? JSON.parse(init.body) : null;
   const auth = init.headers?.authorization;
-  calls.push({ path: u.pathname, body, auth });
+  calls.push({ path: u.pathname, body, auth, method: init.method ?? 'GET', query: u.search.slice(1) });
   const json = (status, j) => new Response(JSON.stringify(j), { status });
   if (tokenDown && u.pathname === '/oauth2/token') throw new TypeError('fetch failed'); // Twitch out of reach for Jarchi
   if (u.pathname.startsWith('/helix/') && auth === 'Bearer A1') return json(401, { message: 'Invalid OAuth token' });
+  if (u.pathname.startsWith('/helix/channel_points/')) {
+    const [status, answer] = points(init.method ?? 'GET', u.pathname.split('custom_rewards')[1], u.searchParams, body);
+    return new Response(answer && JSON.stringify(answer), { status });
+  }
   switch (u.pathname) {
     case '/oauth2/device':
       return json(200, { device_code: 'DEV', user_code: 'ABCD-EFGH', verification_uri: verifyAt, expires_in: 1800, interval: 0.01 });
     case '/oauth2/token':
+      if (denied) return json(400, { status: 400, message: 'invalid device code' });
       if (body.grant_type.endsWith('device_code') && pending-- > 0) return json(400, { status: 400, message: 'authorization_pending' });
       if (body.grant_type === 'refresh_token' && body.refresh_token !== `R${issued}`) return json(400, { status: 400, message: 'Invalid refresh token' });
       issued++;
-      return json(200, { access_token: `A${issued}`, refresh_token: `R${issued}`, expires_in: 14400, scope: [], token_type: 'bearer' });
+      return json(200, { access_token: `A${issued}`, refresh_token: `R${issued}`, expires_in: 14400, scope, token_type: 'bearer' });
     case '/oauth2/validate':
-      return json(200, { client_id: 'abc123', login: 'mamad', user_id: '42', scopes: [], expires_in: 14000 });
+      return json(200, { client_id: 'abc123', login: 'mamad', user_id: '42', scopes: scope, expires_in: 14000 });
     case '/helix/eventsub/subscriptions':
       return json(202, { data: [{ id: 'sub', status: 'enabled' }] });
     case '/helix/goals':
@@ -199,4 +207,154 @@ test('Twitch account: code login, refresh, follows, goals, reconnect, disconnect
   await waitFor(() => account.status().error === '', 'back');
   assert.equal(account.status().state, 'waiting');
   assert.equal((await account.disconnect()).state, 'off');
+});
+
+const connected = async () => {
+  const n = sockets.length;
+  await waitFor(() => sockets.length > n, 'socket');
+  sockets.at(-1).say('session_welcome', { session: { id: `S${n}`, keepalive_timeout_seconds: 10 } });
+  await waitFor(() => account.status().state === 'connected', 'connected');
+  return sockets.at(-1);
+};
+const POINTS = 'channel:manage:redemptions';
+
+test('Twitch account: connected again over an old login, which goes on until Twitch gave the new one', async () => {
+  pending = 0;
+  scope = ['user:write:chat'];
+  await account.login();
+  const socket = await connected();
+  assert.deepEqual([account.status().old, account.can(POINTS), account.can('user:write:chat')], [true, false, true]);
+  assert.ok(
+    calls
+      .find((c) => c.path === '/oauth2/device')
+      .body.scopes.split(' ')
+      .includes(POINTS),
+    'every new login asks for it',
+  );
+  const before = file(),
+    same = (what) => {
+      assert.deepEqual(file(), before, what);
+      assert.deepEqual([account.status().state, account.status().old, account.status().uri, account.status().error], ['connected', true, '', ''], what);
+      assert.ok(!socket.closed, what);
+    };
+
+  // The page open, Twitch out of reach, refused there: the old login goes on.
+  verifyAt = 'https://www.twitch.tv/activate?public=true&device-code=ABCDEFGH';
+  pending = Infinity;
+  assert.equal((await account.login()).uri, verifyAt);
+  tokenDown = true;
+  await new Promise((r) => setTimeout(r, 60));
+  same('the page is open');
+  tokenDown = false;
+  denied = true;
+  await new Promise((r) => setTimeout(r, 60));
+  same('refused');
+  denied = false;
+
+  // Allowed: the new login takes over, with the redemptions asked for too.
+  const from = calls.length;
+  scope = ['user:write:chat', POINTS];
+  pending = 1;
+  await account.login();
+  const now = await connected();
+  assert.ok(socket.closed && !now.closed);
+  assert.deepEqual([account.status().old, account.can(POINTS), account.channelId()], [false, true, '42']);
+  const asked = calls.slice(from).filter((c) => c.path === '/helix/eventsub/subscriptions');
+  assert.deepEqual(
+    asked.map((c) => c.body.type.split('.').at(-1)),
+    ['follow', 'begin', 'progress', 'end', 'add', 'update'],
+  );
+  assert.deepEqual(asked.at(-1).body.condition, { broadcaster_user_id: '42' });
+  assert.ok(!calls.slice(from).some((c) => c.path === '/oauth2/revoke'));
+  assert.equal((await account.login()).uri, '', 'connected and new: Connect does nothing');
+});
+
+test('Twitch account: channel points rewards in the shape of Kick, and their redemptions', async () => {
+  const twitchs = (id, more) => ({
+    id,
+    title: id,
+    cost: 100,
+    background_color: '#9147FF',
+    is_enabled: true,
+    is_paused: false,
+    global_cooldown_setting: { is_enabled: false, global_cooldown_seconds: 0 },
+    cooldown_expires_at: null,
+    ...more,
+  });
+  const last = () => calls.at(-1);
+
+  points = () => [
+    200,
+    { data: [twitchs('A', { global_cooldown_setting: { is_enabled: true, global_cooldown_seconds: 60 }, cooldown_expires_at: '2026-12-28T10:00:00Z' })] },
+  ];
+  const base = { id: 'A', title: 'A', cost: 100, background_color: '#9147FF', is_enabled: true, is_paused: false };
+  assert.deepEqual(await account.rewards(), [{ ...base, wait: 60, until: Date.parse('2026-12-28T10:00:00Z') }]);
+  assert.equal(last().query, 'broadcaster_id=42');
+  points = () => [403, { error: 'Forbidden', status: 403, message: 'The broadcaster is not a partner or affiliate.' }];
+  await assert.rejects(account.rewards(), { code: 'none' });
+
+  points = (method, _, q, body) => [200, { data: [twitchs(q.get('id') ?? 'NEW', { title: body.title ?? 'A' })] }];
+  assert.equal((await account.addReward({ title: 'Song', cost: 5, wait: 30 })).id, 'NEW');
+  assert.deepEqual(last().body, {
+    title: 'Song',
+    cost: 5,
+    is_global_cooldown_enabled: true,
+    global_cooldown_seconds: 30,
+    should_redemptions_skip_request_queue: false,
+  });
+  await account.changeReward('A', { is_paused: true });
+  assert.deepEqual([last().method, last().query, last().body], ['PATCH', 'broadcaster_id=42&id=A', { is_paused: true }]);
+  await account.changeReward('A', { wait: 0 });
+  assert.deepEqual(last().body, { is_global_cooldown_enabled: false });
+  points = () => [204, null];
+  await account.deleteReward('A');
+  assert.deepEqual([last().method, last().query], ['DELETE', 'broadcaster_id=42&id=A']);
+  points = () => [400, { error: 'Bad Request', status: 400, message: 'CREATE_CUSTOM_REWARD_DUPLICATE_REWARD' }];
+  await assert.rejects(account.addReward({ title: 'Song', cost: 5 }), { status: 400, said: 'CREATE_CUSTOM_REWARD_DUPLICATE_REWARD' });
+
+  // Waiting ones: only of the rewards this app made, all of their pages.
+  points = (_, where, q) => {
+    if (!where) return [200, { data: q.get('only_manageable_rewards') ? [twitchs('A')] : [twitchs('A'), twitchs('B')] }];
+    const id = q.get('after') ? 'r2' : 'r1';
+    assert.equal(q.get('status'), 'UNFULFILLED');
+    return [
+      200,
+      {
+        data: [{ id, user_id: '5', user_name: 'Ava', user_login: 'ava', redeemed_at: '2026-12-28T10:00:00Z', status: 'UNFULFILLED' }],
+        pagination: id === 'r1' ? { cursor: 'next' } : {},
+      },
+    ];
+  };
+  const [group, ...rest] = await account.redemptions();
+  assert.deepEqual([rest, group.reward.id, group.reward.can_manage], [[], 'A', true]);
+  assert.deepEqual(group.redemptions, [
+    { id: 'r1', redeemed_at: '2026-12-28T10:00:00Z', redeemer: { user_id: '5', username: 'Ava' } },
+    { id: 'r2', redeemed_at: '2026-12-28T10:00:00Z', redeemer: { user_id: '5', username: 'Ava' } },
+  ]);
+
+  points = () => [200, { data: [{ id: 'r1', status: 'CANCELED' }] }];
+  assert.deepEqual(await account.settle(['r1', 'r2'], false, 'A'), ['r2'], 'the ones Twitch left out');
+  assert.deepEqual([last().method, last().query, last().body], ['PATCH', 'broadcaster_id=42&reward_id=A&id=r1&id=r2', { status: 'CANCELED' }]);
+  points = () => [404, { message: 'None of the redemptions were found' }];
+  assert.deepEqual(await account.settle(['r1'], true, 'A'), ['r1']);
+
+  // Its events, as Kick's.
+  const got = [];
+  account.events.on('redemption', (d) => got.push(d));
+  const e = {
+    id: 'r3',
+    user_id: '5',
+    user_login: 'ava',
+    user_name: 'Ava',
+    user_input: '',
+    status: 'unfulfilled',
+    redeemed_at: 'now',
+    reward: { id: 'A', title: 'A', cost: 100 },
+  };
+  notify(sockets.at(-1), 'channel.channel_points_custom_reward_redemption.add', e);
+  notify(sockets.at(-1), 'channel.channel_points_custom_reward_redemption.update', { ...e, status: 'canceled' });
+  assert.deepEqual(got[0], { id: 'r3', status: 'pending', redeemed_at: 'now', reward: e.reward, redeemer: { user_id: '5', username: 'Ava' } });
+  assert.equal(got[1].status, 'rejected');
+  await account.disconnect();
+  assert.deepEqual([account.status().old, account.channelId()], [false, undefined]);
 });

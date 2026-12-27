@@ -1,5 +1,5 @@
-// The streamer's own Twitch account, for what anonymous chat can't see: follows (the Follow alert) and the channel's
-// goals (Home's Twitch tab, "Sync from Twitch"). Login: Twitch's Device Code Flow with the Client ID of a "Public" Twitch
+// The streamer's own Twitch account, for what anonymous chat can't see: follows (the Follow alert), the channel's goals
+// (Home's Twitch tab, "Sync from Twitch") and its channel points rewards (core/rewards.js). Login: Twitch's Device Code Flow with the Client ID of a "Public" Twitch
 // app (no secret, no redirect page): Twitch gives a short code, the streamer approves it at twitch.tv/activate.
 // Tokens stay in data/twitch.json (never sent to the panel) and are refreshed by themselves. Events come over EventSub's
 // WebSocket, so Jarchi needs no public address. Not connected: nothing here runs.
@@ -17,8 +17,10 @@ const ID = 'https://id.twitch.tv/oauth2';
 const HELIX = 'https://api.twitch.tv/helix';
 const EVENTSUB = 'wss://eventsub.wss.twitch.tv/ws';
 // Follows and goals now; subs and bits are asked for already, so a later step needs no new login. user:write:chat:
-// the Song Battle page's "Post in chat".
-const SCOPES = 'moderator:read:followers channel:read:goals channel:read:subscriptions bits:read user:write:chat';
+// the Song Battle page's "Post in chat". channel:manage:redemptions: the Channel points page (it covers reading them too);
+// logins from before it never asked for it, so they have to be connected again for that page (status() old).
+const POINTS = 'channel:manage:redemptions';
+const SCOPES = `moderator:read:followers channel:read:goals channel:read:subscriptions bits:read user:write:chat ${POINTS}`;
 // Jarchi's own Twitch app (Public: its Client ID is no secret), so nobody has to make one. Another one only by hand:
 // "clientId" in data/twitch.json, while disconnected (a login belongs to the app it was made with). Not in the panel.
 const CLIENT_ID = '6z5ycye2mjhj10jk1jkwkelft0l7p3';
@@ -28,9 +30,15 @@ const SUBS = [
   ['channel.goal.progress', '1'],
   ['channel.goal.end', '1'],
 ];
+// A channel points reward was redeemed, or that redemption answered: only for a login that may.
+const REDEEMED = 'channel.channel_points_custom_reward_redemption';
+const POINTS_SUBS = [
+  [`${REDEEMED}.add`, '1'],
+  [`${REDEEMED}.update`, '1'],
+];
 
-const account = new EventEmitter(); // 'status'
-let saved = store.load(FILE, SECRET); // { clientId (own app, else none), access, refresh, expires, userId, login }
+const account = new EventEmitter(); // 'status'; 'redemption': Twitch's event, in the shape of Kick's
+let saved = store.load(FILE, SECRET); // { clientId (own app, else none), access, refresh, expires, scope, userId, login }
 const clientId = () => saved.clientId || CLIENT_ID;
 // state: off | waiting (Twitch's code is on screen) | connecting | connected.
 // error: why it's off or reconnecting (expired | denied | timeout | client | network), '' when fine. why: what failed,
@@ -38,13 +46,18 @@ const clientId = () => saved.clientId || CLIENT_ID;
 // says (core/net.js); only the browser's own step (Twitch's page) doesn't.
 let st = { state: saved.refresh ? 'connecting' : 'off', error: '', why: '', code: '', uri: '' };
 const goals = new Map(); // Twitch goal id -> { id, type, description, current, target }
+// What this login may do (scope: as Twitch says it with every token and at every start; none kept: an older Jarchi's login).
+/** @param {...string} scopes */
+const can = (...scopes) => !!saved.refresh && scopes.every((s) => !!saved.scope?.includes(s));
 // name / picture: the account's display name and picture, for the profile chip (Edit profile).
+// old: the login is from before channel points, so that page needs it connected again; everything else goes on with it.
 const status = () => ({
   ...st,
   login: saved.refresh ? (saved.login ?? '') : '',
   goals: [...goals.values()],
   name: saved.refresh ? saved.name || saved.login || '' : '',
   picture: saved.refresh ? (saved.picture ?? '') : '',
+  old: !!saved.refresh && !can(POINTS),
 });
 function set(next) {
   st = { ...st, code: '', uri: '', why: '', ...next };
@@ -56,14 +69,15 @@ function keep(fields) {
   saved = { ...saved, ...fields };
   store.save(FILE, saved, SECRET);
 }
-const keepTokens = (j) => keep(tokens(j));
+const keepTokens = (j) => keep({ ...tokens(j), scope: j.scope ?? saved.scope });
 
 // Every run (a login, a connection) carries the run number it started with; stop() moves on, so whatever is still
 // under way from before ends quietly.
 let run = 0,
   ws = null,
   retry = 0,
-  timer = null;
+  timer = null,
+  asking = 0; // the login that counts: Connect pressed again, or Disconnect, ends the one before
 function stop() {
   run++;
   clearTimeout(timer);
@@ -73,29 +87,41 @@ function stop() {
 }
 
 // ---------- Login: Device Code Flow ----------
+// Over an old login (status() old) it's only a page to open: the old one goes on until Twitch gave the new one, so closing
+// that page, or saying no there, changes nothing.
 async function login() {
-  if (st.state !== 'off') return status();
-  stop();
+  const { old } = status();
+  if (st.state !== 'off' && !old) return status();
+  if (!old) stop();
   const my = run,
+    mine = ++asking,
     client = clientId();
+  const gone = () => mine !== asking || (!old && my !== run);
   let res;
   try {
     res = await form(`${ID}/device`, { client_id: client, scopes: SCOPES });
   } catch (err) {
-    set({ state: 'off', error: 'network', why: whyOf(err, 'id.twitch.tv') });
+    const why = whyOf(err, 'id.twitch.tv');
+    if (old) return { ...status(), error: 'network', why };
+    set({ state: 'off', error: 'network', why });
     return status();
   }
   if (!res.ok) {
     // an unknown Client ID
+    if (old) return { ...status(), error: 'client' };
     set({ state: 'off', error: 'client' });
     return status();
   }
   const d = await res.json();
   const until = Date.now() + d.expires_in * 1000;
   let misses = 0; // asks in a row that got no answer: from the second one on, the panel says Twitch can't be reached
+  const askAgain = () => {
+    const t = setTimeout(poll, d.interval * 1000);
+    if (!old) timer = t;
+  };
   const poll = async () => {
-    if (my !== run) return;
-    if (Date.now() > until) return set({ state: 'off', error: misses ? 'network' : 'timeout', why: st.why });
+    if (gone()) return;
+    if (Date.now() > until) return old ? undefined : set({ state: 'off', error: misses ? 'network' : 'timeout', why: st.why });
     let ok = false,
       j = { message: 'authorization_pending' },
       lost = '';
@@ -110,8 +136,10 @@ async function login() {
     } catch (err) {
       lost = whyOf(err, 'id.twitch.tv'); // asked again in a moment
     }
-    if (my !== run) return;
-    if (lost && ++misses >= 2) set({ state: 'waiting', error: 'network', why: lost, code: st.code, uri: st.uri });
+    if (gone()) return;
+    if (old) {
+      // nothing of this shows in the panel
+    } else if (lost && ++misses >= 2) set({ state: 'waiting', error: 'network', why: lost, code: st.code, uri: st.uri });
     else if (!lost && misses) {
       misses = 0; // back: the note goes
       set({ state: 'waiting', error: '', code: st.code, uri: st.uri });
@@ -120,14 +148,15 @@ async function login() {
       keepTokens(j);
       return start();
     }
-    if (/pending|slow_down/.test(j.message)) timer = setTimeout(poll, d.interval * 1000);
-    else set({ state: 'off', error: /client/i.test(j.message) ? 'client' : 'denied' }); // denied, or not a Public app
+    if (/pending|slow_down/.test(j.message)) askAgain();
+    else if (!old) set({ state: 'off', error: /client/i.test(j.message) ? 'client' : 'denied' }); // denied, or not a Public app
   };
-  timer = setTimeout(poll, d.interval * 1000);
+  askAgain();
   // Open Twitch: Twitch's page with the code already in it (its verification_uri, activate?public=true&device-code=...),
   // so nothing is typed. Anything but twitch.tv: its activate page; either way with the code, if it isn't there.
   const uri = new URL(/^https:\/\/(www\.)?twitch\.tv\//.test(d.verification_uri) ? d.verification_uri : 'https://www.twitch.tv/activate?public=true');
   if (!uri.searchParams.get('device-code')) uri.searchParams.set('device-code', d.user_code);
+  if (old) return { ...status(), uri: uri.href };
   set({ state: 'waiting', error: '', code: d.user_code, uri: uri.href });
   return status();
 }
@@ -135,6 +164,7 @@ async function login() {
 // Logged out (Disconnect, or Twitch no longer takes the login): the tokens go, the Client ID stays.
 function forget(error = '') {
   stop();
+  asking++;
   saved = { clientId: saved.clientId };
   store.save(FILE, saved, SECRET);
   goals.clear();
@@ -154,14 +184,27 @@ async function disconnect() {
 // ---------- Tokens: refreshed before they run out (4 hours) and when Twitch says 401 ----------
 // A Public app's refresh token works once, so one refresh at a time. Unused for 30 days, it's gone: connect again.
 const refresh = single(async () => {
-  const res = await form(`${ID}/token`, { client_id: clientId(), grant_type: 'refresh_token', refresh_token: saved.refresh });
+  const mine = saved.refresh;
+  const res = await form(`${ID}/token`, { client_id: clientId(), grant_type: 'refresh_token', refresh_token: mine });
+  const j = res.ok ? await res.json() : null;
+  if (!saved.refresh) throw fail('off'); // disconnected meanwhile
+  if (saved.refresh !== mine) return; // connected again meanwhile: this answer is about the login before
   if (res.status === 400 || res.status === 401) {
     forget('expired');
     throw fail('expired');
   }
   if (!res.ok) throw fail('network');
-  keepTokens(await res.json());
+  keepTokens(j);
 });
+
+// Twitch's own words in a refusal ({ message }), '' when it gave none.
+function said(body) {
+  try {
+    return String(JSON.parse(body).message ?? '').slice(0, 200);
+  } catch {
+    return '';
+  }
+}
 
 async function authed(url, init = {}, again = true) {
   if (Date.now() > saved.expires - 60000) await refresh();
@@ -174,9 +217,9 @@ async function authed(url, init = {}, again = true) {
     await refresh();
     return authed(url, init, false);
   }
-  if (!res.ok)
-    throw Object.assign(new Error(`Twitch ${new URL(url).pathname} ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`), { status: res.status });
-  return res.json();
+  const body = await res.text();
+  if (!res.ok) throw Object.assign(new Error(`Twitch ${new URL(url).pathname} ${res.status} ${body.slice(0, 200)}`), { status: res.status, said: said(body) });
+  return body ? JSON.parse(body) : null;
 }
 
 // ---------- EventSub over WebSocket ----------
@@ -188,7 +231,7 @@ async function start() {
   set({ state: 'connecting', error: st.error === 'network' ? 'network' : '', why: st.why });
   try {
     const me = await authed(`${ID}/validate`); // whose channel this is
-    keep({ userId: me.user_id, login: me.login });
+    keep({ userId: me.user_id, login: me.login, scope: me.scopes ?? saved.scope });
   } catch (err) {
     if (my === run && err.code !== 'expired') later(my, whyOf(err, 'id.twitch.tv'));
     return;
@@ -250,11 +293,12 @@ function open(url, my) {
   };
 }
 
-// Within 10 s of the welcome: follows and goals on this socket, then the goals there are now.
+// Within 10 s of the welcome: follows, goals and redemptions on this socket, then the goals there are now.
 async function subscribe(session, my) {
-  const me = saved.userId;
+  const me = saved.userId,
+    subs = can(POINTS) ? [...SUBS, ...POINTS_SUBS] : SUBS;
   const done = await Promise.allSettled(
-    SUBS.map(([type, version]) =>
+    subs.map(([type, version]) =>
       authed(`${HELIX}/eventsub/subscriptions`, {
         method: 'POST',
         body: JSON.stringify({
@@ -267,7 +311,7 @@ async function subscribe(session, my) {
     ),
   );
   if (my !== run) return;
-  done.forEach((r, i) => r.status === 'rejected' && console.warn(`Twitch ${SUBS[i][0]}:`, r.reason.message));
+  done.forEach((r, i) => r.status === 'rejected' && console.warn(`Twitch ${subs[i][0]}:`, r.reason.message));
   if (!done.some((r) => r.status === 'fulfilled')) return ws?.close(); // try again
   retry = 0;
   try {
@@ -304,6 +348,11 @@ function handle(type, e) {
   if (type === 'channel.follow') {
     logIncoming('twitch', type, e);
     emitEvent({ platform: 'twitch', type: 'follow', user: e.user_name || e.user_login, key: `twitch:follow:${e.user_id}` });
+    return;
+  }
+  if (type === `${REDEEMED}.add` || type === `${REDEEMED}.update`) {
+    logIncoming('twitch', type, e);
+    account.emit('redemption', { ...redemption(e), status: STATUS[e.status] ?? 'pending', reward: e.reward });
     return;
   }
   if (type === 'channel.goal.end') goals.delete(e.id);
@@ -348,4 +397,94 @@ async function clip(slug) {
   return (await authed(`${HELIX}/clips?id=${encodeURIComponent(slug)}`)).data?.[0] ?? null;
 }
 
-module.exports = { status, login, disconnect, start, handle, live, stream, say, clip, events: account };
+// ---------- The channel points rewards (core/rewards.js), the same calls as kick-account.js, in Kick's shape ----------
+// Twitch lets an app change only the rewards it made, and see and settle only their redemptions.
+const REWARDS = `${HELIX}/channel_points/custom_rewards`;
+const STATUS = { unfulfilled: 'pending', fulfilled: 'accepted', canceled: 'rejected' };
+/** @param {string} path @param {string[][]} [query] */
+const at = (path, query = []) => `${REWARDS}${path}?${new URLSearchParams([['broadcaster_id', String(saved.userId)], ...query])}`;
+const redemption = (d) => ({ id: d.id, redeemed_at: d.redeemed_at, redeemer: { user_id: d.user_id, username: d.user_name || d.user_login } });
+// wait: Twitch's own cooldown, in seconds (0: none). until: when the one running now is over (ms).
+const reward = (r) => ({
+  id: r.id,
+  title: r.title,
+  cost: r.cost,
+  background_color: r.background_color,
+  is_enabled: r.is_enabled,
+  is_paused: r.is_paused,
+  wait: r.global_cooldown_setting?.is_enabled ? r.global_cooldown_setting.global_cooldown_seconds : 0,
+  until: Date.parse(r.cooldown_expires_at) || 0,
+});
+/** @param {{ title?: string, cost?: number, wait?: number, is_enabled?: boolean, is_paused?: boolean }} fields */
+const fieldsOf = ({ wait, ...rest }) => ({
+  ...rest,
+  ...(wait !== undefined && { is_global_cooldown_enabled: wait > 0, ...(wait > 0 && { global_cooldown_seconds: wait }) }),
+});
+
+// 'none': only affiliates and partners have channel points (the one 403 Twitch gives here).
+async function rewards() {
+  try {
+    return (await authed(at(''))).data.map(reward);
+  } catch (err) {
+    throw err.status === 403 ? fail('none') : err;
+  }
+}
+/** @param {{ title: string, cost: number, wait?: number, is_enabled?: boolean }} fields */
+async function addReward(fields) {
+  const body = { ...fieldsOf(fields), should_redemptions_skip_request_queue: false }; // so a missed one can be refunded
+  return reward((await authed(at(''), { method: 'POST', body: JSON.stringify(body) })).data[0]);
+}
+const changeReward = async (id, fields) => reward((await authed(at('', [['id', id]]), { method: 'PATCH', body: JSON.stringify(fieldsOf(fields)) })).data[0]);
+const deleteReward = (id) => authed(at('', [['id', id]]), { method: 'DELETE' });
+
+// The redemptions waiting to be answered, by reward: all of the ones Jarchi made (also with none waiting), or only one.
+/** @param {string} [only] a reward's id */
+async function redemptions(only) {
+  const own = only ? [{ id: only }] : (await authed(at('', [['only_manageable_rewards', 'true']]))).data.map(reward);
+  return Promise.all(own.map(async (r) => ({ reward: { ...r, can_manage: true }, redemptions: await waitingFor(r.id) })));
+}
+async function waitingFor(id) {
+  const all = [];
+  let cursor = '';
+  for (let page = 0; page < 20; page++) {
+    const query = [['reward_id', id], ['status', 'UNFULFILLED'], ['first', '50'], ...(cursor ? [['after', cursor]] : [])];
+    const { data, pagination } = await authed(at('/redemptions', query));
+    all.push(...data.map(redemption));
+    cursor = pagination?.cursor;
+    if (!cursor || !data.length) break;
+  }
+  return all;
+}
+// Accept them, or give the points back: 50 of one reward at most. -> the ids Twitch didn't settle (answered already).
+/** @param {string[]} ids @param {boolean} accept @param {string} of the reward's id */
+async function settle(ids, accept, of) {
+  const query = [['reward_id', of], ...ids.map((id) => ['id', id])];
+  try {
+    const { data } = await authed(at('/redemptions', query), { method: 'PATCH', body: JSON.stringify({ status: accept ? 'FULFILLED' : 'CANCELED' }) });
+    return ids.filter((id) => !data.some((d) => d.id === id));
+  } catch (err) {
+    if (err.status === 404) return ids;
+    throw err;
+  }
+}
+
+module.exports = {
+  status,
+  login,
+  disconnect,
+  start,
+  handle,
+  live,
+  stream,
+  say,
+  clip,
+  can,
+  channelId: () => (saved.refresh ? saved.userId : undefined),
+  rewards,
+  addReward,
+  changeReward,
+  deleteReward,
+  redemptions,
+  settle,
+  events: account,
+};

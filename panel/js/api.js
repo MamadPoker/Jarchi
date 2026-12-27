@@ -12,7 +12,13 @@ async function api(method, url, body, headers = {}) {
   }
   const data = await res.json().catch(() => ({ error: 'server_error' }));
   if (!res.ok)
-    throw Object.assign(new Error(S.errors[data.error] || S.errors.server_error), { code: data.error, field: data.field, at: data.at, said: data.said }); // field: which one is wrong (at: of a timer's messages); said: Kick's own words (js/rewards.js)
+    throw Object.assign(new Error(tpl(S.errors[data.error] || S.errors.server_error, { platform: S.panel.rwPlatforms[data.platform] })), {
+      code: data.error,
+      field: data.field, // which one is wrong
+      at: data.at, // of a timer's messages
+      said: data.said, // Kick's or Twitch's own words (js/rewards.js)
+      platform: data.platform,
+    });
   return data;
 }
 

@@ -83,6 +83,12 @@ function skip() {
   }
   return state();
 }
+// The Channel points page's main switch went off: the one on now goes, and none that waits plays.
+function clear() {
+  queue.length = 0;
+  skip();
+  events.emit('state', state());
+}
 
 // An overlay connected: send it what's playing now, if enough is left to be worth showing, then go on.
 function join(send) {
@@ -96,4 +102,4 @@ function leave() {
   next();
 }
 
-module.exports = { push, skip, join, leave, heard, state, events };
+module.exports = { push, skip, clear, join, leave, heard, state, events };

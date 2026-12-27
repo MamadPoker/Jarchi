@@ -429,7 +429,7 @@ async function categories() {
 // The channel points rewards (core/rewards.js). Kick lets an app change only the rewards it made, and settle only theirs.
 const REWARDS = `${API}/channels/rewards`;
 const rewards = async () => (await authed(REWARDS)).data ?? [];
-/** @param {{ title: string, cost: number }} fields */
+/** @param {{ title: string, cost: number, is_enabled?: boolean }} fields */
 const addReward = async (fields) =>
   (await authed(REWARDS, { method: 'POST', body: JSON.stringify({ ...fields, should_redemptions_skip_request_queue: false }) })).data;
 const changeReward = async (id, fields) => (await authed(`${REWARDS}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(fields) }))?.data;
