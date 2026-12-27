@@ -174,7 +174,7 @@ function wireCryptoAlerts() {
   $('#cryptoLookDur').onchange = (e) => patchLook({ duration: Number(e.target.value) });
   $('#cryptoLookPlay').onclick = () => playLook(false);
   $('#cryptoLookTest').onclick = () => cryptoTest(lookOpen);
-  twoClick($('#cryptoLookDelete'), $('#cryptoLookDelete'), S.panel.cryptoTierDelete, S.panel.confirmResetAll, () => {
+  twoClick($('#cryptoLookDelete'), $('#cryptoLookDelete'), 'cryptoTierDelete', 'confirmResetAll', () => {
     const id = lookOpen;
     d.close();
     send('DELETE', `/api/crypto/tiers/${id}`);
@@ -263,7 +263,7 @@ function wireProfile() {
     canvas = $('#cropCanvas'),
     err = $('#profileErr');
   $$('.avatar img').forEach((img) => (img.onerror = () => (img.hidden = true)));
-  $('#profileName').placeholder = S.panel.profileDefault;
+  inLang(() => ($('#profileName').placeholder = S.panel.profileDefault));
   wireMenu($('#profileChip'), $('#profileMenu')); // its other items: wireUpdate
   $('#menuProfile').onclick = () => {
     draft = { ...settings.profile };
@@ -424,6 +424,7 @@ function drawViewerThumbs() {
 }
 // The style gallery's tiles: the exclusive designs this install unlocked first (their own names, an Exclusive badge),
 // then Jarchi's styles. Built again when a design is unlocked (reloadViewerStyles).
+const viewerStyleName = (id) => S.viewerStyles[id] ?? viewerData.exclusive[id]?.[S.lang] ?? viewerData.exclusive[id]?.en ?? id;
 function buildViewerTiles() {
   const grid = $('#viewersStyleGrid'),
     ex = viewerData.exclusive;
@@ -432,7 +433,7 @@ function buildViewerTiles() {
     ...[...Object.keys(ex), ...Object.keys(S.viewerStyles)]
       .filter((id) => viewerData.styles[id])
       .map((id) => {
-        const name = S.viewerStyles[id] ?? ex[id][S.lang] ?? ex[id].en;
+        const name = viewerStyleName(id);
         const frame = el('iframe', { src: '/widgets/viewers/total?thumb', title: name, tabIndex: -1, onload: drawViewerThumbs });
         frame.dataset.style = id;
         frame.setAttribute('aria-hidden', 'true');
@@ -440,7 +441,7 @@ function buildViewerTiles() {
           'button',
           { className: 'style-tile viewers-tile', onclick: () => patchViewers({ style: id }) },
           el('div', { className: 'preview' }, frame),
-          el('span', { className: 'tile-name' }, name, id in ex ? el('span', { className: 'pill exclusive', textContent: S.panel.chatExclusive }) : ''),
+          el('span', { className: 'tile-name' }, name, id in ex ? sayKey(el('span', { className: 'pill exclusive' }), 'chatExclusive') : ''),
         );
         tile.dataset.style = id;
         fit.observe(tile.querySelector('.preview'));

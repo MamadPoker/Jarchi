@@ -208,42 +208,46 @@ test('every "?" in the panel has its help text', () => {
   );
 });
 
-test("the language switch: the app's language saved first, then this window reloads in it (never when it can't keep it); a pop-out's, only its own", async () => {
+test("the language switch: the app's language saved first, then this window's words change in place, never by a reload (it would stop a song); a pop-out's, only its own", async () => {
   // The panel's code (panel/js/help.js useLang, setLang), run here as it is.
   const src = read('panel/js/help.js');
-  const code = src.slice(src.indexOf('function useLang('), src.indexOf('// ---------- Privacy Policy'));
+  const code = src.slice(src.indexOf('async function useLang('), src.indexOf('// ---------- Privacy Policy'));
   const run = (kept, pop = '') => {
     const store = {},
       did = [];
     const ctx = {
       S: { lang: 'en' },
-      view: pop || 'luck',
+      FA: false,
+      OWN_LANG: null,
       POP_LANG: pop && `jarchi.${pop}Lang`,
-      btBack: () => ['bracket', 'b1'], // Song Battle's tab and the champion already shown (battle.js)
-      ...{ cur: null, curGoal: null, topic: null },
-      remember: { get: (k) => store[k] ?? null, set: (k, v) => kept && (store[k] = v) },
-      sessionStorage: { setItem: (k, v) => did.push(`${k} ${v}`) },
+      settings: { lang: 'en' },
+      stringsOf: async (lang) => ({ lang }),
+      langDraws: [() => did.push(`draw ${ctx.S.lang} ${ctx.FA}`)],
+      pageTitle: () => did.push('title'),
+      render: () => did.push('render'),
+      remember: { set: (k, v) => kept && (store[k] = v) },
       location: { reload: () => did.push('reload') },
-      api: async (method, url, body) => did.push(`${method} ${url} ${JSON.stringify(body)}`),
+      api: async (method, url, body) => (did.push(`${method} ${url} ${JSON.stringify(body)}`), body),
       toast: (m) => did.push(`toast ${m}`),
     };
     require('node:vm').runInNewContext(code, ctx);
     return { ctx, did, store };
   };
+  const drawn = ['draw fa true', 'title', 'render'];
   const a = run(true);
-  a.ctx.setLang('fa');
-  await new Promise(setImmediate);
-  assert.deepEqual(a.did, ['PATCH /api/settings {"lang":"fa"}', 'jarchi.back ["luck",null]', 'reload']);
+  await a.ctx.setLang('fa');
+  assert.deepEqual(a.did, ['PATCH /api/settings {"lang":"fa"}', ...drawn]);
   assert.equal(a.store['jarchi.lang'], 'fa');
   a.did.length = 0;
-  a.ctx.setLang('en');
+  await a.ctx.setLang('fa');
+  await a.ctx.useLang('fa'); // the socket's news of the same switch
   assert.deepEqual(a.did, [], 'already in it: nothing');
   const b = run(false); // a browser with no storage
-  b.ctx.useLang('fa');
-  assert.deepEqual(b.did, [], 'no reload that would come back in the same language');
+  await b.ctx.useLang('fa');
+  assert.deepEqual(b.did, drawn);
   const c = run(true, 'battle'); // the Song Battle pop-out's switch: nothing saved for the app, nor for other windows
-  c.ctx.setLang('fa');
-  await new Promise(setImmediate);
-  assert.deepEqual(c.did, ['jarchi.back ["battle",["bracket","b1"]]', 'reload'], 'back on the same screen');
+  await c.ctx.setLang('fa');
+  assert.deepEqual(c.did, drawn);
+  assert.equal(c.ctx.OWN_LANG, 'fa');
   assert.deepEqual(c.store, { 'jarchi.battleLang': 'fa' });
 });

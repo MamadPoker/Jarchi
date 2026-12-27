@@ -92,7 +92,7 @@ function renderNew() {
     const b = $(`.nav-item[data-view="${p}"]`),
       on = !settings.seenNew.includes(p) || (p in NEW_PARTS && !settings.seenNew.includes(NEW_PARTS[p]));
     b.classList.toggle('is-new', on);
-    if (on !== !!$('.nav-new', b)) on ? b.append(el('span', { className: 'nav-new', textContent: S.panel.navNew })) : $('.nav-new', b).remove();
+    if (on !== !!$('.nav-new', b)) on ? b.append(sayKey(el('span', { className: 'nav-new' }), 'navNew')) : $('.nav-new', b).remove();
   }
 }
 function seenPage(v) {
@@ -108,6 +108,9 @@ function seen(id) {
   );
 }
 
+const pageOf = (v) => (v === 'theme' ? 'alert' : v); // the theme page is part of Alerts; What's new and the live chat's pop-out have no sidebar item
+const pageTitle = () =>
+  ($('#pageTitle').textContent = view === 'news' ? S.panel.updateNotes : ($(`.nav-item[data-view="${pageOf(view)}"] [data-i18n]`)?.textContent ?? ''));
 // Open a page (and in Alerts / Goals / Guide, an item of it: without `key`, the one selected before).
 function select(v, key) {
   if (POP) v = POP; // a pop-out window shows only its page
@@ -137,11 +140,6 @@ function select(v, key) {
   if (v === 'events') loadHistory();
   if (v === 'support') loadTickets();
   if (v === 'connections') showProxyNow();
-  if (v === 'about')
-    api('GET', '/api/version').then(
-      ({ version }) => ($('#aboutVersion').textContent = S.panel.version.replace('{version}', version)),
-      () => {},
-    );
   if (v === 'donations') {
     cryptoPage = null; // the Donation page tab asks again
     renderCrypto();
@@ -151,10 +149,7 @@ function select(v, key) {
   }
   if (v === 'news') renderNews(S.lang);
   if (v === 'luck') showLuck();
-  if (v === 'battle') {
-    if (key) [btTab, btChampOf] = key; // back from a language switch (help.js useLang)
-    showBattle();
-  }
+  if (v === 'battle') showBattle();
   if (v === 'clips') showClipq();
   if (v === 'bot') showBot();
   if (v === 'guide') {
@@ -163,10 +158,9 @@ function select(v, key) {
   }
   $$('main .view').forEach((s) => (s.hidden = !s.dataset.view.split(' ').includes(v)));
   renderConnWarn(); // Home has its own card instead of the top bar's warning
-  const page = v === 'theme' ? 'alert' : v; // the theme page is part of Alerts; What's new has no sidebar item
-  $$('.nav-item').forEach((b) => b.setAttribute('aria-current', b.dataset.view === page ? 'page' : 'false'));
+  $$('.nav-item').forEach((b) => b.setAttribute('aria-current', b.dataset.view === pageOf(v) ? 'page' : 'false'));
   if (v === 'points') loadRewards();
-  $('#pageTitle').textContent = v === 'news' ? S.panel.updateNotes : $(`.nav-item[data-view="${page}"] [data-i18n]`).textContent;
+  pageTitle();
   render();
   preview();
   if (v === 'theme') $$('.theme-tile iframe').forEach((f) => playTile(f));

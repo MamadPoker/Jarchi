@@ -203,16 +203,19 @@ function wireSongRequest(socket) {
         el('label', {}, el('input', { type: 'radio', name, value: String(v) }), el('span', { textContent: v ? label(v) : S.panel.clipqNoLimit })),
       ),
     );
-  seg($('#srPer'), 'srPer', SR_PER, fd);
-  seg($('#srQueueLimit'), 'srQueueLimit', SR_QUEUE, fd);
-  seg($('#srMax'), 'srMax', SR_MAX, (v) => tpl(S.panel.srMinutes, { n: fd(v) }));
-  $$('[name=srPer]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { perViewer: Number(r.value) })));
-  $$('[name=srQueueLimit]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { queueLimit: Number(r.value) })));
-  $$('[name=srMax]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { maxMinutes: Number(r.value) })));
-  twoClick($('#srClear'), $('#srClear span'), S.panel.clipqClear, S.panel.clipqClearSure, () => srAct('POST', '/api/songrequest/clear'));
-  $('#srCmds').replaceChildren(
-    ...S.panel.srCmds.flatMap(([code, text]) => [el('dt', {}, el('code', { dir: 'ltr', textContent: code })), el('dd', { textContent: text })]),
-  );
+  inLang(() => {
+    seg($('#srPer'), 'srPer', SR_PER, fd);
+    seg($('#srQueueLimit'), 'srQueueLimit', SR_QUEUE, fd);
+    seg($('#srMax'), 'srMax', SR_MAX, (v) => tpl(S.panel.srMinutes, { n: fd(v) }));
+    $$('[name=srPer]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { perViewer: Number(r.value) })));
+    $$('[name=srQueueLimit]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { queueLimit: Number(r.value) })));
+    $$('[name=srMax]').forEach((r) => (r.onchange = () => srAct('PATCH', '/api/songrequest', { maxMinutes: Number(r.value) })));
+    $('#srCmds').replaceChildren(
+      ...S.panel.srCmds.flatMap(([code, text]) => [el('dt', {}, el('code', { dir: 'ltr', textContent: code })), el('dd', { textContent: text })]),
+    );
+    renderSr(); // the same song: its player isn't touched
+  });
+  twoClick($('#srClear'), $('#srClear span'), 'clipqClear', 'clipqClearSure', () => srAct('POST', '/api/songrequest/clear'));
 
   $('#srOn').onchange = (e) => srAct('POST', `/api/songrequest/${e.target.checked ? 'on' : 'off'}`);
   $('#srPP').onclick = srToggle;
@@ -237,7 +240,7 @@ function wireSongRequest(socket) {
   // Full screen: the whole player card, its buttons too (Esc leaves it: js/clipq.js).
   $('#srFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('.sr-player').requestFullscreen()).catch(() => {});
   addEventListener('fullscreenchange', srFullBtn);
-  srFullBtn();
+  inLang(srFullBtn);
 
   addEventListener('message', (e) => {
     if (e.origin === BT_PLAYER && e.source === $('#srFrame').contentWindow && e.data?.st && srP.song && !srP.page) srHeard(e.data.st);

@@ -89,7 +89,8 @@ function did(ev) {
   const one = S.panel.feedDidOne[ev.type];
   return one && (n === 1 || (ev.type === 'resub' && !n)) ? one : tpl(S.panel.feedDid[ev.type], { n: fmt(n) });
 }
-const since = new Intl.RelativeTimeFormat(FA ? 'fa' : 'en', { numeric: 'auto', style: 'short' });
+let since;
+inLang(() => (since = new Intl.RelativeTimeFormat(FA ? 'fa' : 'en', { numeric: 'auto', style: 'short' })));
 function ago(t) {
   const s = (Date.now() - t) / 1000;
   return s < 60
@@ -141,8 +142,11 @@ const feedRow = (ev, when) =>
 // Persian the Persian calendar: "۲۷ مهر ۱۴۰۵، ۰۴:۵۰"). Page buttons: all of them up to 7, else the first, the last and
 // the ones beside the open one.
 const PAGE = 20;
-const dayFmt = new Intl.DateTimeFormat(FA ? 'fa-IR' : 'en-GB', { day: 'numeric', month: FA ? 'long' : 'short', year: 'numeric' });
-const timeFmt = new Intl.DateTimeFormat(FA ? 'fa-IR' : 'en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+let dayFmt, timeFmt;
+inLang(() => {
+  dayFmt = new Intl.DateTimeFormat(FA ? 'fa-IR' : 'en-GB', { day: 'numeric', month: FA ? 'long' : 'short', year: 'numeric' });
+  timeFmt = new Intl.DateTimeFormat(FA ? 'fa-IR' : 'en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+});
 const dateTime = (t) => `${dayFmt.format(t)}${FA ? '، ' : ', '}${timeFmt.format(t)}`; // one fa-IR format would say "ساعت"
 const loadHistory = () =>
   api('GET', '/api/history').then(
@@ -391,20 +395,21 @@ function teamShow(i, opened) {
   (use || go).focus();
 }
 
-// Two clicks instead of confirm(): no blocking dialog. The first click arms the button for 3 seconds.
+// Two clicks instead of confirm(): no blocking dialog. The first click arms the button for 3 seconds. idle, confirm: the
+// label's words by their S.panel key ('': none), so they're in the language of the moment.
 function twoClick(btn, label, idle, confirm, action) {
   let armed;
   const disarm = () => {
     clearTimeout(armed);
     armed = null;
-    label.textContent = idle;
+    label.textContent = S.panel[idle] ?? '';
     btn.classList.remove('armed');
   };
   btn.onclick = () => {
     if (armed) return (disarm(), action());
     armed = setTimeout(disarm, 3000);
     btn.classList.add('armed');
-    label.textContent = confirm;
+    label.textContent = S.panel[confirm];
   };
 }
 
@@ -423,7 +428,4 @@ function sure(text, yes, no = S.panel.cryptoSureNo) {
 
 // A page's Reset button asks first: one click by mistake would throw away the streamer's own look or picture. text: its
 // own question (the coin flip's score); the others ask about settings.
-const askReset =
-  (action, text = S.panel.resetSure) =>
-  async () =>
-    (await sure(text, S.panel.resetSureGo, S.panel.twCancel)) && action();
+const askReset = (action, text) => async () => (await sure(text ?? S.panel.resetSure, S.panel.resetSureGo, S.panel.twCancel)) && action();

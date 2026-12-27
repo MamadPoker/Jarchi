@@ -193,7 +193,7 @@ function buildChatTiles() {
             'span',
             { className: 'tile-name' },
             styleName(id),
-            id in chatExclusive ? el('span', { className: 'pill exclusive', textContent: S.panel.chatExclusive }) : '',
+            id in chatExclusive ? sayKey(el('span', { className: 'pill exclusive' }), 'chatExclusive') : '',
           ),
         );
         tile.dataset.style = id;
@@ -268,8 +268,11 @@ const DOWN_MS = 30000,
   downSince = {};
 const NOT_NETWORK = ['not_found', 'refused'];
 const outOfReach = (st) => st.state === 'connecting' || (st.state === 'error' && !NOT_NETWORK.includes(st.detail));
-const secs = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'second', unitDisplay: 'short' });
-const mins = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'minute', unitDisplay: 'short' });
+let secs, mins;
+inLang(() => {
+  secs = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'second', unitDisplay: 'short' });
+  mins = new Intl.NumberFormat(FA ? 'fa' : 'en', { style: 'unit', unit: 'minute', unitDisplay: 'short' });
+});
 function renderConnWarn() {
   const now = Date.now(),
     long = [],
@@ -341,6 +344,7 @@ function lcRow(m) {
   const text = m.parts.some((p) => p.t !== 'text' || p.v.trim()) && el('span', { className: 'lc-said', dir: 'auto' }, ...said);
   const li = el('li', { className: `lc-row ${m.platform}${m.action ? ' lc-action' : ''}` });
   Object.assign(li.dataset, { id: m.id, user: m.user.id, platform: m.platform });
+  li.said = m; // drawn again in the other language (wireChatPop)
   if (m.event) {
     // a sub, gift, Kicks, bits or raid: "<name> gifted 5 subs", and what they wrote under it
     li.classList.add('lc-event');
@@ -380,6 +384,7 @@ function wireChatPop(socket) {
     lcAdd(msgs);
   });
   socket.on('chat', (m) => lcAdd([m]));
+  inLang(() => $$('#lcList > li').forEach((li) => li.replaceWith(lcRow(li.said))));
   // { platform, messageId }: one message; { platform, userId }: a ban or timeout; { platform }: the whole chat cleared.
   socket.on('chatClear', (c) =>
     $$('#lcList > li').forEach(

@@ -1,6 +1,6 @@
 // ---------- Welcome tour ----------
 // Opens by itself on the first run (then settings.welcomed is saved), and from the Guide. Hello speaks both languages
-// and picks the panel's: another one reloads the panel in it, back at Connect. Connect shows the Connections page's own
+// and picks the panel's, then goes on to Connect. Connect shows the Connections page's own
 // Kick and Twitch cards (moved in while it's shown), so their states, Twitch's code and Open buttons all work here too.
 // Sidebar isn't in the dialog: the sidebar itself, one group of pages at a time (spotTo). Escape or Skip ends it all,
 // but Hello waits for the Privacy Policy.
@@ -134,12 +134,9 @@ function renderTour() {
         textContent: name,
         disabled: !agreed,
         onclick: async () => {
-          if (mustAccept()) await acceptPrivacy(); // saved before a reload into the other language
-          if (lang === S.lang) return tourTo(1);
-          try {
-            sessionStorage.setItem('jarchi.tour', '1');
-          } catch {}
-          setLang(lang);
+          if (mustAccept()) await acceptPrivacy();
+          await setLang(lang);
+          if (lang === S.lang) tourTo(1); // not saved: still Hello
         },
       }),
     );
@@ -207,12 +204,16 @@ function renderTour() {
 
 function wireTour() {
   const d = $('#tour'),
-    s = $('#spot'),
-    W = S.panel.welcome;
-  d.ariaLabel = W.title;
-  $$('#tourSkip, #spotSkip').forEach((b) => (b.textContent = W.skip));
-  $$('#tourBack, #spotBack').forEach((b) => (b.textContent = W.back));
-  $('#spotNext').textContent = S.panel.next;
+    s = $('#spot');
+  inLang(() => {
+    const W = S.panel.welcome;
+    d.ariaLabel = W.title;
+    $$('#tourSkip, #spotSkip').forEach((b) => (b.textContent = W.skip));
+    $$('#tourBack, #spotBack').forEach((b) => (b.textContent = W.back));
+    $('#spotNext').textContent = S.panel.next;
+    if (d.open) renderTour(); // switched in another window
+    if (s.open) spotTo(spot);
+  });
   $('#tourSkip').onclick = () => d.close();
   $('#tourBack').onclick = () => tourTo(tourStep - 1, SPOTS.length - 1); // from Done: Sidebar's last stop
   $('#tourNext').onclick = () => (tourStep < TOUR.length - 1 ? tourTo(tourStep + 1) : d.close());

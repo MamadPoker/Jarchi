@@ -207,28 +207,32 @@ function drawBanner() {
   );
 }
 function wireBanner() {
-  $('#bannerColors').append(
-    ...S.panel.bannerColors.map((name, i) => {
-      const [a, , , , bg2] = BANNER_COLORS[i];
-      return el('button', {
-        role: 'radio',
-        title: name,
-        ariaLabel: name,
-        style: `background: linear-gradient(135deg, ${a}, ${bg2})`,
-        onclick: () => ((bannerColor = i), drawBanner()),
-      });
-    }),
-  );
-  $$('[name=bannerShape]').forEach((r) => (r.onchange = () => ((bannerShape = r.value), drawBanner())));
-  $('#bannerSteps').append(...S.panel.bannerSteps.map((t) => el('li', {}, ...marked(t, 'b'))));
-  $('#bannerSteps li:last-child').append(
-    el(
-      'div',
-      { className: 'copy-row' },
-      el('code', { dir: 'ltr' }),
-      el('button', { className: 'primary', textContent: S.panel.copy, onclick: () => copyLink(pay.page, S.panel.cryptoLinkCopied) }),
+  inLang(() =>
+    $('#bannerColors').replaceChildren(
+      ...S.panel.bannerColors.map((name, i) => {
+        const [a, , , , bg2] = BANNER_COLORS[i];
+        return el('button', {
+          role: 'radio',
+          title: name,
+          ariaLabel: name,
+          style: `background: linear-gradient(135deg, ${a}, ${bg2})`,
+          onclick: () => ((bannerColor = i), drawBanner()),
+        });
+      }),
     ),
   );
+  $$('[name=bannerShape]').forEach((r) => (r.onchange = () => ((bannerShape = r.value), drawBanner())));
+  inLang(() => {
+    $('#bannerSteps').replaceChildren(...S.panel.bannerSteps.map((t) => el('li', {}, ...marked(t, 'b'))));
+    $('#bannerSteps li:last-child').append(
+      el(
+        'div',
+        { className: 'copy-row' },
+        el('code', { dir: 'ltr' }),
+        el('button', { className: 'primary', textContent: S.panel.copy, onclick: () => copyLink(pay.page, S.panel.cryptoLinkCopied) }),
+      ),
+    );
+  });
   $('#bannerDownload').onclick = () =>
     bannerCanvas(3).then(
       (c) =>
@@ -252,7 +256,7 @@ function wireCryptoPage() {
       const now = cryptoPage.emoji.animations;
       saveCryptoEmoji({ animations: EMOJI_ANIMS.filter((a) => (a === b.dataset.anim ? !now.includes(a) : now.includes(a))) });
     };
-  $('#cryptoBio').placeholder = S.panel.cryptoBioDefault; // Jarchi Pay's own line, without one
+  inLang(() => ($('#cryptoBio').placeholder = S.panel.cryptoBioDefault)); // Jarchi Pay's own line, without one
   $('#cryptoBio').oninput = () => $('#cryptoBio').removeAttribute('aria-invalid');
   $('#cryptoLinks').replaceChildren(
     ...Object.entries(PAGE_LINKS).map(([k, [start]]) => {
@@ -273,6 +277,10 @@ function wireCryptoPage() {
       );
     }),
   );
+  inLang(() => {
+    const site = $('#cryptoLinks [data-link=website]'); // the others are names, the same in both
+    site.setAttribute('aria-label', ($('span', site.closest('label')).textContent = S.panel.cryptoWebsite));
+  });
   // A picture: an upload (Jarchi Pay checks it), or Reset = the channel's own again. Either answer is the whole page.
   for (const box of $$('#cryptoPageTab [data-kind]')) {
     const kind = box.dataset.kind,

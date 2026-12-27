@@ -81,7 +81,7 @@ function goalCountRow(id) {
   });
   input.setAttribute('aria-label', `${goalName(id)}: ${S.panel.goalCurrent}`);
   const zero = el('button', { className: 'ghost zero', textContent: S.panel.goalZero });
-  twoClick(zero, zero, S.panel.goalZero, S.panel.confirmZero, () => goalCount({ set: 0 }, id));
+  twoClick(zero, zero, 'goalZero', 'confirmZero', () => goalCount({ set: 0 }, id));
   // Synced from Kick / Twitch: their count, read-only, without Reset to 0 (the tab already says which platform).
   return el('div', { className: 'goal-count' }, input, el('small', { className: 'of' }), zero);
 }

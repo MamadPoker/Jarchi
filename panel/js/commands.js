@@ -277,7 +277,7 @@ function cmdEditor(c) {
     save.disabled = false;
   };
   const del = el('button', { className: 'danger', textContent: S.panel.botCmdDelete });
-  twoClick(del, del, S.panel.botCmdDelete, S.panel.botCmdSure, () =>
+  twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/commands/${c.id}`).then(
       (list) => (d.close(), gotCommands(list)),
       (err) => toast(err.message, true),
@@ -315,4 +315,5 @@ function wireCommands(socket) {
   $('#cmdAdd').onclick = () => cmdEditor();
   socket.on('botCommands', gotCommands);
   socket.on('botBuiltins', gotBuiltins);
+  inLang(() => (renderCommands(), renderBuiltins()));
 }

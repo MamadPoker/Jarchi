@@ -170,11 +170,19 @@ function artFaces() {
 }
 addEventListener('pointermove', (e) => (artMouse = { x: e.clientX, y: e.clientY }), { passive: true });
 document.documentElement.addEventListener('pointerleave', () => (artMouse = null));
-const relayout = () => (artArea(), drawArt(performance.now())); // the window, or the sidebar (text size), changed size
+let artFA = FA;
+// The window, or the sidebar (text size), changed size; or the language its side: the art is mirrored with the page.
+function relayout() {
+  if (artFA !== FA) art.forEach((a) => (a.u = 1 - a.u));
+  artFA = FA;
+  artArea();
+  drawArt(performance.now());
+}
 addEventListener('resize', relayout);
 new ResizeObserver(relayout).observe($('.side'));
 document.addEventListener('visibilitychange', artRun);
 STILL.addEventListener('change', artRun);
 artArea();
 buildArt([]);
+inLang(relayout);
 artRun();

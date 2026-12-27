@@ -183,35 +183,40 @@ function cqSettings() {
 
 function wireClipq(socket) {
   // Settings: the sites (one at least), clips per viewer, the switches, the mods' commands.
-  $('#cqSources').replaceChildren(
-    ...Object.keys(CQ_SITES).map((v) => el('label', {}, el('input', { type: 'checkbox', value: v }), el('span', { textContent: S.panel.clipqSourceNames[v] }))),
-  );
-  $$('#cqSources input').forEach(
-    (c) =>
-      (c.onchange = () => {
-        const sources = $$('#cqSources input:checked').map((x) => x.value);
-        if (!sources.length) return (c.checked = true);
-        cqSave({ sources });
-      }),
-  );
-  $('#cqPer').replaceChildren(
-    ...CQ_PER.map((v) =>
-      el('label', {}, el('input', { type: 'radio', name: 'cqPer', value: String(v) }), el('span', { textContent: v ? fd(v) : S.panel.clipqNoLimit })),
-    ),
-  );
-  $$('[name=cqPer]').forEach((r) => (r.onchange = () => cqSave({ perViewer: Number(r.value) })));
-  $$('#cqForm [data-k]').forEach((c) => (c.onchange = () => cqSave({ [c.dataset.k]: c.checked })));
-  $('#cqCmds').replaceChildren(
-    ...Object.entries(S.panel.clipqCmds).map(([k, [name, text]]) =>
-      el(
-        'label',
-        { className: 'lk-tg' },
-        el('span', { className: 'switch' }, el('input', { type: 'checkbox', value: k }), el('span')),
-        el('span', {}, el('code', { dir: 'ltr', textContent: name }), el('small', { textContent: text })),
+  inLang(() => {
+    $('#cqSources').replaceChildren(
+      ...Object.keys(CQ_SITES).map((v) =>
+        el('label', {}, el('input', { type: 'checkbox', value: v }), el('span', { textContent: S.panel.clipqSourceNames[v] })),
       ),
-    ),
-  );
-  $$('#cqCmds input').forEach((c) => (c.onchange = () => cqSave({ commands: { [c.value]: c.checked } })));
+    );
+    $$('#cqSources input').forEach(
+      (c) =>
+        (c.onchange = () => {
+          const sources = $$('#cqSources input:checked').map((x) => x.value);
+          if (!sources.length) return (c.checked = true);
+          cqSave({ sources });
+        }),
+    );
+    $('#cqPer').replaceChildren(
+      ...CQ_PER.map((v) =>
+        el('label', {}, el('input', { type: 'radio', name: 'cqPer', value: String(v) }), el('span', { textContent: v ? fd(v) : S.panel.clipqNoLimit })),
+      ),
+    );
+    $$('[name=cqPer]').forEach((r) => (r.onchange = () => cqSave({ perViewer: Number(r.value) })));
+    $('#cqCmds').replaceChildren(
+      ...Object.entries(S.panel.clipqCmds).map(([k, [name, text]]) =>
+        el(
+          'label',
+          { className: 'lk-tg' },
+          el('span', { className: 'switch' }, el('input', { type: 'checkbox', value: k }), el('span')),
+          el('span', {}, el('code', { dir: 'ltr', textContent: name }), el('small', { textContent: text })),
+        ),
+      ),
+    );
+    $$('#cqCmds input').forEach((c) => (c.onchange = () => cqSave({ commands: { [c.value]: c.checked } })));
+    renderClipq(); // the same clip: its player isn't touched
+  });
+  $$('#cqForm [data-k]').forEach((c) => (c.onchange = () => cqSave({ [c.dataset.k]: c.checked })));
 
   // The head: Open / Close the queue.
   $('#cqOpen').onclick = () =>
@@ -232,7 +237,7 @@ function wireClipq(socket) {
   $('#cqFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('.cq-player').requestFullscreen()).catch(() => {});
   addEventListener('fullscreenchange', cqFullBtn);
   addEventListener('keydown', (e) => e.key === 'Escape' && document.fullscreenElement && document.exitFullscreen()); // where the window doesn't
-  cqFullBtn();
+  inLang(cqFullBtn);
   $('#cqPrev').onclick = () => cqBackTo();
   $('#cqBack').onclick = () => cqSay({ seek: Math.max(0, (cqP.st.pos || 0) - 10) });
   $('#cqFwd').onclick = () => cqSay({ seek: Math.min(cqP.st.dur || Infinity, (cqP.st.pos || 0) + 10) });
@@ -251,7 +256,7 @@ function wireClipq(socket) {
     cqTime();
   };
   $('#cqAuto').onclick = () => cqSave({ autoNext: !cq.settings.autoNext });
-  twoClick($('#cqClear'), $('#cqClear span'), S.panel.clipqClear, S.panel.clipqClearSure, () => cqAct('POST', '/api/clipq/clear'));
+  twoClick($('#cqClear'), $('#cqClear span'), 'clipqClear', 'clipqClearSure', () => cqAct('POST', '/api/clipq/clear'));
 
   // What the player says. A clip that ends with Auto next on brings the next one (cqPlayer plays it).
   addEventListener('message', (e) => {

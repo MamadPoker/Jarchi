@@ -855,22 +855,22 @@ const LK_FACE_DEFS = (
   const a = (i / 72) * TAU;
   return `<circle cx="${(100 + 84 * Math.cos(a)).toFixed(2)}" cy="${(100 + 84 * Math.sin(a)).toFixed(2)}" r="1.15"/>`;
 }).join('')}</g>`;
-const LK_FONT = FA ? 'Vazirmatn,Tahoma,sans-serif' : 'Manrope,Arial,sans-serif';
+const lkFont = () => (FA ? 'Vazirmatn,Tahoma,sans-serif' : 'Manrope,Arial,sans-serif');
 // Words on an arc of the face (aT: over the top, aB: under the bottom).
-const lkArc = (k, text, arc, size, spacing, font = LK_FONT) =>
+const lkArc = (k, text, arc, size, spacing, font = lkFont()) =>
   `<text filter="url(#em${k})" font-family="${font}" font-size="${size}" font-weight="800" letter-spacing="${spacing}" fill="#9a6c0e"><textPath href="#${arc}${k}" startOffset="50%" text-anchor="middle">${text}</textPath></text>`;
 const lkName = (k) => (FA ? lkArc(k, S.panel.luckCoinName, 'aT', 17, 1) : lkArc(k, S.panel.luckCoinName, 'aT', 13, 7));
 const LK_SHINE = '<div class="lk-shine"></div>';
 const lkHeads = (k = 'h') =>
   `<svg viewBox="0 0 200 200">${LK_FACE_DEFS(k)}${lkName(k)}${
     FA
-      ? `<text filter="url(#em${k})" x="100" y="170" text-anchor="middle" font-family="${LK_FONT}" font-size="12" font-weight="800" fill="#9a6c0e">${S.panel.luckCoinLucky}</text>`
+      ? `<text filter="url(#em${k})" x="100" y="170" text-anchor="middle" font-family="${lkFont()}" font-size="12" font-weight="800" fill="#9a6c0e">${S.panel.luckCoinLucky}</text>`
       : lkArc(k, S.panel.luckCoinLucky, 'aB', 9, 3.2)
   }</svg><img class="lk-clogo" src="/assets/brand/jarchi-coin-logo.webp" alt="" />${LK_SHINE}`;
 function lkTails(n, k = 't') {
   const s = fd(n),
     size = s.length < 2 ? 84 : s.length < 3 ? 66 : 50;
-  return `<svg viewBox="0 0 200 200">${LK_FACE_DEFS(k)}${lkName(k)}<g filter="url(#em${k})" fill="#9a6c0e" text-anchor="middle" font-family="${LK_FONT}"><text x="100" y="${118 + size * 0.12}" font-size="${size}" font-weight="900">${s}</text><path d="M62 146 h76" stroke="#9a6c0e" stroke-width="1.6"/><text x="100" y="164" font-size="${FA ? 13 : 9}" font-weight="800"${FA ? '' : ' letter-spacing="3"'}>${S.panel.luckCoinTails}</text></g></svg>${LK_SHINE}`;
+  return `<svg viewBox="0 0 200 200">${LK_FACE_DEFS(k)}${lkName(k)}<g filter="url(#em${k})" fill="#9a6c0e" text-anchor="middle" font-family="${lkFont()}"><text x="100" y="${118 + size * 0.12}" font-size="${size}" font-weight="900">${s}</text><path d="M62 146 h76" stroke="#9a6c0e" stroke-width="1.6"/><text x="100" y="164" font-size="${FA ? 13 : 9}" font-weight="800"${FA ? '' : ' letter-spacing="3"'}>${S.panel.luckCoinTails}</text></g></svg>${LK_SHINE}`;
 }
 // The shine slides across each face as the coin turns (ay: its turn, degrees). The Crypto welcome's coin too.
 function lkShine(coin, ay) {
@@ -969,9 +969,13 @@ function wireCoin2() {
   const c = $('#lkCoin');
   for (let z = -10; z <= 10; z++) c.append(el('div', { className: 'edge', style: `transform: translateZ(${z}px) scale(.985)` }));
   c.append(
-    el('div', { className: 'face', style: 'transform: translateZ(10.5px)', innerHTML: lkHeads() }),
+    el('div', { className: 'face', style: 'transform: translateZ(10.5px)' }),
     el('div', { id: 'lkTface', className: 'face', style: 'transform: rotateY(180deg) translateZ(10.5px)' }),
   );
+  inLang(() => {
+    $('.face', c).innerHTML = lkHeads();
+    lkTailsShown = null; // tails: renderCoin
+  });
   c.onpointerdown = (e) => {
     if (lkFlipping) return;
     Object.assign(lkCoin, { drag: true, lx: e.clientX, ly: e.clientY, lt: performance.now(), sv: 0 });
@@ -1010,6 +1014,23 @@ function renderLuck() {
   renderCoin();
 }
 
+// After a language switch: Jarchi's own texts in the new one (saved like gotLuck's), and the page drawn again. A spin, a
+// flip or a draw goes on, and what the last ones came to stays, in the new words.
+async function lkRelang() {
+  if (!luck) return;
+  const other = await stringsOf(FA ? 'en' : 'fa');
+  if (lkLocalize(luck, other) && S.lang === settings.lang) {
+    lkDirty.add('wheels').add('spins');
+    lkFlush();
+  }
+  renderLuck();
+  $$('#lkWres small').forEach((e) => (e.textContent = S.panel.luckResult));
+  $$('#lkGout .b, #lkOout .b').forEach((e) => (e.textContent = S.panel[e.parentElement.className === 'W' ? 'luckWinner' : 'luckOut']));
+  $$('#lkChats .w').forEach((e) => (e.textContent = S.panel.luckWinner));
+  $$('#lkChats .lk-wait').forEach((e) => (e.textContent = S.panel.luckWaiting));
+  if ($('#lkCres').textContent && luck.coin.flips[0]) $('#lkCres').textContent = S.panel[luck.coin.flips[0].heads ? 'luckHeadsWon' : 'luckTailsWon'];
+}
+
 // Pop out (Luck, Song Battle, ClipQ, the live chat, History): the page in its own window (/?pop=<page>). There: Always on top (the desktop app, kept
 // per page), and the language switch (no top bar there): the app's language until it's used, then that window's own
 // (help.js setLang).
@@ -1017,7 +1038,7 @@ function popOut(page, name, btn, lang, top, width) {
   btn.hidden = !!POP;
   btn.onclick = () => window.open(`/?pop=${page}`, `jarchi-${page}`, `popup,width=${width},height=820`);
   if (POP !== page) return;
-  document.title = `Jarchi · ${S.panel[name]}`;
+  inLang(() => (document.title = `Jarchi · ${S.panel[name]}`));
   if (lang) lang.hidden = false; // (the live chat has none: the app's language)
   const app = window.jarchiApp,
     box = $('input', top),
@@ -1050,7 +1071,7 @@ function wireLuck(socket) {
     lkSave('wheels');
     renderWheels();
   };
-  twoClick($('#lkWheelDel'), $('#lkWheelDel span'), S.panel.luckWheelDelete, S.panel.luckSure, () => {
+  twoClick($('#lkWheelDel'), $('#lkWheelDel span'), 'luckWheelDelete', 'luckSure', () => {
     if (lkSpinning || luck.wheels.length < 2) return;
     luck.wheels = luck.wheels.filter((w) => w !== lkWheel());
     luck.wheel = luck.wheels[0].id;
@@ -1094,8 +1115,6 @@ function wireLuck(socket) {
     $(box).replaceChildren(
       ...values.map((v) => el('label', {}, el('input', { type: 'radio', name, value: String(v) }), el('span', { textContent: label(v) }))),
     );
-  choices('#lkTimer', 'lkTimer', [0, 1, 2, 5], (n) => (n ? tpl(S.panel.luckMinutes, { n: fd(n) }) : S.panel.luckManual));
-  choices('#lkSpinTime', 'lkSpinTime', [3, 5, 10], (n) => tpl(S.panel.luckSeconds, { n: fd(n) }));
   const setGw = (fields) => {
     Object.assign(luck.gw, fields);
     lkSave('gw');
@@ -1115,14 +1134,18 @@ function wireLuck(socket) {
   $('#lkSpinOwn').onfocus = () => (spinWas = luck.gw.spin);
   $('#lkSpinOwn').oninput = () => setGw({ spin: lkSpinOwn() ?? spinWas });
   $('#lkSpinOwn').onblur = () => renderGwOptions();
-  for (const [name, set] of [
-    ['lkWho', (v) => ({ subsOnly: v === 'subs' })],
-    ['lkTimer', (v) => ({ timer: Number(v) })],
-    ['lkSpinTime', (v) => ({ spin: Number(v) })],
-    ['lkOrder', (v) => ({ order: v })],
-    ['lkFlow', (v) => ({ flow: v })],
-  ])
-    $$(`[name=${name}]`).forEach((r) => (r.onchange = () => setGw(set(r.value))));
+  inLang(() => {
+    choices('#lkTimer', 'lkTimer', [0, 1, 2, 5], (n) => (n ? tpl(S.panel.luckMinutes, { n: fd(n) }) : S.panel.luckManual));
+    choices('#lkSpinTime', 'lkSpinTime', [3, 5, 10], (n) => tpl(S.panel.luckSeconds, { n: fd(n) }));
+    for (const [name, set] of [
+      ['lkWho', (v) => ({ subsOnly: v === 'subs' })],
+      ['lkTimer', (v) => ({ timer: Number(v) })],
+      ['lkSpinTime', (v) => ({ spin: Number(v) })],
+      ['lkOrder', (v) => ({ order: v })],
+      ['lkFlow', (v) => ({ flow: v })],
+    ])
+      $$(`[name=${name}]`).forEach((r) => (r.onchange = () => setGw(set(r.value))));
+  });
   $('#lkSubLuck').onchange = (e) => {
     setGw({ subLuck: e.target.checked });
     renderEntrants(); // the SUB ×2 tags
@@ -1166,7 +1189,8 @@ function wireLuck(socket) {
   // Coin
   wireCoin2();
   $('#lkFlip').onclick = flipCoin;
-  $('#lkReset').onclick = askReset(resetCoin, S.panel.luckResetSure);
+  inLang(() => ($('#lkReset').onclick = askReset(resetCoin, S.panel.luckResetSure)));
+  inLang(lkRelang);
 
   // Space: spin / flip / the next name. Not while typing, nor with another popup open.
   addEventListener('keydown', (e) => {

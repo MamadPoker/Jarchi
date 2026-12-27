@@ -2,6 +2,7 @@
 // netState = the card's status dot: the last Test (off: not tested yet, connecting: testing, connected: all reached,
 // error). help = core/vpn.js's state (the popup, the top bar's warning); 'broken' turns the dot red too.
 let netState = 'off',
+  netTested = null, // that Test's answer
   help = { state: 'idle' };
 const proxyLabel = (p) => ltr(`${p.host}:${p.port} (${p.type === 'socks5' ? 'SOCKS5' : 'HTTP'})`);
 const proxyName = (p) => p.app ?? tpl(S.panel.proxyAt, { proxy: proxyLabel(p) }); // the VPN app, or its address
@@ -16,6 +17,7 @@ function showProxyNow() {
   );
 }
 function renderNet({ proxy, results }) {
+  netTested = { proxy, results };
   const p = proxy && proxyLabel(proxy);
   $('#netUsing').textContent = p ? tpl(S.net.using, { proxy: p }) : S.net.direct;
   const lines = new Map(); // text -> ok; a dead proxy is one line, not one per service
@@ -31,6 +33,7 @@ function renderNet({ proxy, results }) {
 async function testNet() {
   const btn = $('#netTest');
   btn.disabled = true;
+  netTested = null;
   netState = 'connecting';
   renderProxy();
   $('#netUsing').textContent = S.panel.netTesting;
@@ -144,6 +147,11 @@ function wireProxy() {
   $('#netTest').onclick = testNet;
   $('#proxyLook').onclick = $('#proxyWarn').onclick = $('#proxyAgain').onclick = lookForVpn;
   const d = $('#proxyHelp');
+  inLang(() => {
+    if (d.open || help.state === 'broken') renderProxyHelp(); // never opens it again
+    if (netTested) renderNet(netTested);
+    if (view === 'connections') showProxyNow();
+  });
   d.onclose = () => {
     // No, Close, Escape
     if (['offer', 'none'].includes(help.state)) api('POST', '/api/proxy/dismiss').catch(() => {});
@@ -190,13 +198,14 @@ function wireFile(row, upload, remove) {
   $('.remove', row).onclick = () => send('DELETE', remove());
   // Paste a link: a field under the buttons. "giphy.com/…" without https:// is fine too.
   const field = el('input', { type: 'text', inputMode: 'url', dir: 'ltr', placeholder: 'https://', spellcheck: false });
+  field.dataset.aria = 'pasteLink'; // its words by their key, like the page's own: a language switch changes them
   field.setAttribute('aria-label', S.panel.pasteLink);
   const form = el(
     'form',
     { className: 'link-row', hidden: true },
     field,
-    el('button', { className: 'primary', textContent: S.panel.linkAdd }),
-    el('button', { type: 'button', className: 'ghost', textContent: S.panel.twCancel, onclick: () => (form.hidden = true) }),
+    sayKey(el('button', { className: 'primary' }), 'linkAdd'),
+    sayKey(el('button', { type: 'button', className: 'ghost', onclick: () => (form.hidden = true) }), 'twCancel'),
   );
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -213,14 +222,16 @@ function wireFile(row, upload, remove) {
     send('POST', upload(), null, { 'x-link': link });
   };
   up.after(
-    el('button', {
-      className: up.className.replace('upload', 'link'),
-      textContent: S.panel.pasteLink,
-      onclick: () => {
-        form.hidden = !form.hidden;
-        if (!form.hidden) field.focus();
-      },
-    }),
+    sayKey(
+      el('button', {
+        className: up.className.replace('upload', 'link'),
+        onclick: () => {
+          form.hidden = !form.hidden;
+          if (!form.hidden) field.focus();
+        },
+      }),
+      'pasteLink',
+    ),
   );
   up.parentElement.append(form);
 }

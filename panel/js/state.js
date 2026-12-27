@@ -80,6 +80,13 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 
+// An element's words by their S.panel key, like the page's own data-i18n: a language switch changes them (build.js).
+const sayKey = (e, key) => {
+  e.dataset.i18n = key;
+  e.textContent = S.panel[key];
+  return e;
+};
+
 // The lists inside the Alerts and Goals pages: a click opens the item, its switch turns it on or off.
 const ALERT_ORDER = ['follow', 'sub', 'gift_sub', 'resub', 'raid', 'kicks', 'bits'];
 // Alerts from one platform only (the list shows its logo); the others play for both Kick and Twitch.

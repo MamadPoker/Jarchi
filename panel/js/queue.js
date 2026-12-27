@@ -42,9 +42,14 @@ function alertRow(a, action) {
   );
 }
 
+// at: when it came, so the bar goes on from where the alert is when it's drawn again later (a language switch).
+function gotQueue(q) {
+  queue = { ...q, at: Date.now() };
+  renderQueue();
+}
 function renderQueue() {
   const q = queue,
-    n = q.now;
+    n = q.now && { ...q.now, left: Math.max(0, q.now.left - (Date.now() - q.at)) };
   for (const c of $$('#qCount, #qNavCount')) c.textContent = fd(q.waiting);
   $('#qNavCount').hidden = !q.waiting; // in the sidebar: only when alerts are waiting
   $('#qPaused').hidden = !q.paused;
@@ -96,8 +101,7 @@ function renderQueue() {
 const queueCall = (method, what, body) =>
   api(method, `/api/alerts/${what}`, body).then(
     (q) => {
-      queue = q;
-      renderQueue();
+      gotQueue(q);
       return q;
     },
     (err) => toast(err.message, true),

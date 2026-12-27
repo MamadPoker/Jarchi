@@ -54,10 +54,17 @@ function updatedNote(version) {
 }
 function wireUpdate() {
   const app = window.jarchiApp;
-  api('GET', '/api/version').then(
-    ({ version }) => ($('#menuVersion').textContent = tpl(S.panel.appVersion, { version })),
-    () => {},
-  );
+  inLang(() => {
+    api('GET', '/api/version').then(
+      ({ version }) => {
+        $('#menuVersion').textContent = tpl(S.panel.appVersion, { version });
+        $('#aboutVersion').textContent = tpl(S.panel.version, { version });
+      },
+      () => {},
+    );
+    renderUpdate();
+    if (view === 'news') renderNews(S.lang);
+  });
   $('#menuNews').onclick = () => select('news');
   if (!app) return;
   $('#menuUpdate').onclick = $('#aboutRestart').onclick = () => app.restart();
@@ -84,6 +91,7 @@ function wireDevUpdate() {
     } catch {}
     renderDevUpdate();
   };
+  inLang(renderDevUpdate);
 }
 
 // From the startup, in the main window only.

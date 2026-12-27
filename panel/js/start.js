@@ -1,6 +1,6 @@
 (async () => {
   EN = await (await fetch('/i18n/en.json')).json();
-  S = FA ? await (await fetch('/i18n/fa.json')).json() : EN;
+  S = FA ? (faStrings = await (await fetch('/i18n/fa.json')).json()) : EN;
   try {
     [
       settings,
@@ -35,32 +35,15 @@
     return toast(err.message, true);
   }
   build();
-  // Back from a language switch: open what was open.
-  let back;
-  try {
-    back = JSON.parse(sessionStorage.getItem('jarchi.back'));
-    sessionStorage.removeItem('jarchi.back');
-  } catch {}
-  const [v, key] = back ?? [location.hash.slice(1)]; // or a page in the address (/#connections: back from Kick's login)
-  if (location.hash) history.replaceState(null, '', location.pathname);
-  const ok =
-    v === 'alert'
-      ? key in settings.alerts
-      : v === 'goal'
-        ? key in settings.goals
-        : v === 'theme' || v === 'news' || $$('.nav-item').some((b) => b.dataset.view === v);
-  select(ok ? v : 'home', ok ? key : undefined);
-  if (settings.lang !== S.lang && !OWN_LANG) return useLang(settings.lang); // this browser kept another language: the app's (help.js)
+  const v = location.hash.slice(1); // a page in the address (/#connections: back from Kick's login)
+  if (v) history.replaceState(null, '', location.pathname);
+  select($$('.nav-item').some((b) => b.dataset.view === v) ? v : 'home');
+  if (settings.lang !== S.lang && !OWN_LANG) await useLang(settings.lang); // this browser kept another language: the app's (help.js)
   if (POP) return; // a pop-out: no update note, tour or Privacy Policy of its own (the panel has them)
   followUpdates();
-  // The welcome tour: the first run, or back from its language pick (at that step). Else a newer Privacy Policy than
-  // the one accepted (also for those who had the tour before there was one).
-  let tour;
-  try {
-    tour = sessionStorage.getItem('jarchi.tour');
-    sessionStorage.removeItem('jarchi.tour');
-  } catch {}
-  if (tour || !settings.welcomed) openTour(Number(tour));
+  // The welcome tour: the first run. Else a newer Privacy Policy than the one accepted (also for those who had the tour
+  // before there was one).
+  if (!settings.welcomed) openTour();
   else if (mustAccept()) showPrivacy(S.lang, true);
   kickAgainReady = true;
   renderKickAgain();

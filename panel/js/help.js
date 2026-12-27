@@ -26,6 +26,7 @@ let helpCount = 0;
 function addHelp(host) {
   const text = helpText(host.dataset.help);
   if (!text) return;
+  $(':scope > .help', host)?.remove(); // the other language's
   const desc = el('span', { id: `help-${++helpCount}`, hidden: true, textContent: tpl(text, LINKS).replace(/`|\*\*/g, '') });
   const q = el('span', { className: 'help', tabIndex: 0, textContent: S.panel.helpMark }, desc);
   q.dataset.tip = text;
@@ -109,24 +110,29 @@ function renderGuide() {
 // The app's language is settings.lang: every panel window shows it (the main one, a pop-out, one in another browser or
 // an OBS dock, whatever its own storage says), at the start (start.js) and when it changes (socket 'settings'), except
 // a pop-out given its own (look.js OWN_LANG). key keeps it in this browser for the first paint (look.js FA): jarchi.lang,
-// or that pop-out's. This window: reloaded in it, back to what was open (Song Battle: its tab too, battle.js btBack).
-function useLang(lang, key = 'jarchi.lang') {
+// or that pop-out's. This window: only its words change (look.js inLang). Never a reload: that would end the song, clip or
+// draw on it.
+async function useLang(lang, key = 'jarchi.lang') {
   remember.set(key, lang);
-  if (remember.get(key) !== lang) return; // not kept (no storage here): a reload would come back the same
-  try {
-    sessionStorage.setItem('jarchi.back', JSON.stringify([view, { alert: cur, goal: curGoal, guide: topic, battle: btBack() }[view]]));
-  } catch {}
-  location.reload();
+  const strings = await stringsOf(lang);
+  if (lang === S.lang) return; // already (a switch comes twice: its own answer and the socket's)
+  S = strings;
+  FA = lang === 'fa';
+  langDraws.forEach((draw) => draw());
+  pageTitle();
+  render();
 }
 // The language switch (top bar, Appearance, the welcome tour): the app's language, so every window. A pop-out's own
 // switch (Luck, Song Battle; the only one there): that window's language only, so OBS can show another than the panel.
-function setLang(lang) {
+async function setLang(lang) {
   if (lang === S.lang) return;
-  if (POP_LANG) return useLang(lang, POP_LANG);
-  api('PATCH', '/api/settings', { lang }).then(
-    () => useLang(lang),
-    (err) => toast(err.message, true),
-  );
+  if (POP_LANG) return useLang((OWN_LANG = lang), POP_LANG);
+  try {
+    settings = await api('PATCH', '/api/settings', { lang });
+    await useLang(lang);
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 // ---------- Privacy Policy ----------
