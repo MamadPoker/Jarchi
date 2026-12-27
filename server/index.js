@@ -41,6 +41,9 @@ function allowed({ method, headers }) {
   const own = headers.origin === undefined ? !site || site === 'same-origin' || site === 'none' : OWN.some((u) => u.origin === headers.origin);
   return own || (method === 'GET' && headers['sec-fetch-mode'] === 'navigate');
 }
+// Another website can't show our pages in a frame of its own, to have someone click in the panel without knowing. Not
+// X-Frame-Options: it knows only the same address, and the panel at 127.0.0.1 has the players' frame from localhost.
+const FRAMES = `frame-ancestors ${OWN.map((u) => u.origin).join(' ')}`;
 
 const app = express();
 const server = http.createServer(app);
@@ -49,8 +52,9 @@ const io = new Server(server, { allowRequest: (req, done) => done(null, allowed(
 const answers = server.listeners('request');
 server.removeAllListeners('request');
 server.on('request', (req, res) => {
-  if (allowed(req)) for (const answer of answers) answer.call(server, req, res);
-  else res.writeHead(403, { 'content-type': 'application/json' }).end('{"error":"forbidden"}');
+  if (!allowed(req)) return res.writeHead(403, { 'content-type': 'application/json' }).end('{"error":"forbidden"}');
+  res.setHeader('content-security-policy', FRAMES);
+  for (const answer of answers) answer.call(server, req, res);
 });
 
 // What the panel and widgets see: the settings plus which accounts are connected (widgets use it for the badge), and

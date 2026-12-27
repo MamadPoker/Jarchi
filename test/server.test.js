@@ -660,3 +660,21 @@ test("Only Jarchi's own pages: another website is refused on the socket and on e
     assert.equal(await ask(url, { ...opened, host: 'evil.example:3999' }), 403, url);
   }
 });
+
+test("Another website can't show Jarchi's pages in a frame; Jarchi's own two addresses can (the players' frame)", async () => {
+  const csp = async (url) => (await fetch(base + url)).headers.get('content-security-policy');
+  for (const url of [
+    '/',
+    '/?pop=luck',
+    '/crypto-popout.html',
+    '/battle-player.html',
+    '/widgets/alerts',
+    '/widgets/chat/2',
+    '/widgets/goal/subs',
+    '/widgets/viewers/total',
+    '/widgets/points',
+    '/api/settings',
+  ])
+    assert.equal(await csp(url), 'frame-ancestors http://127.0.0.1:3999 http://localhost:3999', url);
+  assert.match(await csp('/api/kick/callback?code=x&state=y'), /frame-ancestors 'none'/); // it has a policy of its own
+});
