@@ -1,9 +1,10 @@
 // ---------- Channel points (core/rewards.js: the channel's Kick and Twitch rewards) ----------
-// The main switch, then one list of every reward: the ones Jarchi made with a switch and Edit (#rewardDialog: its ticks say on
-// which platforms it is; Delete is in it too), the ones made on Kick or Twitch with a button to that page and one for what they
-// show on stream, the only part of them Jarchi keeps. Under it, the OBS link that plays what rewards show (widgets/points), the
-// one on stream now with Skip, and who redeemed what, the ones that wait for the streamer first. An old login: the gold
-// "connect again" bar for that platform (Kick's: js/connections.js), the other one goes on; no account: buttons to connect.
+// The main switch, then every reward as a small card, by where it was made (chips and a search box narrow them down): the ones
+// Jarchi made with a switch and Edit (#rewardDialog: its ticks say on which platforms it is; Delete is in it too), the ones made
+// on Kick or Twitch with a button for what they show on stream, the only part of them Jarchi keeps, and one to that page. Under
+// them, the OBS link that plays what rewards show (widgets/points), the one on stream now with Skip, and who redeemed what, the
+// ones that wait for the streamer first. An old login: the gold "connect again" bar for that platform (Kick's:
+// js/connections.js), the other one goes on; no account: buttons to connect.
 let rewards = null; // core/rewards.js state(): { on, platforms: { kick?, twitch? } (its error, '' fine), rewards: [{ id, title, cost, color, on, mine, where, show, wait, waiting, auto }] | null, recent }
 let rewardQueue = null; // core/rewardqueue.js state(): { now: { id, type, user, title, amount } | null, waiting, open }
 const pointsUrl = () => `${location.origin}/widgets/points`;
@@ -11,6 +12,18 @@ const RW_PAGES = {
   kick: () => 'https://dashboard.kick.com/channel/community/channel-points',
   twitch: () => `https://dashboard.twitch.tv/u/${encodeURIComponent(twitch?.login ?? '')}/viewer-rewards/channel-points/rewards`,
 };
+const RW_FROM = ['jarchi', 'kick', 'twitch']; // where a reward was made
+const RW_ICONS = {
+  star: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  gif: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
+  sound: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  you: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+};
+let rwFrom = 'all'; // the chip that's on: 'all' or one of RW_FROM
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
 const RW_SHOWN = 10; // redemptions
 const RW_SONG = 30; // seconds: the most of a SoundCloud song Auto plays (core/rewards.js SONG_MS)
@@ -37,6 +50,8 @@ const rwPlaces = () =>
     .map(([p]) => p);
 const rwWait = (s) => (!s ? S.panel.rwNone : s % 60 ? tpl(S.panel.rwSec, { n: fd(s) }) : tpl(S.panel.rwMin, { n: fd(s / 60) }));
 
+const rwSvg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${RW_ICONS[name]}</svg>`; // fixed paths, no user text
+
 function renderRewards() {
   if (view !== 'points') return;
   const usable = rwUsable();
@@ -46,9 +61,14 @@ function renderRewards() {
   if (!usable) return;
   const { rewards: list, recent = [], on = true, platforms = {} } = rewards ?? {},
     none = platforms.twitch === 'reward_none',
-    errors = Object.entries(platforms).filter(([, code]) => code && code !== 'reward_none');
+    errors = Object.entries(platforms).filter(([, code]) => code && code !== 'reward_none'),
+    works = Object.keys(platforms).filter((p) => !platforms[p]);
   $('#rwMain').checked = on;
-  $('#rwMainOff').hidden = on;
+  $('#rwMainSays').textContent = !on
+    ? S.panel.rwMainOff
+    : works.length
+      ? tpl(S.panel.rwMainOn, { platforms: new Intl.ListFormat(FA ? 'fa' : 'en').format(works.map(rwPlatform)) })
+      : '';
   $('#rwAdd').disabled = !list || !rwPlaces().length;
   $('#rwError').hidden = !errors.length;
   $('#rwError').textContent = errors.map(([platform, code]) => rwError({ platform, code })).join(' ');
@@ -56,9 +76,40 @@ function renderRewards() {
   $('#rwNoTwitch').textContent = S.errors.reward_none;
   $('#rwLoading').hidden = !!list || none || !!errors.length;
   $('#rwEmpty').hidden = !list || list.length > 0;
-  $('#rwList').replaceChildren(...(list ?? []).map(rewardRow));
+  renderRewardList(list ?? [], on);
   renderRecent();
   $('#rwNone').hidden = recent.length > 0;
+}
+// The rewards the chips and the search box leave, by where they were made. The chips' counts are of all of them.
+function renderRewardList(list, on) {
+  const find = $('#rwFind').value.trim().toLowerCase(),
+    of = (from) => list.filter((r) => from === (r.mine ? 'jarchi' : r.where[0]));
+  $('#rwBar').hidden = !list.length;
+  pressFilter($('#rwFrom'), rwFrom);
+  for (const b of $$('#rwFrom button')) $('b', b).textContent = fd(b.dataset.filter === 'all' ? list.length : of(b.dataset.filter).length);
+  const groups = RW_FROM.filter((from) => rwFrom === 'all' || rwFrom === from)
+    .map((from) => [from, of(from).filter((r) => r.title.toLowerCase().includes(find))])
+    .filter(([, some]) => some.length);
+  $('#rwNotHere').hidden = !list.length || groups.length > 0;
+  $('#rwList').replaceChildren(
+    ...groups.map(([from, some]) => {
+      const P = S.panel,
+        ours = from === 'jarchi',
+        platform = rwPlatform(from);
+      return el(
+        'div',
+        {},
+        el(
+          'h3',
+          { className: 'rw-group' },
+          ours ? '' : rwMarks([from]),
+          el('span', { textContent: ours ? P.rwOurs : tpl(P.rwMadeOn, { platform }) }),
+          el('small', { textContent: ours ? P.rwOursHint : tpl(P.rwMadeOnHint, { platform }) }),
+        ),
+        el('ol', { className: 'rw-cards' }, ...some.map((r) => rewardCard(r, on))),
+      );
+    }),
+  );
 }
 function gotRewardQueue(q) {
   rewardQueue = q;
@@ -89,49 +140,46 @@ function renderRecent() {
 
 // Its sound is a YouTube link from before those stopped working here: it never plays (core/rewards.js Song).
 const rwYouTube = (sound) => sound?.source === 'youtube';
-function rewardRow(r) {
+// on: the main switch. Off, every card looks off; its own switch still says what it goes back to.
+function rewardCard(r, on) {
   const P = S.panel,
-    sound = r.show?.sound,
-    old = rwYouTube(sound),
-    chip = (text, cls = '', ...more) => el('span', { className: `cmd-chip ${cls}` }, text, ...more);
-  const tile = el('span', {
-    className: 'rw-tile',
-    innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" /></svg>',
-  });
+    { media, sound } = r.show ?? {},
+    silent = rwYouTube(sound) ? S.errors.song_youtube : sound?.failed ? P.rwSongBad : '',
+    chip = (text, cls, ...more) => el('span', { className: `cmd-chip ${cls}` }, text, ...more),
+    icon = (name, title, cls = '') => el('span', { className: `rw-icon ${cls}`, role: 'img', title, ariaLabel: title, innerHTML: rwSvg(name) }),
+    button = (name, title, onclick) => el('button', { className: 'ghost icon-btn', title, ariaLabel: `${title}: ${r.title}`, innerHTML: rwSvg(name), onclick });
+  const tile = el('span', { className: 'rw-tile', innerHTML: rwSvg('star') });
   if (r.color) tile.style.setProperty('--rw', r.color);
-  const mid = el(
-    'div',
-    { className: 'cmd-mid' },
-    el('div', { className: 'rw-name' }, el('b', { className: 'timer-name', dir: 'auto', textContent: r.title }), rwMarks(r.where)),
+  const card = el(
+    'li',
+    { className: `rw-card${r.on && on ? '' : ' off'}` },
+    tile,
     el(
       'div',
-      { className: 'cmd-chips' },
-      el('span', { className: 'rw-cost', textContent: tpl(P.rwPoints, { n: fmt(r.cost) }) }),
-      r.mine ? '' : chip(tpl(P.rwMadeOn, { platform: rwPlatform(r.where[0]) })),
-      r.waiting?.length ? chip(P.rwWaiting, 'on', r.where.length > r.waiting.length ? rwMarks(r.waiting) : '') : '', // each platform has its own wait
-      r.wait && !r.waiting.length ? chip(tpl(P.rwWaitChip, { time: rwWait(r.wait) })) : '',
-      r.mine ? (r.auto ? chip(P.rwAuto) : chip(P.rwYou, 'you')) : '',
-      r.show?.media || (sound && !old) ? chip(P.rwShows, 'on') : '',
-      sound?.failed && !old ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: P.rwSongBad }) : '',
-    ),
-    old ? el('p', { className: 'rw-why', textContent: S.errors.song_youtube }) : '',
-  );
-  const row = (...kids) => el('li', { className: `bot-row cmd-row rw-row${r.on ? '' : ' off'}` }, tile, mid, ...kids);
-  if (!r.mine)
-    return row(
-      el('span', { className: 'rw-state', textContent: r.on ? P.rwOn : P.rwOffState }),
+      { className: 'cmd-mid' },
+      el('b', { className: 'timer-name', dir: 'auto', title: r.title, textContent: r.title }),
       el(
-        'span',
-        { className: 'rw-acts' },
-        el('button', { className: 'ghost', textContent: P.rwStream, ariaLabel: `${P.rwStream}: ${r.title}`, onclick: () => rewardEditor(r) }),
-        el('button', {
-          className: 'ghost',
-          textContent: tpl(P.rwEditOn, { platform: rwPlatform(r.where[0]) }),
-          ariaLabel: `${tpl(P.rwEditOn, { platform: rwPlatform(r.where[0]) })}: ${r.title}`,
-          onclick: () => window.open(RW_PAGES[r.where[0]](), '_blank', 'noopener'),
-        }),
+        'div',
+        { className: 'rw-meta' },
+        el('span', { className: 'rw-cost', title: tpl(P.rwPoints, { n: fmt(r.cost) }), textContent: fmt(r.cost) }),
+        rwMarks(r.where),
+        media ? icon('gif', P.rwMedia) : '',
+        sound && !silent ? icon('sound', P.rwSound) : '',
+        r.wait && !r.waiting.length ? icon('wait', tpl(P.rwWaitChip, { time: rwWait(r.wait) }), 'dim') : '',
+        r.mine && !r.auto ? icon('you', P.rwYou, 'you') : '',
+        r.waiting?.length ? chip(P.rwWaiting, 'on', r.where.length > r.waiting.length ? rwMarks(r.waiting) : '') : '', // each platform has its own wait
+        silent ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: silent }) : '',
       ),
+    ),
+  );
+  if (!r.mine) {
+    card.append(
+      el('span', { className: 'rw-state', textContent: r.on ? P.rwOn : P.rwOffState }),
+      button('play', P.rwGifSound, () => rewardEditor(r)),
+      button('open', tpl(P.rwOpenOn, { platform: rwPlatform(r.where[0]) }), () => window.open(RW_PAGES[r.where[0]](), '_blank', 'noopener')),
     );
+    return card;
+  }
   const sw = el('input', {
     type: 'checkbox',
     checked: r.on,
@@ -144,10 +192,11 @@ function rewardRow(r) {
       });
     },
   });
-  return row(
-    el('button', { className: 'ghost', textContent: P.botEdit, ariaLabel: `${P.botEdit} ${r.title}`, onclick: () => rewardEditor(r) }),
+  card.append(
     el('label', { className: 'switch' }, sw, el('span')),
+    button('edit', P.botEdit, () => rewardEditor(r)),
   );
+  return card;
 }
 
 function redemptionRow(r) {
@@ -486,6 +535,10 @@ function rewardEditor(r) {
       const show = stream.value(),
         body = { title: name.value, cost: cost.value === '' ? null : Number(cost.value), wait, auto: auto.checked, where: ticked(), show };
       const st = there ? await api('PUT', `/api/rewards/${r.id}/show`, { show }) : await api(r ? 'PUT' : 'POST', `/api/rewards${r ? `/${r.id}` : ''}`, body);
+      if (!r) {
+        rwFrom = 'all'; // the new one shows, whatever the chips and the search box had left
+        $('#rwFind').value = '';
+      }
       gotRewards(st);
       if (st.failed?.length) {
         r = st.rewards.find((x) => x.id === st.id);
@@ -584,6 +637,27 @@ function wireRewards(socket) {
       toast(err.message, true);
       renderRewards();
     });
+  $('#rwFind').oninput = renderRewards;
+  inLang(() =>
+    $('#rwFrom').replaceChildren(
+      ...['all', ...RW_FROM].map((from) => {
+        const b = el(
+          'button',
+          {
+            onclick: () => {
+              rwFrom = from;
+              renderRewards();
+            },
+          },
+          RW_PAGES[from] ? el('img', { src: `/assets/platform-logos/${from}.svg`, alt: '' }) : '',
+          S.panel.rwFrom[from] ?? rwPlatform(from),
+          el('b'),
+        );
+        b.dataset.filter = from;
+        return b;
+      }),
+    ),
+  );
   $('#rwUrl').textContent = pointsUrl();
   $('#rwUrlCopy').onclick = () => copyLink(pointsUrl());
   $('#rwSkip').onclick = () => api('POST', '/api/rewards/skip').then(gotRewardQueue, (err) => toast(err.message, true));
