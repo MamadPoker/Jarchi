@@ -187,7 +187,7 @@ test('no on-handler in the panel returns a test (false cancels the event)', () =
     for (let was; was !== x;) [was, x] = [x, x.replace(/\([^()]*\)|\[[^[\]]*\]|\{[^{}]*\}|`[^`]*`|'[^']*'|"[^"]*"/g, '_')];
     return x;
   };
-  const bad = panel.split('\n').filter((l) => {
+  const bad = panel.split(/\r?\n/).filter((l) => {
     const m = /\.on[a-z]+ = (?:async )?(?:\([^)]*\)|\w+) => (?![({])(.*)$/.exec(l);
     return m && /&&|\|\||\?(?![.?])/.test(flat(m[1].replace(/\s*\/\/.*$/, '')));
   });

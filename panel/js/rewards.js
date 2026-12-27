@@ -806,7 +806,9 @@ function wireRewards(socket) {
   socket.on('obs', gotObs);
   $('#obsPort').value = 4455; // OBS's own
   $('#obsConnect').onclick = connectObs;
-  $('#obsPassword').onkeydown = (e) => e.key === 'Enter' && connectObs();
+  $('#obsPassword').onkeydown = (e) => {
+    if (e.key === 'Enter') connectObs();
+  };
   $('#obsDisconnect').onclick = () => api('DELETE', '/api/obs').catch((err) => toast(err.message, true));
   inLang(() => $('#obsSteps').replaceChildren(...S.panel.obsSteps.map((textContent) => el('li', { textContent }))));
   inLang(renderObs);

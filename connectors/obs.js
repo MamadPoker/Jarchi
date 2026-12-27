@@ -44,8 +44,9 @@ let ws = null;
 /** @type {NodeJS.Timeout | undefined} */
 let timer;
 let asked = 0;
-/** @type {Map<string, (err: Error | null, data?: any) => void>} */
+/** @type {Map<string, { done: (err: Error | null, data?: any) => void }>} the requests OBS hasn't answered yet, by id */
 const answers = new Map();
+const dropAnswers = () => [...answers.values()].forEach((a) => a.done(new Error('not connected')));
 
 // For the panel. saved: a password is kept on this PC.
 const status = () => ({ state, port, scenes, saved: !!saved.password });
@@ -68,13 +69,14 @@ const request = (requestType, requestData) =>
     if (state !== 'connected') return no(new Error('not connected'));
     const requestId = String(++asked);
     send(REQUEST, { requestType, requestId, requestData }); // throws: this promise fails
-    const late = setTimeout(() => answers.get(requestId)?.(new Error('no answer')), ANSWER_MS);
-    answers.set(requestId, (err, data) => {
+    const late = setTimeout(() => answers.get(requestId)?.done(new Error('no answer')), ANSWER_MS);
+    const done = (err, data) => {
       clearTimeout(late);
       answers.delete(requestId);
       if (err) no(err);
       else ok(data);
-    });
+    };
+    answers.set(requestId, { done });
   });
 
 const hash = (s) => crypto.createHash('sha256').update(s).digest('base64');
@@ -92,7 +94,7 @@ function open() {
     if (s !== ws) return;
     ws = null;
     clearTimeout(timer);
-    for (const answer of [...answers.values()]) answer(new Error('not connected'));
+    dropAnswers();
     if (code === WRONG_PASSWORD) return become('password', []);
     timer = setTimeout(open, RETRY_MS);
     become('waiting', []);
@@ -121,7 +123,7 @@ function heard({ op, d }) {
     if (!now || !scenes.includes(now)) read(); // one made, removed or renamed, or another scene collection
   } else if (op === 7) {
     const { result, code } = d.requestStatus;
-    answers.get(d.requestId)?.(result ? null : new Error(`${d.requestType} refused (${code})`), d.responseData);
+    answers.get(d.requestId)?.done(result ? null : new Error(`${d.requestType} refused (${code})`), d.responseData);
   }
 }
 function keep() {
@@ -141,7 +143,7 @@ function close() {
   const s = ws;
   ws = null; // what it still says doesn't count
   if (s) net.hangUp(s);
-  for (const answer of [...answers.values()]) answer(new Error('not connected'));
+  dropAnswers();
 }
 // From the panel: { password ('': OBS has none), port }.
 function connect(b) {
