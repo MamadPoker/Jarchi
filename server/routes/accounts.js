@@ -62,7 +62,7 @@ ${r.why ? `<p>${html(P.detail)}</p><code>${html(r.why)}</code>` : ''}${net ? `<p
     const r = await kickAccount.callback(req.query);
     if (['network', 'blocked'].includes(r.error) && settings.get().proxyAsk) vpn.look();
     res
-      .set({ 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
+      .set({ 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" })
       .type('html')
       .send(loginPage('Kick', r));
   });
