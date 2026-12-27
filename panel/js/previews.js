@@ -151,6 +151,7 @@ function select(v, key) {
   if (v === 'luck') showLuck();
   if (v === 'battle') showBattle();
   if (v === 'clips') showClipq();
+  if (v === 'requests') showSr();
   if (v === 'bot') showBot();
   if (v === 'guide') {
     if (S.guide.topics[key]) topic = key;

@@ -1,9 +1,10 @@
 // Song Request (panel/js/songrequest.js): while requests are on, viewers add YouTube songs from Kick or Twitch chat with
 // !sr and a link or the song's name. For a name Jarchi reads YouTube's own results page (no API key) and takes the first
 // video; a song's title and length always come from its video page. The songs play one after the other in the panel's
-// player; Pause / Play, the volume and Skip live here, so mods' chat commands reach it too. Settings are kept in
-// data/songrequest.json like ClipQ's; the queue and the on / off switch only while Jarchi runs. Song Request and ClipQ
-// never run together: turning one on turns the other off. Off, chat gets nothing from it: no command, no reply.
+// player; Pause / Play, the volume and Skip live here, so mods' chat commands reach it too. Vote skip: enough viewers'
+// !skip skip the song. Settings are kept in data/songrequest.json like ClipQ's; the queue, the votes and the on / off
+// switch only while Jarchi runs. Song Request and ClipQ never run together: turning one on turns the other off. Off, chat
+// gets nothing from it: no command, no reply.
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
@@ -31,7 +32,11 @@ const TEXT = {
   removed: '@{user} removed your last request',
   noneMine: '@{user} you have no song in the queue',
   modsOnly: '@{user} only mods can use !{cmd}',
-  skipped: 'Skipped',
+  skipped: '{user} skipped the song.',
+  votes: 'Skip votes {n}/{need}. Type !skip to vote.',
+  votedOut: 'Enough votes, skipping the song.',
+  voted: '@{user} you already voted for this song.',
+  skipOff: '@{user} only the streamer and mods can skip.',
   volume: 'Volume: {n}%',
   paused: 'Paused',
   playing: 'Playing',
@@ -41,16 +46,18 @@ const TEXT = {
 const FILE = path.join(DATA_DIR, 'songrequest.json');
 // perViewer: songs one viewer can have in the queue (the one playing counts), 0 = no limit. queueLimit: songs waiting
 // (not the one playing), 0 = no limit. maxMinutes: the longest song, 0 = no limit. volume: the player's, 0-100 (the
-// panel's slider and mods' !vol).
-const DEFAULTS = { perViewer: 2, queueLimit: 100, maxMinutes: 6, volume: 60 };
+// panel's slider and mods' !vol). voteSkip: viewers' !skip counts as a vote, and votesNeeded of them skip the song.
+const DEFAULTS = { perViewer: 2, queueLimit: 100, maxMinutes: 6, volume: 60, voteSkip: true, votesNeeded: 3 };
 const RULES = {
   perViewer: (v) => [1, 2, 3, 5, 0].includes(v),
   queueLimit: (v) => [25, 50, 100, 0].includes(v),
   maxMinutes: (v) => [4, 6, 10, 0].includes(v),
   volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100,
+  voteSkip: (v) => typeof v === 'boolean',
+  votesNeeded: (v) => [2, 3, 4, 5, 6].includes(v),
 };
-const MOD = ['skip', 'vol', 'pause', 'play']; // the mods' (and the streamer's) commands
-const COMMANDS = [...MOD, 'sr', 'song', 'queue', 'wrongsong']; // all of them; the rest are everyone's
+const MOD = ['vol', 'pause', 'play']; // the mods' (and the streamer's) commands
+const COMMANDS = [...MOD, 'skip', 'sr', 'song', 'queue', 'wrongsong']; // all of them; the rest are everyone's
 const bad = () => Object.assign(new Error('bad_request'), { status: 400, code: 'bad_request' });
 
 let saved = store.load(FILE);
@@ -61,12 +68,15 @@ let on = false,
   playing = true, // Pause / Play: a song added to an empty queue starts at once unless paused
   now = null, // the song in the player: { id, vid, title, secs, by: { platform, login, name, channel: whose chat }, at }
   queue = []; // the songs after it, in the order they came
-const state = () => ({ settings: get(), on, playing, now, queue });
+const voters = new Set(); // who voted to skip the song on now (who() below)
+const state = () => ({ settings: get(), on, playing, now, queue, votes: voters.size });
 const changed = () => (events.emit('state', state()), state());
 
-// A change from the panel (or !vol): the fields it sends replace the saved ones. One bad field: nothing changes.
+// A change from the panel (or !vol): the fields it sends replace the saved ones. One bad field: nothing changes. Another
+// number of votes needed starts the votes over, so they're never already past it.
 function update(patch) {
   if (!patch || typeof patch !== 'object' || Object.entries(patch).some(([k, v]) => !RULES[k]?.(v))) throw bad();
+  if ('votesNeeded' in patch && patch.votesNeeded !== get().votesNeeded) voters.clear();
   saved = { ...saved, ...patch };
   store.save(FILE, saved);
   return changed();
@@ -222,6 +232,7 @@ const setPlaying = (v) => ((playing = v), changed());
 function next(from) {
   if (from && now?.id !== from) return state();
   now = queue.shift() ?? null;
+  voters.clear();
   return changed();
 }
 function remove(id) {
@@ -240,9 +251,26 @@ function failed(id) {
 }
 
 // ---------- Chat ----------
+// !skip: the streamer's or a mod's skips at once (the badges on this very message say who is one). A viewer's is one vote
+// for the song on now, from Kick or Twitch; enough of them skip it.
+function skip(m) {
+  const { voteSkip, votesNeeded: need } = get(),
+    mod = clipq.isMod(m),
+    voter = who({ platform: m.platform, login: m.user.login });
+  if (!mod && !voteSkip) return say(m, 'skipOff');
+  if (!now) return;
+  if (!mod && voters.has(voter)) return say(m, 'voted');
+  if (!mod && voters.add(voter).size < need) {
+    say(m, 'votes', { n: voters.size, need });
+    return changed();
+  }
+  say(m, mod ? 'skipped' : 'votedOut');
+  next();
+}
 function command(m, cmd, arg) {
   if (MOD.includes(cmd) && !clipq.isMod(m)) return say(m, 'modsOnly', { cmd });
   if (cmd === 'sr') return request(m, arg);
+  if (cmd === 'skip') return skip(m);
   if (cmd === 'song') say(m, now ? 'now' : 'nothing', now ? { title: now.title, user: now.by.name } : {});
   else if (cmd === 'queue')
     say(m, queue.length ? 'next' : 'empty', {
@@ -256,9 +284,6 @@ function command(m, cmd, arg) {
     if (!last) return say(m, 'noneMine');
     remove(last.id);
     say(m, 'removed');
-  } else if (cmd === 'skip' && now) {
-    next();
-    say(m, 'skipped');
   } else if (cmd === 'vol' && /^\d{1,3}$/.test(clipq.digits(arg)) && Number(clipq.digits(arg)) <= 100) {
     const n = Number(clipq.digits(arg));
     update({ volume: n });

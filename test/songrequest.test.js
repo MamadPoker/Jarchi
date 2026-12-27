@@ -1,6 +1,6 @@
 // Song Request (core/songrequest.js): reading YouTube's results and video pages, which !sr words are links, the queue
 // chat fills while it's on (repeats, the limits per viewer and of the queue, the longest song, other sites), Clear
-// queue, everyone's commands and the mods' (a viewer gets "only mods"), TheJarchi's replies (only to what Kick chat
+// queue, everyone's commands and the mods' (a viewer gets "only mods"), vote skip, TheJarchi's replies (only to what Kick chat
 // asked, none at all while off), and Song Request and ClipQ turning each other off. Nothing goes out: YouTube's pages
 // are made here, and the bot is a stand-in.
 const test = require('node:test');
@@ -69,7 +69,7 @@ const heard = async (fn) => {
 function fresh(settings = {}) {
   sr.setOn(false);
   while (sr.state().now) sr.next();
-  sr.update({ perViewer: 0, queueLimit: 0, maxMinutes: 0, volume: 60, ...settings });
+  sr.update({ perViewer: 0, queueLimit: 0, maxMinutes: 0, volume: 60, voteSkip: true, votesNeeded: 3, ...settings });
   sr.setOn(true);
 }
 
@@ -188,9 +188,9 @@ test('mods\' commands: a viewer gets "only mods"; !skip, !vol (Persian digits to
   fresh();
   await ask('!sr song one');
   await ask('!sr song two');
-  for (const c of ['skip', 'vol 10', 'pause', 'play']) assert.deepEqual(await heard(() => ask(`!${c}`)), [`@viewer only mods can use !${c.split(' ')[0]}`]);
+  for (const c of ['vol 10', 'pause', 'play']) assert.deepEqual(await heard(() => ask(`!${c}`)), [`@viewer only mods can use !${c.split(' ')[0]}`]);
   assert.deepEqual(titles(), ['Song "One" <b>}', 'Song Two']);
-  assert.deepEqual(await heard(() => mod('!skip')), ['Skipped']);
+  assert.deepEqual(await heard(() => mod('!skip')), ['amod skipped the song.']);
   assert.deepEqual(titles(), ['Song Two']);
   assert.deepEqual(await heard(() => mod('!vol 30')), ['Volume: 30%']);
   assert.deepEqual(await heard(() => mod('!vol ۴۰')), ['Volume: 40%']);
@@ -203,6 +203,47 @@ test('mods\' commands: a viewer gets "only mods"; !skip, !vol (Persian digits to
   const streamer = msg('!skip', 'me', 'twitch', [{ type: 'broadcaster', name: 'broadcaster' }]);
   assert.deepEqual(await heard(() => sr.heard(streamer)), []); // the streamer's !skip on Twitch: done, no reply
   assert.deepEqual(titles(), []);
+});
+
+test('vote skip: one vote per viewer for each song, from Kick or Twitch; enough votes skip it, and a new song starts from zero', async () => {
+  fresh();
+  assert.deepEqual(await heard(() => ask('!skip')), [], 'nothing plays');
+  assert.equal(sr.state().votes, 0);
+  for (const s of ['song one', 'song two', 'https://youtu.be/aaaaaaaaaa3', 'https://youtu.be/q0000000001']) await ask(`!sr ${s}`);
+  assert.deepEqual(await heard(() => ask('!skip', 'a')), ['Skip votes 1/3. Type !skip to vote.']);
+  assert.deepEqual(await heard(() => ask('!SKIP', 'a')), ['@a you already voted for this song.']);
+  assert.equal(sr.state().votes, 1);
+  assert.deepEqual(await heard(() => ask('!skip', 'a', 'twitch')), [], 'another viewer, with the same name on Twitch: counted, no reply');
+  assert.equal(sr.state().votes, 2);
+  assert.equal(titles()[0], 'Song "One" <b>}');
+  assert.deepEqual(await heard(() => ask('!skip', 'b')), ['Enough votes, skipping the song.']);
+  assert.deepEqual([titles()[0], sr.state().votes], ['Song Two', 0]);
+  // The song ended, was removed, or a mod skipped it: the votes go with it.
+  for (const change of [() => sr.next(sr.state().now.id), () => sr.remove(sr.state().now.id), () => mod('!skip')]) {
+    await ask('!skip', 'a');
+    assert.equal(sr.state().votes, 1);
+    await change();
+    assert.equal(sr.state().votes, 0);
+  }
+  assert.deepEqual(titles(), []);
+});
+
+test("vote skip: another number of votes starts over; off, a viewer's !skip is refused and a mod's still skips", async () => {
+  fresh({ votesNeeded: 5 });
+  await ask('!sr song one');
+  await ask('!sr song two');
+  await ask('!skip', 'a');
+  await ask('!skip', 'b');
+  sr.update({ votesNeeded: 5, volume: 50 });
+  assert.equal(sr.state().votes, 2, 'the same number: they stay');
+  sr.update({ votesNeeded: 2 });
+  assert.equal(sr.state().votes, 0);
+  assert.deepEqual(await heard(() => ask('!skip', 'a')), ['Skip votes 1/2. Type !skip to vote.']);
+  sr.update({ voteSkip: false });
+  assert.deepEqual(await heard(() => ask('!skip', 'b')), ['@b only the streamer and mods can skip.']);
+  assert.equal(titles()[0], 'Song "One" <b>}');
+  assert.deepEqual(await heard(() => mod('!skip')), ['amod skipped the song.']);
+  assert.deepEqual(titles(), ['Song Two']);
 });
 
 test("a song that can't play: Kick chat hears it (not for a Twitch viewer's), the next one plays; Next only from the song the window was on", async () => {
@@ -245,11 +286,16 @@ test('settings: kept in songrequest.json, one bad field changes nothing', () => 
   assert.throws(() => sr.update({ perViewer: 4 }), /bad_request/);
   assert.throws(() => sr.update({ maxMinutes: 6, volume: 101 }), /bad_request/);
   assert.throws(() => sr.update({ other: 1 }), /bad_request/);
-  assert.deepEqual(sr.get(), { perViewer: 5, queueLimit: 50, maxMinutes: 10, volume: 25 });
+  for (const votesNeeded of [1, 7, '3', 2.5]) assert.throws(() => sr.update({ votesNeeded }), /bad_request/);
+  assert.throws(() => sr.update({ voteSkip: 1 }), /bad_request/);
+  sr.update({ voteSkip: false, votesNeeded: 6 });
+  assert.deepEqual(sr.get(), { perViewer: 5, queueLimit: 50, maxMinutes: 10, volume: 25, voteSkip: false, votesNeeded: 6 });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'songrequest.json'), 'utf8')), {
     perViewer: 5,
     queueLimit: 50,
     maxMinutes: 10,
     volume: 25,
+    voteSkip: false,
+    votesNeeded: 6,
   });
 });
