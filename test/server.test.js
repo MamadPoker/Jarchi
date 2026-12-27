@@ -579,6 +579,7 @@ test("Channel points on stream: a reward's file by its real type, only https lin
   assert.deepEqual(await error(file('image', Buffer.from('<script>1</script>'))), [400, 'bad_type']);
   assert.deepEqual(await error(file('image', Buffer.alloc(11 * 1024 * 1024))), [413, 'too_large']);
   assert.deepEqual(await error(file('image', undefined, { 'x-link': 'http://127.0.0.1:9/a.gif' })), [400, 'link_https']);
+  assert.deepEqual(await error(file('sound', undefined, { 'x-link': 'https://youtu.be/dQw4w9WgXcQ' })), [400, 'song_youtube']);
   assert.deepEqual(await error(call('PUT', '/api/rewards/K1/show', { show: null })), [400, 'reward_off'], 'no Kick account');
   assert.match(await (await fetch(`${base}/widgets/points`)).text(), /points\.js/);
   assert.deepEqual(await (await call('POST', '/api/rewards/skip')).json(), { now: null, waiting: 0, open: false });

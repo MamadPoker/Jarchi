@@ -426,19 +426,12 @@ test('rewards on stream: Auto is as long as the longer of the two, 5 s for a sti
   rewards.setShow('Hydrate', { show: null });
 });
 
-const SONG = { source: 'youtube', link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', name: 'Never', start: 60, secs: 213 };
+const SONG = { source: 'soundcloud', link: 'https://soundcloud.com/forss/flickermood', name: 'Flickermood', start: 60, secs: 213 };
+const TRACK = 'src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293"';
 
-test("rewards on stream: a song's link is one YouTube video or SoundCloud track, and nothing else of theirs", async (t) => {
-  const yt = { source: 'youtube', link: SONG.link },
-    sc = (path) => ({ source: 'soundcloud', link: `https://soundcloud.com/${path}` });
+test("rewards on stream: a song's link is one SoundCloud track, nothing else of SoundCloud's, and never YouTube's", async (t) => {
+  const sc = (path) => ({ source: 'soundcloud', link: `https://soundcloud.com/${path}` });
   for (const [link, want] of [
-    [`${SONG.link}&list=PL1&t=9`, yt],
-    ['https://youtu.be/dQw4w9WgXcQ?si=x', yt],
-    ['https://www.youtube.com/shorts/dQw4w9WgXcQ', yt],
-    ['https://music.youtube.com/watch?v=dQw4w9WgXcQ', yt],
-    ['https://www.youtube.com/playlist?list=PL1', ''],
-    ['https://www.youtube.com/live/dQw4w9WgXcQ', ''],
-    ['https://www.youtube.com/@rick', ''],
     ['https://soundcloud.com/forss/flickermood?in=forss/sets/soulhack', sc('forss/flickermood')],
     ['http://m.soundcloud.com/forss/flickermood/', sc('forss/flickermood')],
     ['https://soundcloud.com/forss/demo/s-AbC123', sc('forss/demo/s-AbC123')],
@@ -446,20 +439,32 @@ test("rewards on stream: a song's link is one YouTube video or SoundCloud track,
     ['https://soundcloud.com/forss/sets', ''],
     ['https://soundcloud.com/forss', ''],
     ['https://soundcloud.com.evil.com/forss/flickermood', null],
-    ['https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ', null],
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', null],
     ['https://example.com/horn.mp3', null],
     ['nonsense', null],
   ])
     assert.deepEqual(rewards.songFrom(link), want, link);
 
-  // The sites: oEmbed names it, or says it's gone.
+  // SoundCloud: its oEmbed names it, or says it's gone.
   let answer;
   const asked = t.mock.method(globalThis, 'fetch', async (url) => answer(String(url))).mock;
   const json = (o) => new Response(JSON.stringify(o));
-  answer = () => json({ title: 'Never Gonna' });
-  assert.deepEqual(await rewards.song('https://youtu.be/dQw4w9WgXcQ'), { ...yt, name: 'Never Gonna' });
-  assert.equal(await rewards.song('https://example.com/horn.mp3'), null);
+  answer = () => json({ title: 'Flickermood by Forss', html: TRACK });
+  assert.deepEqual(await rewards.song(`${SONG.link}?si=1`), { ...sc('forss/flickermood'), name: 'Flickermood by Forss' });
+  assert.equal(await rewards.song('https://example.com/youtube.com/horn.mp3'), null);
+  assert.equal(await rewards.song('https://notyoutube.com/horn.mp3'), null);
   await assert.rejects(rewards.song('https://soundcloud.com/forss/sets/soulhack'), { code: 'song_link' });
+  for (const link of [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'http://youtube.com/watch?v=dQw4w9WgXcQ&t=9',
+    'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ?si=x',
+    'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+    'https://www.youtube.com/playlist?list=PL1',
+    'https://YouTube.com',
+  ])
+    await assert.rejects(rewards.song(link), { code: 'song_youtube', status: 400 }, link);
   assert.equal(asked.callCount(), 1, 'a link that is no song is never asked for');
   for (const [status, code] of [
     [404, 'song_cant'],
@@ -477,7 +482,7 @@ test("rewards on stream: a song's link is one YouTube video or SoundCloud track,
   answer = (url) =>
     url.startsWith('https://on.')
       ? new Response(null, { status: 302, headers: { location: 'https://soundcloud.com/forss/flickermood?si=1' } })
-      : json({ title: 'Flickermood', html: 'src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293"' });
+      : json({ title: 'Flickermood', html: TRACK });
   assert.deepEqual(await rewards.song('https://on.soundcloud.com/abc'), { ...sc('forss/flickermood'), name: 'Flickermood' });
   answer = () => json({ title: 'Popular', html: 'src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F1"' });
   await assert.rejects(rewards.song('https://soundcloud.com/forss/popular-tracks'), { code: 'song_link' });
@@ -488,7 +493,8 @@ test("rewards on stream: a song plays 30 seconds at most in Auto, and one that c
   const media = { ...(await rewards.keepFile('image', WEBM, 'clip.webm')), ms: 9000 };
   const set = (sound, more) => rewards.setShow('Hydrate', { show: { media, sound, volume: 0.5, seconds: 0, ...more } });
   for (const [bad, code] of [
-    [{ ...SONG, link: 'https://youtu.be/dQw4w9WgXcQ' }, 'bad_request'], // not in the one form the player takes
+    [{ ...SONG, link: `${SONG.link}?si=1` }, 'bad_request'], // not in the one form the player takes
+    [{ ...SONG, source: 'youtube', link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'bad_file'],
     [{ ...SONG, secs: 0 }, 'bad_request'],
     [{ ...SONG, start: 213 }, 'song_start'],
     [{ ...SONG, start: null }, 'song_start'],
@@ -514,7 +520,7 @@ test("rewards on stream: a song plays 30 seconds at most in Auto, and one that c
   const said = (ok, sound = SONG) => rewardQueue.events.emit('song', { reward: 'Hydrate', sound }, ok);
   const kept = { ...SONG, ms: 30_000 };
   assert.deepEqual(row('Hydrate').show.sound, kept, 'only what it knows');
-  said(false, { ...SONG, link: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' });
+  said(false, { ...SONG, link: 'https://soundcloud.com/forss/other' });
   assert.deepEqual(row('Hydrate').show.sound, kept, 'about the song it had before: not this one');
   said(false);
   assert.deepEqual(saved().shows.Hydrate.sound, { ...kept, failed: true });
@@ -525,6 +531,23 @@ test("rewards on stream: a song plays 30 seconds at most in Auto, and one that c
   rewards.setShow('Hydrate', { show: null });
   said(false);
   assert.equal(row('Hydrate').show, null);
+});
+
+test('rewards on stream: a YouTube link saved before those stopped working never plays, only its picture does', async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
+  const media = { ...(await rewards.keepFile('image', WEBM, 'clip.webm')), ms: 9000 };
+  const old = (show) => {
+    rewards.setShow('Hydrate', { show: { sound: SONG, volume: 1, seconds: 0, ...show } });
+    Object.assign(row('Hydrate').show.sound, { source: 'youtube', link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }); // as rewards.json has it
+    redeem('Hydrate', 'mia', 'accepted');
+  };
+  old({ media });
+  const ev = pushed.calls[0].arguments[0];
+  assert.deepEqual([ev.media, ev.sound, ev.ms, ev.alone], [media, null, 9000, undefined]);
+  old({ media: null });
+  assert.equal(pushed.callCount(), 1, 'nothing else to show: nothing joins the queue');
+  assert.equal(row('Hydrate').show.sound.source, 'youtube', 'kept, for the page to say so');
+  rewards.setShow('Hydrate', { show: null });
 });
 
 test("rewards on stream: a song's time starts when it plays; one that can't leaves only the picture", (t) => {

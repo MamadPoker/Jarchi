@@ -81,7 +81,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
     socket.once('pointsJoin', () => {
       socket.join('points');
       rewardQueue.join((now) => socket.emit('reward', now));
-      socket.on('rewardSong', rewardQueue.heard); // its YouTube or SoundCloud song plays, or can't
+      socket.on('rewardSong', rewardQueue.heard); // its SoundCloud song plays, or can't
       socket.once('disconnect', rewardQueue.leave);
     });
     // A viewers page (OBS or the panel's preview): the counts are asked while one is open (core/viewers.js).

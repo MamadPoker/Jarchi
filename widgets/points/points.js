@@ -2,7 +2,7 @@
 // a picture, GIF or video, and a sound. No text: Kick's chat already says who redeemed it. Which one plays, and when, is
 // the rewards' queue's to say (core/rewardqueue.js): one at a time, for { ms }. seconds: that's what the streamer typed, so
 // both play exactly that long, the shorter one again and again; 0 (Auto): both to the end.
-// A sound can be a YouTube or SoundCloud song: it takes a moment to load, so nothing shows until it plays, and the queue
+// A sound can be a SoundCloud song: it takes a moment to load, so nothing shows until it plays, and the queue
 // hears when that is. One that can't play: only the picture, for { alone }.
 // ?preview: the reward editor's Preview, which posts { show } instead (no socket), and hears { song: did it play }.
 const stage = document.getElementById('stage');
@@ -11,7 +11,7 @@ const SONG_WAIT_MS = 10_000; // for a song to start
 let now = null; // { id, end(), cut() }
 let socket = null;
 
-// A song's sound: its site's own player, out of sight, in the page Song Request and Song Battle play theirs in
+// A song's sound: SoundCloud's own player, out of sight, in the page Song Request and Song Battle play theirs in
 // (panel/js/battle-player.js, which says why it's on localhost). gone: how much of it has played already (ms); loop: again
 // from its start when it ends; heard(did it play): once.
 function playSong({ source, link, start, secs }, { volume, gone, loop, heard }) {

@@ -2,7 +2,7 @@
 // accepted, and they play one after another on their own OBS link (widgets/points). Apart from the alerts' (core/alerts.js):
 // neither ever waits for the other. Like the alerts, they wait while no overlay is open (OBS closed), a refreshed overlay
 // goes on where it was, and one that ended with none open plays again when OBS is back.
-// A YouTube or SoundCloud song takes a moment to load: the overlay shows nothing until it plays, and says so (heard()); the
+// A SoundCloud song takes a moment to load: the overlay shows nothing until it plays, and says so (heard()); the
 // time counts from there. One that can't play: only the picture, for ev.alone, or nothing.
 const { EventEmitter } = require('node:events');
 
