@@ -29,7 +29,17 @@ const strings = require('../i18n/en.json');
 
 module.exports = function sockets({ io, view, changed, DEV }) {
   // Widget pages open right now, in OBS or a browser (the panel's previews don't count): the Home page's green dots.
-  const WIDGETS = ['alerts', 'alerts-crypto', ...settings.CHATS, ...settings.GOAL_IDS, 'viewers-kick', 'viewers-twitch', 'viewers-total', 'points'];
+  const WIDGETS = [
+    'alerts',
+    'alerts-crypto',
+    ...settings.CHATS,
+    ...settings.GOAL_IDS,
+    'viewers-kick',
+    'viewers-twitch',
+    'viewers-total',
+    'points',
+    'countdown',
+  ];
   // seen: every widget link ever opened, kept (data/widgets.json): Home lists a Viewer count link only once it's in use.
   const open = Object.fromEntries(WIDGETS.map((w) => [w, 0]));
   const SEEN_FILE = path.join(DATA_DIR, 'widgets.json');
@@ -83,9 +93,13 @@ module.exports = function sockets({ io, view, changed, DEV }) {
     socket.once('pointsJoin', () => {
       socket.join('points');
       rewardQueue.join((now) => socket.emit('reward', now));
-      socket.emit('rewardCount', rewardQueue.counting());
       socket.on('rewardSong', rewardQueue.heard); // its SoundCloud song plays, or can't
       socket.once('disconnect', rewardQueue.leave);
+    });
+    // The countdown link: how long the OBS action of the reward on now has left.
+    socket.once('countdownJoin', () => {
+      socket.join('countdown');
+      socket.emit('countdowns', rewardQueue.counting());
     });
     // A viewers page (OBS or the panel's preview): the counts are asked while one is open (core/viewers.js).
     socket.once('viewersJoin', () => {
@@ -161,7 +175,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   timers.events.on('change', (list) => io.to('panel').emit('botTimers', list));
   rewardQueue.events.on('play', (r) => io.to('points').emit('reward', r));
   rewardQueue.events.on('skip', (id) => io.to('points').emit('rewardSkip', id));
-  rewardQueue.events.on('count', (c) => io.to('points').emit('rewardCount', c)); // its OBS action's countdown, null: none any more
+  rewardQueue.events.on('count', (list) => io.to('countdown').emit('countdowns', list));
   rewardQueue.events.on('state', (st) => io.to('panel').emit('rewardQueue', st));
   rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
   obs.events.on('change', (st) => io.to('panel').emit('obs', st)); // connected, gone, or what's in it changed

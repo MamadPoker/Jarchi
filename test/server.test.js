@@ -635,7 +635,7 @@ test("Only Jarchi's own pages: another website is refused on the socket and on e
   }
 
   // Every route, the ones that change something also with the panel's own header.
-  const pages = ['/', '/battle-player.html', '/widgets/alerts', '/widgets/chat', '/i18n/en.json', '/assets/brand/icons/jarchi.ico'];
+  const pages = ['/', '/battle-player.html', '/widgets/alerts', '/widgets/chat', '/widgets/countdown', '/i18n/en.json', '/assets/brand/icons/jarchi.ico'];
   for (const url of [...pages, '/api/settings', '/uploads/none.png', '/remote', '/js/hls.js', '/socket.io/socket.io.js']) {
     assert.notEqual(await ask(url), 403, url);
     assert.notEqual(await ask(url, { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' }), 403, url);
@@ -673,6 +673,7 @@ test("Another website can't show Jarchi's pages in a frame; Jarchi's own two add
     '/widgets/goal/subs',
     '/widgets/viewers/total',
     '/widgets/points',
+    '/widgets/countdown',
     '/api/settings',
   ])
     assert.equal(await csp(url), 'frame-ancestors http://127.0.0.1:3999 http://localhost:3999', url);

@@ -1,16 +1,5 @@
 /* Channel points widget: transparent page, a reward's picture, GIF or video in the middle, as big as the Browser Source
-   lets it be without cutting it, and its OBS action's countdown right under it, or in the middle without one.
-   Runs in OBS's built-in Chromium: stick to well-supported CSS. */
-@font-face {
-  font-family: 'Vazirmatn';
-  src: url('/assets/fonts/vazirmatn/Vazirmatn-Variable.ttf') format('truetype');
-  font-weight: 100 900;
-}
-@font-face {
-  font-family: 'Manrope';
-  src: url('/assets/fonts/manrope/Manrope-Variable.ttf') format('truetype');
-  font-weight: 200 800;
-}
+   lets it be without cutting it. Runs in OBS's built-in Chromium: stick to well-supported CSS. */
 html,
 body,
 #stage {
@@ -19,99 +8,15 @@ body,
   overflow: hidden;
   background: transparent;
 }
-#stage {
-  --em: clamp(10px, 3.4vmin, 30px); /* the countdown's text size: it grows with the source */
-  --room: calc(var(--em) * 5.2); /* its height and the gap above it */
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-.pic {
-  flex: none;
-  width: 100vw;
-  height: 100vh;
+#stage > * {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  transition:
-    width 0.3s,
-    height 0.3s,
-    margin 0.3s;
   animation: in 0.35s ease-out both;
 }
-.pic.out {
+#stage > .out {
   animation: out 0.4s ease-in both;
-}
-/* With a countdown: smaller, exactly the picture's shape (--ar: points.js), so there's no gap between the two. */
-.counting > .pic {
-  width: min(100vw, calc((100vh - var(--room)) * var(--ar, 1)));
-  height: min(calc(100vh - var(--room)), calc(100vw / var(--ar, 1)));
-  margin-bottom: calc(var(--em) * 0.8);
-}
-.counting > .pic.out {
-  animation-name: out-above;
-}
-.count {
-  --on: #5fd3c8;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.7em;
-  box-sizing: border-box;
-  max-width: 100vw;
-  height: 4.4em;
-  padding: 0 1.1em 0 0.6em;
-  border: 0.07em solid rgba(95, 211, 200, 0.6);
-  border-radius: 1em;
-  background: rgba(10, 20, 20, 0.88);
-  color: #e7f1f0;
-  font:
-    800 var(--em) / 1.5 Manrope,
-    Vazirmatn,
-    sans-serif;
-  animation: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
-.count.off {
-  --on: #e0656a;
-  border-color: rgba(224, 101, 106, 0.6);
-}
-.count.out {
-  animation: out-below 0.3s ease both; /* as the picture above it grows */
-}
-.count svg {
-  flex: none;
-  width: 3.2em;
-  height: 3.2em;
-  fill: none;
-  stroke: var(--on);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.2;
-}
-.count svg > circle {
-  stroke-width: 4;
-  opacity: 0.2;
-}
-.count svg > .left {
-  opacity: 1;
-  stroke-dasharray: 1;
-  animation: empty linear both;
-}
-.count > div {
-  min-width: 0;
-  text-align: left;
-}
-.count b {
-  display: block;
-  overflow: hidden; /* a long reward's name is cut */
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.count span {
-  display: block;
-  color: var(--on);
-  font-size: 1.6em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
 }
 @keyframes in {
   from {
@@ -123,35 +28,5 @@ body,
   to {
     opacity: 0;
     transform: scale(0.9);
-  }
-}
-/* The countdown glides to the middle as the picture above it goes, and the other way around. */
-@keyframes out-above {
-  to {
-    height: 0;
-    margin: 0;
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-@keyframes out-below {
-  to {
-    margin: -2.2em 0;
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-@keyframes empty {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: 1;
   }
 }

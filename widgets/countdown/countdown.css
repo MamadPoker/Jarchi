@@ -1,0 +1,114 @@
+/* Countdown widget: transparent page, a small box in the middle for each countdown, one under another.
+   Runs in OBS's built-in Chromium: stick to well-supported CSS. */
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/assets/fonts/vazirmatn/Vazirmatn-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Manrope';
+  src: url('/assets/fonts/manrope/Manrope-Variable.ttf') format('truetype');
+  font-weight: 200 800;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(10px, 3.4vmin, 30px); /* it grows with the source */
+}
+.count {
+  --on: #5fd3c8;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.7em;
+  box-sizing: border-box;
+  max-width: 100vw;
+  height: 4.4em;
+  padding: 0 1.1em 0 0.6em;
+  border: 0.07em solid rgba(95, 211, 200, 0.6);
+  border-radius: 1em;
+  background: rgba(10, 20, 20, 0.88);
+  color: #e7f1f0;
+  font:
+    800 1em / 1.5 Manrope,
+    Vazirmatn,
+    sans-serif;
+  animation: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.count.off {
+  --on: #e0656a;
+  border-color: rgba(224, 101, 106, 0.6);
+}
+.count.out {
+  animation: out 0.3s ease both;
+}
+.count svg {
+  flex: none;
+  width: 3.2em;
+  height: 3.2em;
+  fill: none;
+  stroke: var(--on);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+.count svg > circle {
+  stroke-width: 4;
+  opacity: 0.2;
+}
+.count svg > .left {
+  opacity: 1;
+  stroke-dasharray: 1;
+  animation: empty linear both;
+}
+.count > div {
+  min-width: 0;
+  text-align: left;
+}
+.count b {
+  display: block;
+  overflow: hidden; /* a long reward's name is cut */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count span {
+  display: block;
+  color: var(--on);
+  font-size: 1.6em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.count + .count {
+  margin-top: 0.6em;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+/* It gives up its place as it goes, so one under it glides up. */
+@keyframes out {
+  to {
+    margin: -2.2em 0;
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes empty {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}
