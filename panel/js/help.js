@@ -14,7 +14,7 @@ const rich = (s) =>
     .flatMap((part, i) =>
       i % 2 // "420 × 600" stays on one line
         ? [el('code', { dir: 'ltr', textContent: part })]
-        : part.split('**').map((t, j) => (j % 2 ? el('b', { textContent: t }) : t)),
+        : part.split('**').flatMap((t, j) => (j % 2 ? el('b', {}, ...bdi(t)) : bdi(t))),
     );
 const helpText = (key) => key.split('.').reduce((o, k) => o?.[k], S.help);
 
@@ -148,7 +148,7 @@ const acceptPrivacy = () =>
     () => {},
   );
 // A language's strings: the panel's, English (always loaded) or Persian (fetched once, for an English panel).
-const stringsOf = async (lang) => (lang === S.lang ? S : lang === 'en' ? EN : (faStrings ??= await (await fetch('/i18n/fa.json')).json()));
+const stringsOf = async (lang) => (lang === S.lang ? S : lang === 'en' ? EN : (faStrings ??= await readWords('/i18n/fa.json')));
 const POINT_ICON = {
   // privacy.json's icons, one per point
   collect: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -179,7 +179,7 @@ async function renderPrivacy(lang) {
   $('#privacyTitle').textContent = !accept ? p.title : settings.privacyAccepted ? P.privacyUpdated : P.privacyPolicy;
   $('#privacyVersion').textContent = tpl(P.version, { version: fd(privacy.version, lang === 'fa') });
   $('#privacyText').replaceChildren(
-    el('p', { textContent: p.intro }),
+    el('p', {}, ...bdi(p.intro)),
     el(
       'ul',
       { className: 'privacy-points' },
@@ -191,9 +191,9 @@ async function renderPrivacy(lang) {
           el(
             'span',
             { className: 'stack' },
-            el('b', { textContent: what }),
+            el('b', {}, ...bdi(what)),
             // a point's text, or its list of lines (bullets)
-            Array.isArray(text) ? el('ul', {}, ...text.map((line) => el('li', { textContent: line }))) : el('span', { textContent: text }),
+            Array.isArray(text) ? el('ul', {}, ...text.map((line) => el('li', {}, ...bdi(line)))) : el('span', {}, ...bdi(text)),
           ),
         ),
       ),

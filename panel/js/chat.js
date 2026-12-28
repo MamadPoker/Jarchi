@@ -334,12 +334,12 @@ function lcRow(m) {
   });
   const name = el('bdi', { className: 'lc-name', textContent: m.user.name });
   if (m.user.color) name.style.setProperty('--uc', m.user.color);
-  const said = m.parts.map((p) =>
+  const said = m.parts.flatMap((p) =>
     p.t === 'emote'
       ? el('img', { className: 'lc-emote', src: lcRemote(p.src), alt: p.name, title: p.name })
       : p.t === 'cheer'
         ? el('b', { className: 'lc-cheer' }, el('img', { src: `/assets/twitch-bits/${p.gem}.gif`, alt: '' }), fmt(p.amount))
-        : p.v,
+        : bdi(p.v),
   );
   const text = m.parts.some((p) => p.t !== 'text' || p.v.trim()) && el('span', { className: 'lc-said', dir: 'auto' }, ...said);
   const li = el('li', { className: `lc-row ${m.platform}${m.action ? ' lc-action' : ''}` });
@@ -354,14 +354,7 @@ function lcRow(m) {
   // What it answers, and Twitch's sub notice, above it (on the row's side; their words read their own way: <bdi>).
   if (m.reply)
     li.append(
-      el(
-        'div',
-        { className: 'lc-reply' },
-        '↩ ',
-        el('bdi', { textContent: `@${m.reply.name}` }),
-        m.reply.text ? ': ' : '',
-        el('bdi', { textContent: m.reply.text }),
-      ),
+      el('div', { className: 'lc-reply' }, '↩ ', el('bdi', { textContent: `@${m.reply.name}` }), m.reply.text ? ': ' : '', el('bdi', {}, ...bdi(m.reply.text))),
     );
   if (m.system) li.append(el('div', { className: 'lc-system' }, el('bdi', { textContent: m.system })));
   li.append(logo, ...lcBadges(m), name, text ? ': ' : '', text || '');

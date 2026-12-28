@@ -146,7 +146,7 @@ async function renderNews(lang = newsLang) {
           el('h2', { textContent: `v${c.version}` }),
           c.ready ? el('span', { className: 'pill news-ready', textContent: P.updateInstall }) : '',
         ),
-        el('ul', {}, ...c[lang].map((s, i) => el('li', {}, newsIcon(c.types?.[i], P), el('span', { textContent: s })))),
+        el('ul', {}, ...c[lang].map((s, i) => el('li', {}, newsIcon(c.types?.[i], P), el('span', {}, ...bdi(s))))),
       ),
     ),
   );
