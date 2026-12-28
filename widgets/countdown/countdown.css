@@ -1,4 +1,5 @@
-/* Countdown widget: transparent page, a small box in the middle for each countdown, one under another.
+/* Countdown widget: transparent page, a small box in the middle for each countdown, one under another. Jarchi's
+   own colors for every action, the panel's dark ones: a teal card and ring, the icon and the time in gold.
    Runs in OBS's built-in Chromium: stick to well-supported CSS. */
 @font-face {
   font-family: 'Vazirmatn';
@@ -25,7 +26,6 @@ body {
   font-size: clamp(10px, 3.4vmin, 30px); /* it grows with the source */
 }
 .count {
-  --on: #5fd3c8;
   display: flex;
   flex: none;
   align-items: center;
@@ -34,19 +34,16 @@ body {
   max-width: 100vw;
   height: 4.4em;
   padding: 0 1.1em 0 0.6em;
-  border: 0.07em solid rgba(95, 211, 200, 0.6);
+  border: 0.07em solid rgba(95, 211, 200, 0.45);
   border-radius: 1em;
-  background: rgba(10, 20, 20, 0.88);
+  background: linear-gradient(135deg, rgba(16, 30, 30, 0.94), rgba(20, 39, 38, 0.94));
+  box-shadow: 0 0.6em 1.7em rgba(0, 0, 0, 0.4);
   color: #e7f1f0;
   font:
     800 1em / 1.5 Manrope,
     Vazirmatn,
     sans-serif;
   animation: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
-.count.off {
-  --on: #e0656a;
-  border-color: rgba(224, 101, 106, 0.6);
 }
 .count.out {
   animation: out 0.3s ease both;
@@ -56,14 +53,15 @@ body {
   width: 3.2em;
   height: 3.2em;
   fill: none;
-  stroke: var(--on);
+  stroke: #d6a83e;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2.2;
 }
 .count svg > circle {
+  stroke: #5fd3c8;
   stroke-width: 4;
-  opacity: 0.2;
+  opacity: 0.18;
 }
 .count svg > .left {
   opacity: 1;
@@ -82,7 +80,7 @@ body {
 }
 .count span {
   display: block;
-  color: var(--on);
+  color: #d6a83e;
   font-size: 1.6em;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;

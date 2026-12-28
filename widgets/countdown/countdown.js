@@ -13,10 +13,10 @@ const boxes = new Map(); // by the redemption's id: { end() }
 // { id, text, action (connectors/obs.js Action), left (ms) }. It also goes by itself at 0:00, so none ever stays when Jarchi is gone.
 function start({ id, text, action, left }) {
   const kind = ['input', 'filter', 'source'].find((k) => action[k] !== undefined) ?? 'scene',
-    off = kind === 'input' ? action.on : action.on === false, // muted, hidden or turned off: red, its icon crossed
+    off = kind === 'input' ? action.on : action.on === false, // muted, hidden or turned off: its icon is crossed
     until = Date.now() + left;
   const box = Object.assign(document.createElement('div'), {
-    className: `count${off ? ' off' : ''}`,
+    className: 'count',
     // Fixed shapes only: the text goes in below.
     innerHTML: `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle class="left" cx="22" cy="22" r="19" pathLength="1" transform="rotate(-90 22 22)"/>
       <g transform="translate(13 13) scale(.75)">${ICONS[kind]}${off ? '<path d="M3 3l18 18"/>' : ''}</g></svg><div><b dir="auto"></b><span></span></div>`,
