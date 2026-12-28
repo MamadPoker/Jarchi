@@ -584,7 +584,6 @@
     "rwActDoMute": "Mute {name}",
     "rwActDoUnmute": "Unmute {name}",
     "rwActDoPress": "Press {name}",
-    "rwActMuteHint": "If it was already like that before Jarchi connected to OBS, Jarchi can't know, and it still switches at the end.",
     "rwActHotkeyHint": "Jarchi presses it once. A hotkey can't go back by itself.",
     "rwActOff": "OBS not connected",
     "rwActOffWhy": "OBS isn't connected, so this reward can't do its OBS action now. Its GIF and sound still play.",

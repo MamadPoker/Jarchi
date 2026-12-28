@@ -28,6 +28,7 @@ const REQUESTS = Object.freeze([
   'GetSourceFilterList',
   'SetSourceFilterEnabled',
   'GetInputList', // the mic and the other sound devices, which are in no scene: only inputsOf() sees the answer
+  'GetInputMute', // only whether one input is muted
   'SetInputMute', // mutes or unmutes one input, and can't do anything else
   'GetHotkeyList',
   'TriggerHotkeyByName', // only the ones mayPress() lets through
@@ -100,12 +101,6 @@ let state = 'off';
 /** @type {Lists} */
 const NOTHING = { scenes: [], sources: [], filters: [], inputs: [], hotkeys: [] };
 let lists = NOTHING;
-/**
- * Which inputs are muted, by name: only those somebody muted or unmuted since Jarchi connected. OBS tells it when it changes, and
- * no request on the list asks for it.
- * @type {Map<string, boolean>}
- */
-const muted = new Map();
 /** @type {WebSocket | null} */
 let ws = null;
 /** @type {NodeJS.Timeout | undefined} */
@@ -170,7 +165,6 @@ function open() {
 }
 function heard({ op, d }) {
   if (op === 0) {
-    muted.clear(); // changed while nobody listened, maybe
     const auth = d.authentication;
     if (auth && !password) {
       close();
@@ -189,11 +183,6 @@ function heard({ op, d }) {
   } else if (op === 5) {
     const { eventType, eventData } = d;
     const [what, now] = Object.hasOwn(CHANGES, eventType) ? CHANGES[eventType](eventData) : [];
-    if (eventType === 'InputMuteStateChanged') muted.set(eventData.inputName, now);
-    // The name goes to another input, or to none. A scene collection has its own inputs, and OBS says nothing of them while it loads.
-    if (eventType === 'InputNameChanged') muted.set(eventData.inputName, muted.get(eventData.oldInputName)).delete(eventData.oldInputName);
-    if (eventType === 'InputCreated' || eventType === 'InputRemoved') muted.delete(eventData.inputName);
-    if (eventType === 'CurrentSceneCollectionChanging') muted.clear();
     if (what && turning && JSON.stringify(what) === JSON.stringify(turning.what) && now !== turning.want) turning.leave();
     // One made, removed or renamed, or another scene collection.
     if (/(Created|Removed|NameChanged|ListChanged|CollectionChanged)$/.test(eventType)) {
@@ -324,9 +313,8 @@ async function changeOf({ scene, source, item, filter, input, on }) {
     return {
       what: ['mute', input],
       want: on,
-      // ponytail: not known yet counts as the other one, so a mic muted before Jarchi connected is unmuted at the end. GetInputMute would tell, if it's ever allowed.
-      now: async () => muted.get(input) ?? !on,
-      set: (inputMuted) => request('SetInputMute', { inputName: input, inputMuted }).then(() => muted.set(input, inputMuted)),
+      now: () => request('GetInputMute', { inputName: input }).then((d) => d.inputMuted),
+      set: (inputMuted) => request('SetInputMute', { inputName: input, inputMuted }),
     };
   if (filter !== undefined)
     return {

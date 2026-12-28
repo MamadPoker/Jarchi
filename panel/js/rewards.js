@@ -539,7 +539,7 @@ function rewardAction(was, changed) {
     }
     backBox.hidden = !k || k === 'hotkey';
     hint.hidden = !k;
-    hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : k === 'input' ? `${P.rwBackHint} ${P.rwActMuteHint}` : P.rwBackHint;
+    hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : P.rwBackHint;
   }
   draw();
   const box = el(
