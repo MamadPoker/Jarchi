@@ -76,6 +76,7 @@ async function redeem(code) {
   if (r.status === 429) throw failed(429, 'rate');
   if (!r.ok) throw failed(400, ['bad_code', 'update'].includes(b.error) ? b.error : 'failed');
   if (!ID.test(b.id) || !(await download(b.id).catch(() => false))) throw failed(502, 'failed');
+  await sync(); // the code may unlock more: the other styles of the same design
   events.emit('change');
   const { name, widget } = mine.get(b.id);
   return { id: b.id, name, widget };

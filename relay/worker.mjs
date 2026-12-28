@@ -1193,7 +1193,10 @@ const codeRowOf = (r) => ({
   revokedAt: r.revoked_at,
   forInstall: r.for_install,
 });
-const MINE_DESIGN = 'EXISTS (SELECT 1 FROM design_codes c WHERE c.design_id = d.id AND c.install_id = ?1)';
+// This install's designs: those it redeemed a code for, and the others of the same pack (a design in a few styles: each is
+// a design whose data has the same "pack"), so one code unlocks them all. No pack: only itself (NULL = NULL isn't true).
+const MINE_DESIGN = `EXISTS (SELECT 1 FROM design_codes c JOIN designs o ON o.id = c.design_id WHERE c.install_id = ?1
+AND (o.id = d.id OR json_extract(o.data, '$.pack') = json_extract(d.data, '$.pack')))`;
 // The widgets an install takes designs for, as a JSON list for json_each (always chat), and a design's widget among them.
 const widgetsOf = (req) => JSON.stringify(['chat', ...(req.headers.get('x-jarchi-designs') ?? '').split(',').map((w) => w.trim())]);
 const TAKES = (n) => `d.widget IN (SELECT value FROM json_each(?${n}))`;
