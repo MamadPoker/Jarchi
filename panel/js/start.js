@@ -1,6 +1,6 @@
 (async () => {
   EN = await (await fetch('/i18n/en.json')).json();
-  S = FA ? (faStrings = await (await fetch('/i18n/fa.json')).json()) : EN;
+  S = FA ? (faStrings = await readWords('/i18n/fa.json')) : EN;
   try {
     [
       settings,

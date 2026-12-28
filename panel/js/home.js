@@ -395,8 +395,8 @@ function teamShow(i, opened) {
   $('#teamBody').replaceChildren(
     x,
     svgIn('team-icon', icon),
-    el('h2', { id: 'teamTitle', textContent: m.title[lang], dir: 'auto' }),
-    el('p', { className: 'team-text', textContent: m.body[lang], dir: 'auto' }),
+    el('h2', { id: 'teamTitle', dir: 'auto' }, ...bdi(m.title[lang])),
+    el('p', { className: 'team-text', dir: 'auto' }, ...bdi(m.body[lang])),
     code,
     use,
     link,

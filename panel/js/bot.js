@@ -46,7 +46,7 @@ const botWhyText = (why) => (S.panel.botWhy[why] ?? S.errors.bot_failed).replace
 // One chat line, as Kick shows it: TheJarchi's name, then the message (with the sample names, and this channel's
 // battle page for the link; a chat command's own, js/commands.js).
 const botLine = (text, values = { ...BOT_SAMPLE, link: `https://battle.jarchi.app/${botSt.channel}` }) =>
-  el('p', { className: 'bot-line', dir: 'ltr' }, el('b', { textContent: 'TheJarchi' }), ': ', el('span', { dir: 'auto', textContent: tpl(text, values) }));
+  el('p', { className: 'bot-line', dir: 'ltr' }, el('b', { textContent: 'TheJarchi' }), ': ', el('span', { dir: 'auto' }, ...bdi(tpl(text, values))));
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
 // An insert button's word: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
 const botPhText = (type, name) => (type.startsWith('tip') && S.panel.botPh[`tip_${name}`]) || S.panel.botPh[name];

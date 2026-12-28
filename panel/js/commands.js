@@ -139,7 +139,7 @@ function cmdRow(c) {
       'div',
       { className: 'cmd-mid' },
       el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${c.name}` }),
-      el('p', { className: 'cmd-text', dir: 'auto', title: c.text, textContent: c.text }),
+      el('p', { className: 'cmd-text', dir: 'auto', title: isolate(c.text) }, ...bdi(c.text)),
       el(
         'div',
         { className: 'cmd-chips' },

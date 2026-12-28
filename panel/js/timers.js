@@ -57,7 +57,7 @@ function timerRow(t) {
         el('bdi', { textContent: t.name }),
         el('small', { textContent: ` · ${n === 1 ? P.botTimerOne : tpl(P.botTimerCount, { n: fd(n) })}` }),
       ),
-      el('p', { className: 'cmd-text', dir: 'auto', title: t.messages.map((m) => m.text).join('\n'), textContent: t.messages[0].text }),
+      el('p', { className: 'cmd-text', dir: 'auto', title: isolate(t.messages.map((m) => m.text).join('\n')) }, ...bdi(t.messages[0].text)),
       el(
         'div',
         { className: 'cmd-chips' },

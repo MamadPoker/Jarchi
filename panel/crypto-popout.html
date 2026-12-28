@@ -75,6 +75,7 @@
       <p id="popNote" class="crypto-empty" hidden></p>
       <ol id="list" class="donations"></ol>
     </main>
+    <script src="js/bidi.js"></script>
     <script>
       const remember = {
         get: (k) => {
@@ -141,7 +142,7 @@
                 'div',
                 { className: 'don-msg', dir: 'auto' },
                 d.private ? el('span', { className: 'don-private', textContent: `🔒 ${S.panel.cryptoPrivate}` }) : '',
-                d.message,
+                ...bdi(d.message),
               )
             : '',
         );
@@ -161,7 +162,7 @@
       }
 
       (async () => {
-        S = await (await fetch(`/i18n/${FA ? 'fa' : 'en'}.json`)).json();
+        S = await readWords(`/i18n/${FA ? 'fa' : 'en'}.json`);
         document.title = `Jarchi · ${S.panel.cryptoTitle}`;
         $('#popTitle').textContent = S.panel.cryptoTitle;
         const app = window.jarchiApp,

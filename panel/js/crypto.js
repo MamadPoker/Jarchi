@@ -196,7 +196,7 @@ function donationRow(d) {
           'div',
           { className: 'don-msg', dir: 'auto' },
           d.private ? el('span', { className: 'don-private', textContent: `🔒 ${S.panel.cryptoPrivate}` }) : '',
-          d.message,
+          ...bdi(d.message),
         )
       : '',
     el(
@@ -374,7 +374,7 @@ function wireCrypto() {
     f.category.value = 'crypto';
     $('#ticketCats').onchange(); // its hint
     f.subject.value = S.panel.cryptoLockSubject;
-    f.message.value = tpl(S.panel.cryptoLockMessage, { channel: pay.channel });
+    f.message.value = plain(tpl(S.panel.cryptoLockMessage, { channel: pay.channel }));
   };
   addEventListener('focus', () => view === 'donations' && loadCrypto()); // back from the browser: the request sent, the wallets set
   wireCryptoAlerts();

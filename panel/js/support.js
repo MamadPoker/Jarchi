@@ -184,7 +184,7 @@ function renderThread() {
         'li',
         { className: `msg ${m.author === 'user' ? 'me' : 'them'}` },
         el('small', { className: 'who', textContent: m.author === 'user' ? S.panel.ticketYou : S.panel.ticketAdmin }),
-        m.text ? el('p', { textContent: m.text, dir: 'auto' }) : '',
+        m.text ? el('p', { dir: 'auto' }, ...bdi(m.text)) : '',
         m.images.length
           ? el(
               'span',
