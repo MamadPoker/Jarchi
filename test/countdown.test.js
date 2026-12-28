@@ -32,14 +32,19 @@ test('countdown link: what the queue sends is what shows, one under another', (t
   const mute = { id: '1', text: '<b>Voice ban</b>', action: { input: 'Mic/Aux', on: true, back: 90 }, left: 90_000 },
     scene = { id: '2', text: 'Break', action: { scene: 'BRB', back: 10 }, left: 7000 };
   heard.countdowns([mute]);
-  assert.deepEqual(shown(), [['count off', '<b>Voice ban</b>', '1:30']]);
+  assert.deepEqual(shown(), [['count', '<b>Voice ban</b>', '1:30']]);
   assert.ok(!boxes[0].innerHTML.includes('Voice'), 'the text is never markup');
   t.mock.timers.tick(2000);
   heard.countdowns([{ ...mute, left: 88_000 }, scene]);
   assert.deepEqual(shown(), [
-    ['count off', '<b>Voice ban</b>', '1:28'],
+    ['count', '<b>Voice ban</b>', '1:28'],
     ['count', 'Break', '0:07'],
   ]);
+  assert.deepEqual(
+    boxes.map((x) => x.innerHTML.includes('M3 3l18 18')),
+    [true, false],
+    'only the mute has a crossed icon',
+  );
   assert.equal(boxes[1].querySelector('.left').style.animationDelay, '-3000ms', 'its ring starts where it is by now');
 
   heard.countdowns([scene]); // the mic is back
