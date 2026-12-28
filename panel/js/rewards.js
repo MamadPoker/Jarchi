@@ -27,6 +27,7 @@ const RW_ICONS = {
   scene: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   source: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   filter: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  input: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   hotkey: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>',
   wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   you: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
@@ -105,7 +106,16 @@ function renderObs() {
   $('#obsCard').classList.toggle('on', on);
   $('#obsTitle').textContent = on ? P.obsOn : state === 'connecting' ? P.obsConnecting : state === 'waiting' ? P.obsWaiting : P.obsLink;
   $('#obsSays').textContent = on
-    ? [tpl(P.obsHas, { scenes: many(obs.scenes), sources: many(obs.sources), filters: many(obs.filters), hotkeys: many(obs.hotkeys) }), saved ? P.obsSaved : '']
+    ? [
+        tpl(P.obsHas, {
+          scenes: many(obs.scenes),
+          sources: many(obs.sources),
+          filters: many(obs.filters),
+          inputs: many(obs.inputs),
+          hotkeys: many(obs.hotkeys),
+        }),
+        saved ? P.obsSaved : '',
+      ]
         .filter(Boolean)
         .join(' · ')
     : { off: P.obsText, waiting: P.obsWaitingText, password: P.obsBadPassword }[state];
@@ -125,8 +135,8 @@ function connectObs() {
 }
 // A reward's OBS action (connectors/obs.js Action): its kind, and its name in OBS. A hotkey's is made for programs
 // (OBSBasic.SaveReplayBuffer): said in words, unless somebody named it.
-const RW_KINDS = ['scene', 'source', 'filter', 'hotkey'];
-const rwKind = (to) => (to.hotkey ? 'hotkey' : to.filter ? 'filter' : to.source ? 'source' : 'scene');
+const RW_KINDS = ['scene', 'source', 'filter', 'input', 'hotkey'];
+const rwKind = (to) => (to.hotkey ? 'hotkey' : to.input ? 'input' : to.filter ? 'filter' : to.source ? 'source' : 'scene');
 const rwName = (to) => {
   const name = to[rwKind(to)];
   if (!to.hotkey || name.includes(' ')) return name;
@@ -136,13 +146,22 @@ const rwName = (to) => {
     .replace(/[._-]+/g, ' ')
     .replace(/^./, (c) => c.toUpperCase());
 };
-const rwSame = (a, b) => a.scene === b.scene && a.source === b.source && a.filter === b.filter && a.hotkey === b.hotkey;
+const rwSame = (a, b) => a.scene === b.scene && a.source === b.source && a.filter === b.filter && a.input === b.input && a.hotkey === b.hotkey;
 // All of what's in OBS now, as actions.
-const rwAll = () => (obs ? [...obs.scenes.map((scene) => ({ scene })), ...obs.sources, ...obs.filters, ...obs.hotkeys] : []);
-// In words: "Show Webcam", "Press Mute (Mic/Aux)".
+const rwAll = () =>
+  obs
+    ? [
+        ...obs.scenes.map((scene) => ({ scene })),
+        ...obs.sources,
+        ...obs.filters,
+        ...obs.inputs.map((input) => ({ input })),
+        ...obs.hotkeys.map((hotkey) => ({ hotkey })),
+      ]
+    : [];
+// In words: "Show Webcam".
 const rwDoes = (to) => {
-  const how = { scene: 'Scene', source: to.on ? 'Show' : 'Hide', filter: to.on ? 'On' : 'Off', hotkey: 'Press' }[rwKind(to)];
-  return tpl(S.panel[`rwActDo${how}`], { name: to.hotkey && to.source ? `${rwName(to)} (${to.source})` : rwName(to) });
+  const how = { scene: 'Scene', source: to.on ? 'Show' : 'Hide', filter: to.on ? 'On' : 'Off', input: to.on ? 'Mute' : 'Unmute', hotkey: 'Press' }[rwKind(to)];
+  return tpl(S.panel[`rwActDo${how}`], { name: rwName(to) });
 };
 // Why it wouldn't work now: 'rwActOff' (OBS isn't connected), 'rwActGone' (OBS has no such thing), or ''.
 const rwActBad = (to) => {
@@ -355,8 +374,8 @@ function rwStart(text) {
     m = /^(?:(\d{1,4}):(?=[0-5]?\d$))?(\d{0,5})$/.exec(t);
   return m && Number(m[1] ?? 0) * 60 + Number(m[2]);
 }
-// The editor's "OBS action": one thing picked from all that's in OBS (its scenes, sources, filters and hotkeys, with a search
-// box), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it won't work.
+// The editor's "OBS action": one thing picked from all that's in OBS (its scenes, sources, filters, mics and hotkeys, with a
+// search box), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it won't work.
 // changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
 function rewardAction(was, changed) {
   const P = S.panel;
@@ -366,12 +385,13 @@ function rewardAction(was, changed) {
   const kind = () => picked && rwKind(picked);
   const value = () => {
     if (!picked) return null;
-    const { scene, source, item, filter, hotkey } = picked;
+    const { scene, source, item, filter, input, hotkey } = picked;
     return {
       scene: { scene, back },
       source: { scene, source, item, on, back },
       filter: { source, filter, on, back },
-      hotkey: { hotkey, ...(source && { source }) },
+      input: { input, on, back },
+      hotkey: { hotkey },
     }[kind()];
   };
 
@@ -379,7 +399,7 @@ function rewardAction(was, changed) {
   const icon = (name) => el('span', { className: 'rw-icon', innerHTML: rwSvg(name) }),
     text = (name, where) =>
       el('span', { className: 'rw-what' }, el('b', { dir: 'auto', textContent: name }), where ? el('small', { dir: 'auto', textContent: where }) : ''),
-    whereOf = (to) => (rwKind(to) === 'source' ? to.scene : (to.source ?? ''));
+    whereOf = (to) => (to.filter ? to.source : to.source ? to.scene : '');
   const pick = el('button', { className: 'rw-pick', ariaExpanded: 'false', onclick: () => open(list.hidden) }),
     remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${P.rwObsAction}`, onclick: () => choose(null) }),
     find = el('input', { type: 'search', placeholder: P.rwActFind, ariaLabel: P.rwActFind, oninput: () => drawList() }),
@@ -446,7 +466,8 @@ function rewardAction(was, changed) {
   const connect = el('p', { className: 'lk-sub', textContent: P.rwActConnect }),
     bad = el('p', { className: 'q-notice' }),
     hint = el('p', { className: 'lk-sub rw-hint' });
-  // Show or hide, turn on or off.
+  // Show or hide, turn on or off, mute or unmute.
+  const words = { source: [P.rwActShow, P.rwActHide], filter: [P.rwActOnFilter, P.rwActOffFilter], input: [P.rwActMute, P.rwActUnmute] };
   const does = [true, false].map((yes) => {
     const says = el('span');
     const radio = el('input', { type: 'radio', name: 'rw-does', onchange: () => ((on = yes), draw()) });
@@ -511,14 +532,14 @@ function rewardAction(was, changed) {
     connect.hidden = obs?.state === 'connected' || !!picked;
     bad.hidden = !rwActBad(value());
     bad.textContent = rwActWhy(value());
-    doesBox.hidden = k !== 'source' && k !== 'filter';
+    doesBox.hidden = !words[k];
     for (const { yes, says, radio } of does) {
       radio.checked = on === yes;
-      says.textContent = k === 'filter' ? (yes ? P.rwActOnFilter : P.rwActOffFilter) : yes ? P.rwActShow : P.rwActHide;
+      says.textContent = words[k]?.[yes ? 0 : 1] ?? '';
     }
     backBox.hidden = !k || k === 'hotkey';
     hint.hidden = !k;
-    hint.textContent = k === 'hotkey' ? (picked.hotkey === 'libobs.mute' ? P.rwActMuteHint : P.rwActHotkeyHint) : back === 0 ? P.rwBackOffHint : P.rwBackHint;
+    hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : k === 'input' ? `${P.rwBackHint} ${P.rwActMuteHint}` : P.rwBackHint;
   }
   draw();
   const box = el(

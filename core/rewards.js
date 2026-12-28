@@ -11,7 +11,7 @@
 // its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
 // that waits or was refunded. The sound can also be a SoundCloud track's link, played by SoundCloud's own player from the
 // second the streamer picked (Song). Never YouTube's: its rules don't allow the sound of a video without its picture.
-// It can also do one thing in OBS (a scene, a source, a filter or a hotkey), with or without something to show (Show.obs,
+// It can also do one thing in OBS (a scene, a source, a filter, a mic or a hotkey), with or without something to show (Show.obs,
 // connectors/obs.js turn()).
 // The page's main switch (saved.off): off, all of Jarchi's own are paused, as if it was closed, and nothing plays on stream.
 const fs = require('node:fs');
@@ -636,11 +636,12 @@ function cleanAction(b) {
   };
   if (b.hotkey !== undefined) {
     if (!obs.mayPress(b.hotkey)) throw fail('bad_request');
-    return { hotkey: name(b.hotkey), ...(b.source !== undefined && { source: name(b.source) }) };
+    return { hotkey: name(b.hotkey) };
   }
   const { item, on, back } = b;
   let action;
-  if (b.filter !== undefined) action = { source: name(b.source), filter: name(b.filter), on };
+  if (b.input !== undefined) action = { input: name(b.input), on };
+  else if (b.filter !== undefined) action = { source: name(b.source), filter: name(b.filter), on };
   else if (b.source !== undefined) action = { scene: name(b.scene), source: name(b.source), item, on };
   else action = { scene: name(b.scene) };
   if ('on' in action && typeof on !== 'boolean') throw fail('bad_request');
