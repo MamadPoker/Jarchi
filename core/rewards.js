@@ -636,7 +636,7 @@ function cleanAction(b) {
   };
   if (b.hotkey !== undefined) {
     if (!obs.mayPress(b.hotkey)) throw fail('bad_request');
-    return { hotkey: name(b.hotkey) };
+    return { hotkey: name(b.hotkey), ...(b.source !== undefined && { source: name(b.source) }) };
   }
   const { item, on, back } = b;
   let action;

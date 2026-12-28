@@ -569,6 +569,8 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
     [{ filter: 'Gray', on: true, back: 10 }, 'bad_request'],
     [{ source: 'Webcam', filter: 'Gray', on: 'yes', back: 10 }, 'bad_request'],
     [{ source: 'Webcam', filter: 'Gray', on: true }, 'reward_back'],
+    [{ hotkey: 'libobs.mute', source: '' }, 'bad_request'],
+    [{ hotkey: 'OBSBasic.StopStreaming', source: 'Mic/Aux' }, 'bad_request'],
     // Never kept, so never asked for either.
     ...['OBSBasic.StartStreaming', 'OBSBasic.StopRecording', 'obs-multi-rtmp.stop_all', '', null, 5, 'x'.repeat(501)].map((hotkey) => [
       { hotkey },
@@ -581,6 +583,7 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
     { scene: 'Game', source: 'Webcam', item: 2, on: false, back: 0 },
     { source: 'Webcam', filter: 'Gray', on: true, back: 10 },
     { hotkey: 'MediaSource.Restart' },
+    { hotkey: 'libobs.mute', source: 'Mic/Aux' },
   ]) {
     set({ ...action, requestType: 'StopStream', contextName: 'x', settings: {} });
     assert.deepEqual(saved().shows.Hydrate.obs, action);
