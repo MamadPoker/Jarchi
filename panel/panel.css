@@ -3572,12 +3572,12 @@ main {
   align-items: center;
   gap: 8px;
 }
-.rw-bar .filters button {
+:is(.rw-bar, .rw-picker) .filters button {
   gap: 6px;
   padding: 6px 12px;
   background: var(--card);
 }
-.rw-bar .filters button[aria-pressed='true'] {
+:is(.rw-bar, .rw-picker) .filters button[aria-pressed='true'] {
   border-color: var(--teal);
   background: var(--main-soft);
   color: var(--text);
@@ -3586,7 +3586,7 @@ main {
   width: 14px;
   height: 14px;
 }
-.rw-bar b {
+:is(.rw-bar, .rw-kinds) b {
   padding: 0 6px;
   border-radius: 99px;
   background: var(--bg);
@@ -3729,23 +3729,27 @@ main {
   width: 11px;
   height: 11px;
 }
-/* The editor's Kick and Twitch ticks */
+/* The editor's Kick and Twitch ticks, side by side */
 .rw-where {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 .rw-where label {
   display: flex;
+  flex: 1;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
+  background: var(--card2);
+  font-weight: 600;
   cursor: pointer;
 }
 .rw-where label:has(:checked) {
   border-color: var(--teal);
+  background: var(--main-soft);
 }
 /* The reward's color on its platform */
 .rw-tile {
@@ -3822,120 +3826,229 @@ main {
 .rw-now + .q-notice {
   margin-top: 12px;
 }
-/* The editor's "On stream" part, and its Preview (the widget itself) */
-.rw-stream {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr); /* a long file or song name is cut, it doesn't widen the editor */
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid var(--border);
+/* The editor: a wide window, as high on every tab so nothing jumps. Its header (the color, the name typed right there), the tabs,
+   the open tab, which scrolls, and the buttons. The window's own buttons (--tb) are never over it. */
+.rw-dialog {
+  width: min(860px, calc(100vw - 32px));
+  max-width: none;
+  height: 720px;
+  max-height: calc(100vh - 2 * max(var(--tb), 16px));
+  padding: 0;
+  overflow: hidden;
+}
+.rw-dialog[open] {
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); /* a long name is cut, it doesn't widen the window */
+  gap: 0;
+}
+.rw-dialog .timer-chips input[type='number'] {
+  width: 88px; /* the word Custom fits */
+}
+.rw-dialog .lk-sub {
+  margin: 0;
+}
+.rw-dialog .lk-sub.rw-hint {
+  margin-top: 8px;
+}
+.rw-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px 12px;
+}
+.rw-top .rw-tile {
+  width: 46px;
+  height: 46px;
   border-radius: 12px;
 }
-.rw-stream .lk-sub {
-  margin: 4px 0 0;
+.rw-top .rw-tile svg {
+  width: 22px;
+  height: 22px;
 }
-.rw-stream .file {
-  grid-template-columns: minmax(0, 1fr);
-}
-.rw-stream .fname {
-  min-width: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-/* Its OBS action, under a line: what's picked, and the list to pick from */
-.rw-action {
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-.rw-action > .lk-l {
-  margin-top: 0;
-}
-.rw-action .q-notice,
-.rw-action > div:has(> .timer-chips) {
-  margin-top: 12px;
-}
-.rw-picked {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.rw-pick,
-.rw-options button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  text-align: start;
-}
-.rw-pick {
-  flex: 1;
-  padding: 8px 12px;
-  background: var(--bg);
-}
-.rw-pick::after {
-  content: '▾';
-  margin-inline-start: auto;
-  color: var(--muted);
-}
-.rw-what {
+.rw-name {
   display: grid;
+  flex: 1;
+  gap: 3px;
   min-width: 0;
 }
-.rw-what > * {
-  overflow: hidden; /* a long name is cut */
+.rw-name h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rw-what b {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.rw-what small {
-  color: var(--muted);
-  font-size: 11.5px;
-}
-.rw-picker {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.rw-picker[hidden] {
-  display: none;
-}
-.rw-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.rw-options h4 {
-  margin: 8px 0 2px;
-  color: var(--muted);
+.rw-name small {
   font-size: 12px;
 }
-.rw-options h4:first-child {
-  margin-top: 0;
-}
-.rw-options button {
-  padding: 6px 8px;
-  border-color: transparent;
+.rw-dialog .rw-name input {
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px dashed var(--border-hi);
+  border-radius: 0;
+  outline: none;
   background: none;
+  font-size: 18px;
+  font-weight: 700;
 }
-.rw-options button:hover {
-  background: var(--hover);
+.rw-name :is(input, h2) {
+  text-align: left;
 }
-.rw-options button[aria-pressed='true'] {
+[dir='rtl'] .rw-name :is(input, h2) {
+  text-align: right; /* beside the color, whatever language the name is in */
+}
+.rw-dialog .rw-name input:focus {
+  border-bottom: 1px solid var(--focus);
+}
+.rw-dialog .tabs {
+  padding-inline: 14px;
+}
+/* Something is set in that tab */
+.rw-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+.rw-body {
+  padding: 18px;
+  overflow-y: auto;
+}
+.rw-body .pane {
+  gap: 18px 14px;
+  margin: 0;
+}
+.rw-body .pane > :only-child {
+  grid-column: 1 / -1;
+}
+.rw-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+}
+.rw-foot .bot-why {
+  flex-basis: 100%;
+}
+.rw-foot .bot-why:empty {
+  display: none;
+}
+/* A setting with its words on one side: Accept automatically, Show for */
+.rw-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card2);
+}
+.rw-line > :first-child {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 2px;
+}
+.rw-line b {
+  font-size: 14px;
+}
+.rw-line small {
+  font-size: 12.5px;
+}
+.rw-line .switch span {
+  background: var(--card);
+}
+.rw-line .switch input:checked + span {
+  background: var(--gold);
+}
+.rw-stream,
+.rw-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long file or song name is cut */
+  gap: 14px;
+}
+/* The GIF's and the sound's boxes: dashed while empty, then a small preview of what's in it */
+.rw-drops {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.rw-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 190px;
+  padding: 16px;
+  border: 1.5px dashed var(--border-hi);
+  border-radius: 14px;
+  background: var(--card2);
+  text-align: center;
+}
+.rw-drop.set {
+  border-style: solid;
   border-color: var(--teal);
-  background: var(--main-soft);
+}
+.rw-drop > .rw-icon {
+  padding: 11px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.rw-drop > .rw-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.rw-drop small {
+  font-size: 12px;
+}
+.rw-drop .row {
+  justify-content: center;
+  width: 100%;
+}
+.rw-drop.set :is(.upload, .link, .link-row, .rw-drop-hint),
+.rw-drop:not(.set) :is(.remove, .rw-file) {
+  display: none;
+}
+.rw-drop:has(.rw-look:not([hidden])) > .rw-icon {
+  display: none;
+}
+.rw-look > * {
+  display: block;
+  max-width: 100%;
+  height: 110px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.rw-file {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rw-file .fname {
+  min-width: 0;
+}
+.rw-drop .field {
+  width: 100%;
+  text-align: start;
+}
+.rw-drop .q-notice {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  text-align: start;
 }
 .rw-start {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px 10px;
 }
 .rw-start[hidden] {
@@ -3950,12 +4063,110 @@ main {
   text-align: center;
 }
 .rw-preview {
-  width: 100%;
+  width: min(100%, 480px);
   aspect-ratio: 16 / 9;
   border: 0;
   border-radius: 10px;
   background: var(--preview-dark);
   color-scheme: light; /* the widget's scheme, or Chrome paints the iframe opaque white */
+}
+/* The OBS action: if OBS is there, a kind at a time with its search box and cards, then what's picked */
+.rw-obs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rw-obs .dot.on {
+  background: var(--ok);
+}
+.rw-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.rw-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  gap: 6px;
+  max-height: 176px;
+  padding: 2px; /* the focused card's outline */
+  overflow-y: auto;
+}
+.rw-options button {
+  min-width: 0;
+  padding: 7px 10px;
+  text-align: start;
+}
+.rw-options button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+.rw-what {
+  display: grid;
+  min-width: 0;
+}
+.rw-what > * {
+  justify-self: start; /* on the page's side, whatever language the name is in */
+  max-width: 100%;
+  overflow: hidden; /* a long name is cut */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rw-what b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.rw-what small {
+  font-size: 11.5px;
+}
+.rw-picked {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--gold-soft);
+}
+.rw-picked-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rw-does {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rw-does .rw-icon {
+  color: var(--gold-text);
+}
+.rw-does .rw-icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* A narrow window: all of its width, and one thing under another */
+@media (max-width: 700px) {
+  .rw-dialog {
+    width: 100%;
+    border-inline-width: 0;
+    border-radius: 0;
+  }
+  .rw-body .pane,
+  .rw-drops {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rw-drop {
+    min-height: 0;
+  }
+  .rw-dialog .tabs button {
+    padding-inline: 10px;
+  }
 }
 .pill.gold {
   border-color: var(--gold-line);

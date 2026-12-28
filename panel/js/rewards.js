@@ -374,15 +374,16 @@ function rwStart(text) {
     m = /^(?:(\d{1,4}):(?=[0-5]?\d$))?(\d{0,5})$/.exec(t);
   return m && Number(m[1] ?? 0) * 60 + Number(m[2]);
 }
-// The editor's "OBS action": one thing picked from all that's in OBS (its scenes, sources, filters, mics and hotkeys, with a
-// search box), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it won't work.
-// changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
+// The editor's "OBS action" tab: one thing picked from all that's in OBS (its scenes, sources, filters, mics and hotkeys, as
+// cards, one kind at a time), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it
+// won't work. changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
 function rewardAction(was, changed) {
   const P = S.panel;
   let picked = was ?? null, // an Action, without `on` and `back`: they're these
     on = was?.on ?? true,
     back = was?.back ?? 10;
   const kind = () => picked && rwKind(picked);
+  let chosen = kind() ?? 'scene'; // the kind whose cards are there
   const value = () => {
     if (!picked) return null;
     const { scene, source, item, filter, input, hotkey } = picked;
@@ -395,77 +396,91 @@ function rewardAction(was, changed) {
     }[kind()];
   };
 
-  // The picker: a button with what's picked, and under it, once pressed, the search box and the list.
+  // The picker: a button for each kind, the search box, and that kind's cards.
   const icon = (name) => el('span', { className: 'rw-icon', innerHTML: rwSvg(name) }),
     text = (name, where) =>
-      el('span', { className: 'rw-what' }, el('b', { dir: 'auto', textContent: name }), where ? el('small', { dir: 'auto', textContent: where }) : ''),
+      el(
+        'span',
+        { className: 'rw-what' },
+        el('b', { dir: 'auto', textContent: name }),
+        where ? el('small', { textContent: tpl(P.rwActIn, { name: where }) }) : '',
+      ),
     whereOf = (to) => (to.filter ? to.source : to.source ? to.scene : '');
-  const pick = el('button', { className: 'rw-pick', ariaExpanded: 'false', onclick: () => open(list.hidden) }),
-    remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${P.rwObsAction}`, onclick: () => choose(null) }),
-    find = el('input', { type: 'search', placeholder: P.rwActFind, ariaLabel: P.rwActFind, oninput: () => drawList() }),
-    options = el('div', { className: 'rw-options' }),
-    list = el('div', { className: 'rw-picker', hidden: true }, find, options);
-  function open(yes) {
-    list.hidden = !yes;
-    pick.ariaExpanded = String(yes);
-    if (!yes) return;
-    find.value = '';
-    drawList();
-    find.focus();
-    $('[aria-pressed="true"]', options)?.scrollIntoView({ block: 'nearest' });
-  }
-  list.onkeydown = (e) => {
-    if (e.key !== 'Escape') return;
+  const find = el('input', { type: 'search', placeholder: P.rwActFind, ariaLabel: P.rwActFind, oninput: () => drawCards() }),
+    kinds = RW_KINDS.map((k) => {
+      const count = el('b');
+      const button = el('button', { onclick: () => ((chosen = k), drawCards()) }, icon(k), P.rwActKinds[k], count);
+      return { k, count, button };
+    }),
+    cards = el('div', { className: 'rw-options' }),
+    about = el('p', { className: 'lk-sub', textContent: P.rwActHotkeys }),
+    nothing = el('p', { className: 'lk-sub', textContent: P.rwActNothing }),
+    picker = el(
+      'div',
+      { className: 'rw-picker' },
+      el('div', { className: 'filters rw-kinds', role: 'group', ariaLabel: P.rwObsAction }, ...kinds.map((x) => x.button)),
+      find,
+      about,
+      cards,
+      nothing,
+    );
+  find.onkeydown = (e) => {
+    if (e.key !== 'Escape' || !find.value) return;
     e.preventDefault(); // or the whole editor closes
-    open(false);
-    pick.focus();
+    find.value = '';
+    drawCards();
   };
   function choose(to) {
     if (to && (!picked || !rwSame(to, picked))) on = true;
     picked = to;
-    open(false);
     draw();
     changed();
-    pick.focus();
+    if (!to) find.focus(); // the button pressed is gone
   }
-  function drawList() {
+  // A search looks in every kind: the counts are what it found, and a kind without any gives way to the first that has some
+  // (until the search is cleared).
+  // The cards are made again only when there are others: the one that's focused stays.
+  let drawn = '',
+    made = []; // { to, button }
+  function drawCards() {
     const wanted = find.value.trim().toLowerCase(),
+      all = rwAll(),
       seen = new Map(); // the same source twice in a scene: "Webcam", "Webcam (2)"
-    const rows = rwAll().map((to) => {
-      const id = JSON.stringify([to.scene, rwName(to)]),
-        nth = to.item === undefined ? 1 : (seen.get(id) ?? 0) + 1;
-      seen.set(id, nth);
-      return { to, name: nth > 1 ? `${rwName(to)} (${fd(nth)})` : rwName(to), where: whereOf(to) };
-    });
-    const found = rows.filter(({ name, where }) => `${name} ${where}`.toLowerCase().includes(wanted));
-    options.replaceChildren(
-      ...RW_KINDS.flatMap((k) => {
-        const some = found.filter(({ to }) => rwKind(to) === k);
-        if (!some.length) return [];
-        return [
-          el('h4', { textContent: P.rwActKinds[k] }),
-          k === 'hotkey' ? el('small', { textContent: P.rwActHotkeys }) : '',
-          ...some.map(({ to, name, where }) =>
-            el(
-              'button',
-              {
-                ariaPressed: String(!!picked && rwSame(to, picked) && (to.item === undefined || to.item === picked.item)),
-                title: to.hotkey ?? '',
-                onclick: () => choose(to),
-              },
-              icon(k),
-              text(name, where),
-            ),
-          ),
-        ];
-      }),
-      found.length ? '' : el('p', { className: 'lk-sub', textContent: P.rwActNothing }),
-    );
+    const found = all
+      .map((to) => {
+        const id = JSON.stringify([to.scene, rwName(to)]),
+          nth = to.item === undefined ? 1 : (seen.get(id) ?? 0) + 1;
+        seen.set(id, nth);
+        return { to, name: nth > 1 ? `${rwName(to)} (${fd(nth)})` : rwName(to), where: whereOf(to) };
+      })
+      .filter(({ name, where }) => `${name} ${where}`.toLowerCase().includes(wanted));
+    const of = (k) => found.filter(({ to }) => rwKind(to) === k);
+    const shown = [chosen, ...RW_KINDS].find((k) => of(k).length) ?? chosen;
+    for (const { k, count, button } of kinds) {
+      count.textContent = fd(of(k).length);
+      button.disabled = !of(k).length;
+      button.ariaPressed = String(k === shown);
+    }
+    about.hidden = shown !== 'hotkey';
+    nothing.hidden = found.length > 0;
+    const now = JSON.stringify([shown, wanted, all]);
+    if (now !== drawn) {
+      drawn = now;
+      made = of(shown).map(({ to, name, where }) => ({
+        to,
+        button: el('button', { title: to.hotkey ?? '', onclick: () => choose(to) }, icon(shown), text(name, where)),
+      }));
+      cards.replaceChildren(...made.map((x) => x.button));
+    }
+    for (const { to, button } of made) button.ariaPressed = String(!!picked && rwSame(to, picked) && (to.item === undefined || to.item === picked.item));
   }
 
-  const connect = el('p', { className: 'lk-sub', textContent: P.rwActConnect }),
+  const dot = el('span', { className: 'dot' }),
+    state = el('span'),
+    connect = el('p', { className: 'cmd-empty', textContent: P.rwActConnect }),
+    none = el('p', { className: 'lk-sub', textContent: P.rwActPick }),
     bad = el('p', { className: 'q-notice' }),
-    hint = el('p', { className: 'lk-sub rw-hint' });
+    hint = el('p', { className: 'lk-sub' });
   // Show or hide, turn on or off, mute or unmute.
   const words = { source: [P.rwActShow, P.rwActHide], filter: [P.rwActOnFilter, P.rwActOffFilter], input: [P.rwActMute, P.rwActUnmute] };
   const does = [true, false].map((yes) => {
@@ -473,12 +488,7 @@ function rewardAction(was, changed) {
     const radio = el('input', { type: 'radio', name: 'rw-does', onchange: () => ((on = yes), draw()) });
     return { yes, says, radio, box: el('label', {}, radio, says) };
   });
-  const doesBox = el(
-    'div',
-    {},
-    el('span', { className: 'lk-l', textContent: P.rwActWhat }),
-    el('div', { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwActWhat }, ...does.map((d) => d.box)),
-  );
+  const doesBox = el('div', { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwActWhat }, ...does.map((d) => d.box));
   const other = !RW_BACKS.includes(back);
   const own = el('input', {
     type: 'number',
@@ -521,49 +531,49 @@ function rewardAction(was, changed) {
       el('small', { textContent: P.rwShowSec }),
     ),
   );
+  // What's picked, in a box of its own: in words ("Show Webcam"), what happens to it, when it goes back, and Clear.
+  const what = el('div', { className: 'rw-does' }),
+    clear = el('button', {
+      className: 'ghost small-btn',
+      textContent: P.rwActClear,
+      ariaLabel: `${P.rwActClear}: ${P.rwObsAction}`,
+      onclick: () => choose(null),
+    }),
+    pickedBox = el('div', { className: 'rw-picked' }, el('div', { className: 'rw-picked-top' }, what, doesBox, clear), backBox, hint);
   function draw() {
-    const k = kind();
-    pick.replaceChildren(...(picked ? [icon(k), text(rwName(picked), whereOf(picked))] : [text(P.rwActPick)]));
-    pick.classList.toggle('on', !!picked);
-    pick.disabled = !rwAll().length;
-    if (pick.disabled) open(false);
-    if (!list.hidden) drawList();
-    remove.hidden = !picked;
-    connect.hidden = obs?.state === 'connected' || !!picked;
+    const k = kind(),
+      now = obs?.state;
+    drawCards();
+    dot.classList.toggle('on', now === 'connected');
+    state.textContent = { connected: P.obsOn, connecting: P.obsConnecting, waiting: P.obsWaiting }[now] ?? P.rwActOff;
+    connect.hidden = now === 'connected';
+    picker.hidden = !rwAll().length;
+    none.hidden = !!picked || picker.hidden;
     bad.hidden = !rwActBad(value());
     bad.textContent = rwActWhy(value());
+    pickedBox.hidden = !picked;
+    if (!picked) return;
+    what.replaceChildren(icon(k), text(rwDoes(value()), whereOf(picked)));
     doesBox.hidden = !words[k];
     for (const { yes, says, radio } of does) {
       radio.checked = on === yes;
       says.textContent = words[k]?.[yes ? 0 : 1] ?? '';
     }
-    backBox.hidden = !k || k === 'hotkey';
-    hint.hidden = !k;
+    backBox.hidden = k === 'hotkey';
     hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : P.rwBackHint;
   }
   draw();
-  const box = el(
-    'div',
-    { className: 'rw-action' },
-    el('span', { className: 'lk-l', textContent: P.rwObsAction }),
-    el('div', { className: 'rw-picked' }, pick, remove),
-    list,
-    connect,
-    bad,
-    doesBox,
-    backBox,
-    hint,
-  );
+  const box = el('div', { className: 'rw-action' }, el('p', { className: 'rw-obs', role: 'status' }, dot, state), connect, picker, none, bad, pickedBox);
   return { box, value, own, draw };
 }
-// The editor's "On stream": a picture, GIF or video, and a sound with its volume, all optional, and how long they're on
-// (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's picked (a link's too), so
-// Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a SoundCloud link instead
-// (a song): nothing is downloaded, and "Start at" picks the second it plays from. An old YouTube link is only named, with a
-// note: it counts as no sound, so Save leaves it out.
-// Under them, the OBS action (rewardAction()): Preview never touches OBS.
-// busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
-// seconds' box), startAt (Start at's), back (the OBS action's), stop() }
+// The editor's "On stream" tab: a picture, GIF or video, and a sound with its volume, each in a box to drop a file on, both
+// optional, and how long they're on (Auto: both to the end; Custom: the seconds typed). A file is on this PC as soon as it's
+// picked (a link's too), so Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a
+// SoundCloud link instead (a song): nothing is downloaded, and "Start at" picks the second it plays from. An old YouTube link is
+// only named, with a note: it counts as no sound, so Save leaves it out. The other tab is the OBS action (rewardAction()):
+// Preview never touches OBS.
+// busy(true / false): a file is on its way. -> { stream, obs (each tab's { box, dot }: the dot says something is set there),
+// value() (what core/rewards.js keeps, null: nothing), typed (the seconds' box), startAt (Start at's), back (the OBS action's), stop() }
 function rewardStream(r, busy) {
   const P = S.panel,
     show = { image: r?.show?.media ?? null, sound: r?.show?.sound ?? null };
@@ -605,13 +615,13 @@ function rewardStream(r, busy) {
       ariaLabel: `${P.rwShowFor}: ${P.rwShowSec}`,
     }),
     unit = el('small', { textContent: P.rwShowSec }), // not a span: those are chips here
-    how = el('p', { className: 'lk-sub rw-hint' });
+    how = el('small');
   const [auto, custom] = [!was, !!was].map((checked) => el('input', { type: 'radio', name: 'rw-show', checked }));
   const seconds = () => (auto.checked ? 0 : Number(typed.value) || null);
   const length = el(
     'div',
-    {},
-    el('span', { className: 'lk-l', textContent: P.rwShowFor }),
+    { className: 'rw-line' },
+    el('div', {}, el('b', { textContent: P.rwShowFor }), how),
     el(
       'div',
       { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwShowFor },
@@ -620,7 +630,6 @@ function rewardStream(r, busy) {
       typed,
       unit,
     ),
-    how,
   );
   const plays = () => !!(show.image || sound());
   const action = rewardAction(r?.show?.obs, () => draw());
@@ -637,6 +646,7 @@ function rewardStream(r, busy) {
     ev.alone = show.image ? lasts() : 0;
     frame.onload = () => frame.contentWindow.postMessage({ show: ev }, location.origin);
     frame.src = '/widgets/points/?preview'; // loaded again each time: the one before stops
+    frame.scrollIntoView({ block: 'nearest' });
   };
 
   // Preview says if the song played: the warning comes or goes, and Save keeps it.
@@ -647,10 +657,15 @@ function rewardStream(r, busy) {
   };
   window.addEventListener('message', heard);
 
+  const dot = () => el('span', { className: 'rw-dot', role: 'img', ariaLabel: P.rwSet, title: P.rwSet });
   const draws = [action.draw],
+    streamDot = dot(),
+    obsDot = dot(),
     sceneGif = el('p', { className: 'lk-sub', textContent: P.rwSceneGif });
   const draw = () => {
     draws.forEach((f) => f());
+    streamDot.hidden = !show.image && !show.sound;
+    obsDot.hidden = !action.value();
     loud.hidden = !sound();
     typed.hidden = unit.hidden = auto.checked;
     how.textContent = custom.checked ? P.rwShowCustomHint : isSong() ? P.rwShowAutoSong : P.rwShowAutoHint;
@@ -667,20 +682,48 @@ function rewardStream(r, busy) {
     typed.focus();
     typed.select(); // typing takes the place of what's there
   };
-  const file = (kind, label, hint) => {
+  // A box for a file: empty, Upload and Paste a link (or a file dropped on it, taken as an uploaded one); set, what's in it and
+  // Remove. more: what else is there once it's set.
+  const file = (kind, icon, label, hint, ...more) => {
     const name = el('span', { className: 'fname', dir: 'auto' }),
-      remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${label}` });
+      long = el('small', { dir: 'ltr' }),
+      look = el('div', { className: 'rw-look' }),
+      input = el('input', { type: 'file', hidden: true, accept: ACCEPT[kind] });
     const row = el(
       'div',
-      { className: 'file' },
-      el('div', { className: 'timer-line' }, el('span', { className: 'lk-l', textContent: label }), name),
-      el('div', { className: 'row' }, el('button', { className: 'upload', textContent: P.upload, ariaLabel: `${P.upload}: ${label}` }), remove),
-      el('small', { textContent: hint }),
-      el('input', { type: 'file', hidden: true, accept: ACCEPT[kind] }),
+      { className: 'rw-drop', role: 'group', ariaLabel: label },
+      el('span', { className: 'rw-icon', innerHTML: rwSvg(icon) }),
+      el('b', { textContent: label }),
+      el('small', { className: 'rw-drop-hint', textContent: hint }),
+      look,
+      el('div', { className: 'rw-file' }, name, long),
+      ...more,
+      el(
+        'div',
+        { className: 'row' },
+        el('button', { className: 'upload small-btn', textContent: P.upload, ariaLabel: `${P.upload}: ${label}` }),
+        el('button', { className: 'ghost remove small-btn', textContent: P.remove, ariaLabel: `${P.remove}: ${label}` }),
+      ),
+      input,
     );
+    row.ondragover = (e) => e.preventDefault();
+    row.ondrop = (e) => {
+      e.preventDefault(); // or the browser opens the file, in place of the panel
+      input.files = e.dataTransfer.files;
+      input.onchange();
+    };
+    let looked; // the file that's in the small preview: drawn again, a video would start over
     draws.push(() => {
-      name.textContent = show[kind]?.name ?? '';
-      remove.hidden = !show[kind];
+      const got = show[kind],
+        ms = kind === 'sound' && got ? (got.secs ? got.secs * 1000 : got.ms) : 0;
+      row.classList.toggle('set', !!got);
+      name.textContent = got?.name ?? '';
+      long.textContent = ms ? fd(btClock(Math.max(1, Math.round(ms / 1000)))) : '';
+      look.hidden = kind === 'sound' || !got;
+      if (look.hidden || got.file === looked) return;
+      looked = got.file;
+      const src = `/uploads/${encodeURIComponent(got.file)}`;
+      look.replaceChildren(isVideo(got.file) ? el('video', { src, muted: true, loop: true, autoplay: true, playsInline: true }) : el('img', { src, alt: '' }));
     });
     wireFile(
       row,
@@ -709,31 +752,26 @@ function rewardStream(r, busy) {
   const box = el(
     'div',
     { className: 'rw-stream' },
-    el('div', {}, el('span', { className: 'lk-l', textContent: P.rwStream }), el('p', { className: 'lk-sub', textContent: P.rwStreamHint })),
-    file('image', P.rwMedia, P.rwMediaHint),
-    file('sound', P.rwSound, P.rwSoundHint),
-    bad,
-    from,
-    loud,
+    el('p', { className: 'lk-sub', textContent: P.rwStreamHint }),
+    el('div', { className: 'rw-drops' }, file('image', 'gif', P.rwMedia, P.rwMediaHint), file('sound', 'sound', P.rwSound, P.rwSoundHint, bad, from, loud)),
     length,
     el('div', {}, play),
     frame,
-    action.box,
-    sceneGif,
   );
+  action.box.append(sceneGif);
   draw();
   rwEditorDraw = draw;
   const stop = () => {
     rwEditorDraw = null;
     window.removeEventListener('message', heard);
-    frame.remove();
+    box.remove(); // Preview and a video in its box stop
   };
-  return { box, value, typed, startAt, back: action.own, stop };
+  return { stream: { box, dot: streamDot }, obs: { box: action.box, dot: obsDot }, value, typed, startAt, back: action.own, stop };
 }
 
-// The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick or Twitch: only "On stream"
-// can be changed, its name and points are just shown. When one platform says no at Save, the other has the reward all the same:
-// the editor stays open on it, with why, and that tick off.
+// The editor, made anew each time it opens: a reward (Edit) or none (a new one). Its name is in the header, the rest in tabs.
+// One made on Kick or Twitch: only "On stream" and "OBS action" can be changed, its name and points are just shown. When one
+// platform says no at Save, the other has the reward all the same: the editor stays open on it, with why, and that tick off.
 function rewardEditor(r) {
   const P = S.panel,
     there = r && !r.mine ? r.where[0] : '',
@@ -747,9 +785,8 @@ function rewardEditor(r) {
     value: r?.title ?? '',
     placeholder: P.rwNameHint,
     ariaLabel: P.botTimerName,
-    disabled: !!there,
   });
-  const cost = el('input', { type: 'number', min: 1, step: 1, value: r?.cost ?? 500, ariaLabel: P.rwCost, disabled: !!there });
+  const cost = el('input', { type: 'number', min: 1, step: 1, value: r?.cost ?? 500, ariaLabel: P.rwCost });
 
   // Where it is: a tick for each platform that's connected. A new one starts with all of them.
   const ticks = rwPlaces().map((p) => ({ p, box: el('input', { type: 'checkbox' }) })),
@@ -827,7 +864,7 @@ function rewardEditor(r) {
       gotRewards(st);
       if (st.failed?.length) {
         r = st.rewards.find((x) => x.id === st.id);
-        heading.textContent = r.title;
+        heading.textContent = P.rwEdit;
         del.hidden = false;
         place();
         err.textContent = st.failed.map(rwError).join(' ');
@@ -837,7 +874,7 @@ function rewardEditor(r) {
       }
     } catch (e) {
       err.textContent = rwError(e);
-      const at = {
+      const field = {
         reward_title: name,
         reward_title_twitch: name,
         reward_cost: cost,
@@ -846,12 +883,16 @@ function rewardEditor(r) {
         reward_seconds: stream.typed,
         song_start: stream.startAt,
         reward_back: stream.back,
-      };
-      at[e.code]?.focus();
+      }[e.code];
+      const tab = field?.closest('.pane')?.dataset.tab;
+      if (tab) showTab(tab); // it can be in another one
+      field?.focus();
     }
     save.disabled = false;
   };
-  const heading = el('h2', { id: 'rewardTitle', dir: 'auto', textContent: r?.title ?? P.rwNew });
+  const heading = there
+    ? el('h2', { id: 'rewardTitle', dir: 'auto', title: r.title, textContent: r.title })
+    : el('small', { id: 'rewardTitle', textContent: r ? P.rwEdit : P.rwNew });
   const del = el('button', { className: 'danger', textContent: P.botCmdDelete, hidden: !r || !!there });
   twoClick(del, del, 'botCmdDelete', 'botCmdSure', () => {
     del.disabled = true;
@@ -860,9 +901,10 @@ function rewardEditor(r) {
       (e) => ((err.textContent = rwError(e)), (del.disabled = false)),
     );
   });
+  const costBox = el('div', {}, title(P.rwCost), cost);
   const waitBox = el(
     'div',
-    {},
+    { className: 'wide' },
     title(P.rwWait),
     el(
       'div',
@@ -875,9 +917,9 @@ function rewardEditor(r) {
   );
   const autoBox = el(
     'div',
-    {},
-    el('div', { className: 'timer-line' }, title(P.rwAutoSwitch), el('label', { className: 'switch' }, auto, el('span'))),
-    el('p', { className: 'lk-sub rw-hint', textContent: P.rwAutoHint }),
+    { className: 'rw-line wide' },
+    el('div', {}, el('b', { textContent: P.rwAutoSwitch }), el('small', { textContent: P.rwAutoHint })),
+    el('label', { className: 'switch' }, auto, el('span')),
   );
   const whereBox = el(
     'div',
@@ -890,26 +932,50 @@ function rewardEditor(r) {
     ),
     goes,
   );
+
+  const tile = el('span', { className: 'rw-tile', innerHTML: rwSvg('star') });
+  if (r?.color) tile.style.setProperty('--rw', r.color);
+  const parts = [
+    ...(there ? [] : [{ key: 'basics', icon: 'wait', words: P.rwBasics, kids: [costBox, whereBox, waitBox, autoBox] }]),
+    { key: 'stream', icon: 'play', words: P.rwStream, kids: [stream.stream.box], dot: stream.stream.dot },
+    { key: 'obs', icon: 'scene', words: P.rwObsAction, kids: [stream.obs.box], dot: stream.obs.dot },
+  ];
+  const tabs = parts.map(({ key, icon, words, dot }) => {
+    const b = el('button', { id: `tab-rw-${key}`, role: 'tab', innerHTML: rwSvg(icon) }, el('span', { textContent: words }), dot ?? '');
+    b.dataset.tab = key;
+    b.setAttribute('aria-controls', `pane-rw-${key}`);
+    return b;
+  });
+  const panes = parts.map(({ key, kids }) => {
+    const p = el('div', { id: `pane-rw-${key}`, className: 'pane', role: 'tabpanel' }, ...kids);
+    p.dataset.tab = key;
+    p.setAttribute('aria-labelledby', `tab-rw-${key}`);
+    return p;
+  });
   d.replaceChildren(
     el(
       'div',
-      { className: 'timer-top' },
-      heading,
+      { className: 'rw-top' },
+      tile,
+      el(
+        'div',
+        { className: 'rw-name' },
+        ...(there
+          ? [
+              heading,
+              el('div', { className: 'rw-meta' }, rwMarks([there]), el('span', { className: 'rw-cost', textContent: tpl(P.rwPoints, { n: fmt(r.cost) }) })),
+              el('small', { textContent: tpl(P.rwOnlyThere, { platform: rwPlatform(there) }) }),
+            ]
+          : [name, heading]),
+      ),
       el('button', { className: 'timer-x', textContent: '×', ariaLabel: P.botTimerClose, onclick: () => d.close() }),
     ),
-    el('div', {}, title(P.botTimerName), name),
-    el(
-      'div',
-      {},
-      title(P.rwCost),
-      cost,
-      there ? el('p', { className: 'lk-sub rw-hint', textContent: tpl(P.rwOnlyThere, { platform: rwPlatform(there) }) }) : '',
-    ),
-    ...(there ? [] : [whereBox, waitBox, autoBox]),
-    stream.box,
-    err,
-    el('div', { className: 'profile-actions' }, del, el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }), save),
+    el('div', { className: 'tabs', role: 'tablist', ariaLabel: P.rwEdit }, ...tabs),
+    el('div', { className: 'rw-body' }, ...panes),
+    el('div', { className: 'rw-foot' }, err, del, el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }), save),
   );
+  const showTab = wireTabs(d, 'jarchi.rewardTab', () => $('.rw-options [aria-pressed="true"]', d)?.scrollIntoView({ block: 'nearest' }));
+  showTab(parts[0].key); // always from the first one, not the one it was left on
   if (!d.open) d.showModal();
   if (!there) name.focus();
 }
