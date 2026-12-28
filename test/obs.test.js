@@ -615,6 +615,71 @@ test('OBS: the mic, in no scene: its filters, and Mute, which goes back only if 
   assert.deepEqual([muted(), sent().length], [[false, false], before]);
 });
 
+test("rewards queue: a countdown from when it's done in OBS until it's put back, however that comes", async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  fake.muted['Mic/Aux'] = false;
+  fake.now = 'Game';
+  await connect(obs);
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await soon();
+  };
+  /** @type {any} */
+  let told = null; // what the overlay shows
+  const onCount = (c) => (told = c);
+  rewardQueue.events.on('count', onCount);
+  const now = () => told && [told.id, told.text, told.left];
+  const mic = { input: 'Mic/Aux', on: true, back: 30 };
+  const push = async (id, action, ms = 0) => {
+    rewardQueue.push({ id, title: 'Voice ban', media: null, sound: null, ms, obs: action });
+    await tick(0);
+  };
+
+  await push('plain', mic);
+  assert.deepEqual([fake.muted['Mic/Aux'], now(), rewardQueue.counting()], [true, null, null], 'off: none');
+  await tick(30_000);
+
+  // To its end; the next one waits. An overlay that opens meanwhile gets what's left.
+  await push('one', { ...mic, count: '' });
+  await push('two', { scene: 'BRB', back: 10, count: 'Break' });
+  assert.deepEqual([now(), told.action], [['one', 'Voice ban', 30_000], { ...mic, count: '' }]);
+  await tick(12_000);
+  assert.equal(rewardQueue.counting().left, 18_000);
+  await tick(18_000);
+  assert.deepEqual([fake.muted['Mic/Aux'], now(), fake.now], [false, ['two', 'Break', 10_000], 'BRB']);
+  rewardQueue.skip();
+  assert.equal(now(), null, 'Skip: at once');
+  await tick(600);
+
+  await push('mine', { ...mic, count: '' });
+  mute('Mic/Aux', false); // the streamer
+  await soon();
+  assert.equal(now(), null);
+
+  // Not done, so no countdown: already muted, renamed or removed. One that stays has none either.
+  mute('Mic/Aux', true);
+  told = 'nothing told';
+  await push('already', { ...mic, count: '' });
+  await push('gone', { ...mic, input: 'Gone mic', count: '' });
+  await push('stays', { ...mic, on: false, back: 0, count: '' });
+  assert.deepEqual([told, fake.muted['Mic/Aux']], ['nothing told', false]);
+  await tick(5000);
+
+  // OBS goes: so does the countdown. Back in time: what's left of it.
+  await push('drop', { ...mic, count: '' });
+  fake.socket.drop(1001);
+  assert.deepEqual([now(), rewardQueue.counting()], [null, null]);
+  await tick(5000);
+  assert.deepEqual([obs.status().state, now()], ['connected', ['drop', 'Voice ban', 25_000]]);
+  obs.disconnect();
+  assert.equal(now(), null);
+  told = 'nothing told';
+  await tick(25_000);
+  assert.deepEqual([told, rewardQueue.state().now], [null, null]);
+  rewardQueue.events.off('count', onCount);
+  fake.muted['Mic/Aux'] = false;
+});
+
 test('rewards queue: scenes one after another, without the overlay too; the GIF plays when OBS is not there', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   await connect(obs);

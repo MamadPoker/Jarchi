@@ -83,6 +83,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
     socket.once('pointsJoin', () => {
       socket.join('points');
       rewardQueue.join((now) => socket.emit('reward', now));
+      socket.emit('rewardCount', rewardQueue.counting());
       socket.on('rewardSong', rewardQueue.heard); // its SoundCloud song plays, or can't
       socket.once('disconnect', rewardQueue.leave);
     });
@@ -160,6 +161,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   timers.events.on('change', (list) => io.to('panel').emit('botTimers', list));
   rewardQueue.events.on('play', (r) => io.to('points').emit('reward', r));
   rewardQueue.events.on('skip', (id) => io.to('points').emit('rewardSkip', id));
+  rewardQueue.events.on('count', (c) => io.to('points').emit('rewardCount', c)); // its OBS action's countdown, null: none any more
   rewardQueue.events.on('state', (st) => io.to('panel').emit('rewardQueue', st));
   rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
   obs.events.on('change', (st) => io.to('panel').emit('obs', st)); // connected, gone, or what's in it changed

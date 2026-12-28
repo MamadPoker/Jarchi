@@ -577,16 +577,23 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
       [{ hotkey, back: 10 }, 'bad_request'],
     ]),
     ...[301, -1, 2.5, '5', null, undefined].map((back) => [{ scene: 'BRB', back }, 'reward_back']),
+    ...['x'.repeat(25), true, null, 5].map((count) => [{ scene: 'BRB', back: 10, count }, 'bad_request']),
   ])
     assert.throws(() => set(bad), { code });
   for (const action of [
     { scene: 'Game', source: 'Webcam', item: 2, on: false, back: 0 },
     { source: 'Webcam', filter: 'Gray', on: true, back: 10 },
     { input: 'Mic/Aux', on: true, back: 30 },
+    { input: 'Mic/Aux', on: true, back: 30, count: '' },
+    { scene: 'BRB', back: 5, count: 'x'.repeat(24) },
   ]) {
     set({ ...action, requestType: 'StopStream', contextName: 'x', settings: {} });
     assert.deepEqual(saved().shows.Hydrate.obs, action);
   }
+  set({ input: 'Mic/Aux', on: true, back: 30, count: ' Voice ban ' });
+  assert.equal(saved().shows.Hydrate.obs.count, 'Voice ban');
+  set({ input: 'Mic/Aux', on: true, back: 0, count: 'Voice ban' });
+  assert.deepEqual(saved().shows.Hydrate.obs, { input: 'Mic/Aux', on: true, back: 0 }, 'it stays: nothing to count down to');
   set({ scene: 'BRB', back: 300, requestType: 'StopStream' });
   assert.deepEqual(saved().shows.Hydrate, { ...base, obs: { scene: 'BRB', back: 300 } });
   redeem('Hydrate', 'mia'); // waits for its answer on Kick

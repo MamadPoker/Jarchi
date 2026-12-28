@@ -6,6 +6,8 @@
 // time counts from there. One that can't play: only the picture, for ev.alone, or nothing.
 // A reward can also do one thing in OBS (ev.obs, connectors/obs.js turn()), for a while of its own: the next one waits until
 // both are over, so no two rewards ever share the stream. One with nothing to show doesn't wait for the overlay.
+// While that action is on, the overlay can count down to when it goes back (ev.obs.count): from when it's really done in OBS
+// until it's over, however it ends. One that's skipped has no countdown.
 const { EventEmitter } = require('node:events');
 const obs = require('../connectors/obs');
 
@@ -14,10 +16,10 @@ const GRACE_MS = 3000; // the last overlay left less than this before the end: a
 const MAX_WAITING = 200;
 const SONG_WAIT_MS = 12_000; // the overlay gives a song up after 10 s: one that says nothing by now is gone
 
-const events = new EventEmitter(); // 'play' ({ id, ev, left }), 'skip' (id), 'state' (state()), 'song' (ev, did it play)
+const events = new EventEmitter(); // 'play' ({ id, ev, left }), 'skip' (id), 'state' (state()), 'song' (ev, did it play), 'count' (counting())
 /** @type {any[]} { id, type: 'reward', user, title, amount, ms (0: nothing to show, only its OBS action), and what it shows (core/rewards.js Show) } */
 const queue = [];
-/** @type {{ ev: any, started: number, mute: boolean, turn?: ReturnType<typeof obs.turn> } | null} started: 0 while its song loads; mute: the song can't play; turn: its OBS action's */
+/** @type {{ ev: any, started: number, mute: boolean, turn?: ReturnType<typeof obs.turn>, until?: number } | null} started: 0 while its song loads; mute: the song can't play; turn: its OBS action's; until: when that goes back, while it has a countdown */
 let playing = null;
 /** @type {NodeJS.Timeout | null} */
 let timer = null; // set from a reward's start until its picture has faded and its OBS action is over: the next one waits for it
@@ -33,6 +35,15 @@ function current() {
     ev = mute ? { ...playing.ev, sound: null, ms: playing.ev.alone } : playing.ev;
   return { id: ev.id, ev, left: ev.ms - (started && Date.now() - started), begun: !!started };
 }
+// The countdown that's on stream now. Not while OBS isn't connected: Jarchi can't put anything back then.
+function counting() {
+  const left = (playing?.until ?? 0) - Date.now();
+  if (left <= 0 || obs.status().state !== 'connected') return null;
+  const { id, title, obs: action } = playing.ev;
+  return { id, text: action.count || title, action, left };
+}
+const tellCount = () => events.emit('count', counting());
+obs.events.on('change', () => playing?.until && tellCount());
 // open: an overlay is, or all that wait only do something in OBS, so none has to be.
 function state() {
   const now = playing && { id: playing.ev.id, type: 'reward', user: playing.ev.user, title: playing.ev.title, amount: playing.ev.amount };
@@ -59,7 +70,20 @@ function next() {
 function begin() {
   playing.started = Date.now();
   clearTimeout(timer);
-  if (playing.ev.obs) playing.turn = obs.turn(playing.ev.obs);
+  const it = playing,
+    action = it.ev.obs;
+  if (action) {
+    it.turn = obs.turn(action, () => {
+      if (!action.back || action.count === undefined) return;
+      it.until = Date.now() + action.back * 1000;
+      tellCount();
+    });
+    it.turn.over.then(() => {
+      if (!it.until) return;
+      it.until = 0;
+      tellCount();
+    });
+  }
   timer = setTimeout(ended, shows(playing.ev) ? current().ev.ms + OUT_MS : 0);
 }
 // Once that one's OBS action is over too: at once without one.
@@ -95,6 +119,7 @@ function skip() {
     was.turn?.end();
     events.emit('skip', was.ev.id);
     playing = null;
+    tellCount();
     timer = setTimeout(() => after(was, free), OUT_MS);
     events.emit('state', state());
   }
@@ -122,4 +147,4 @@ function leave() {
   next();
 }
 
-module.exports = { push, skip, clear, join, leave, heard, state, events };
+module.exports = { push, skip, clear, join, leave, heard, state, counting, events };

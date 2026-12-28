@@ -38,6 +38,7 @@ const STILL_MS = 5000; // a picture that doesn't move, without a sound
 const LENGTH_MAX_MS = 60 * 60 * 1000; // of a file
 const SECONDS_MAX = 60;
 const BACK_MAX = 300; // seconds, before OBS is put back
+const COUNT_MAX = 24; // characters on the countdown until then
 const SONG_MS = 30_000; // the most of a song Auto plays
 const SONG_MAX = 24 * 60 * 60; // seconds, of a song
 
@@ -634,7 +635,7 @@ function cleanAction(b) {
     if (typeof v !== 'string' || !v || v.length > 500) throw fail('bad_request');
     return v;
   };
-  const { item, on, back } = b;
+  const { item, on, back, count } = b;
   let action;
   if (b.input !== undefined) action = { input: name(b.input), on };
   else if (b.filter !== undefined) action = { source: name(b.source), filter: name(b.filter), on };
@@ -643,7 +644,8 @@ function cleanAction(b) {
   if ('on' in action && typeof on !== 'boolean') throw fail('bad_request');
   if ('item' in action && !Number.isSafeInteger(item)) throw fail('bad_request');
   if (!Number.isInteger(back) || back < 0 || back > BACK_MAX) throw fail('reward_back');
-  return { ...action, back };
+  if (count !== undefined && (typeof count !== 'string' || count.trim().length > COUNT_MAX)) throw fail('bad_request');
+  return { ...action, back, ...(back > 0 && count !== undefined && { count: count.trim() }) }; // what stays has nothing to count to
 }
 // What the editor sends for "On stream": only files keepFile() wrote, or a song, and the OBS action. None of them: null.
 /** @returns {Show | null} */
