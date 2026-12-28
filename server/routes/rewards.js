@@ -7,7 +7,11 @@ const rewardQueue = require('../../core/rewardqueue');
 const obs = require('../../connectors/obs');
 
 module.exports = function register(app, { raw, received }) {
-  app.get('/api/rewards', async (req, res) => res.json(await rewards.load())); // asks Kick and Twitch again
+  // Asks Kick and Twitch again, and OBS (what's in it comes by socket): the page opened, or its window is back from one of them.
+  app.get('/api/rewards', async (req, res) => {
+    obs.read();
+    res.json(await rewards.load());
+  });
   app.post('/api/rewards/main', (req, res) => res.json(rewards.setMain(req.body?.on)));
   app.post('/api/rewards', async (req, res) => res.json(await rewards.save('', req.body)));
   app.put('/api/rewards/:id', async (req, res) => res.json(await rewards.save(req.params.id, req.body)));

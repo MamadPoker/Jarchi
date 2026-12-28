@@ -1,5 +1,6 @@
-// OBS (connectors/obs.js) against a fake one: only this PC and only the requests on its list, the password sealed and told
-// to nobody, connecting again by itself, and a reward's scene (core/rewardqueue.js): there, back, or left alone.
+// OBS (connectors/obs.js) against a fake one: only this PC, only the requests on its list and never a hotkey that starts or
+// stops something, the password sealed and told to nobody, connecting again by itself, and what a reward does there
+// (core/rewardqueue.js): done, put back, or left alone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -14,7 +15,35 @@ const PASSWORD = 'not-a-real-password';
 const FILE = path.join(dir, 'obs.json');
 
 // The fake OBS: `up` false is OBS closed. It counts everything it's sent.
-const fake = { up: true, password: PASSWORD, scenes: ['Game', 'Chatting', 'BRB'], now: 'Game', got: [], urls: [], socket: null };
+const KEY_IN_A_FILTER = 'not-a-real-stream-key'; // Source Record keeps one in its settings
+const fake = {
+  up: true,
+  password: PASSWORD,
+  scenes: ['Game', 'Chatting', 'BRB'],
+  now: 'Game',
+  got: [],
+  urls: [],
+  socket: null,
+  // Bottom first, as OBS says them. The webcam is in Game twice; Hats is a group.
+  items: {
+    Game: [
+      { id: 1, name: 'Screen', on: true },
+      { id: 2, name: 'Webcam', on: true },
+      { id: 7, name: 'Webcam', on: false },
+      { id: 3, name: 'Hats', on: true, group: true },
+    ],
+    Chatting: [{ id: 1, name: 'Webcam', on: true }],
+    Hats: [{ id: 1, name: 'Party hat', on: false }],
+  },
+  filters: {
+    Webcam: [
+      { name: 'Gray', kind: 'color_filter_v2', on: false },
+      { name: 'Record it', kind: 'source_record_filter', on: false },
+    ],
+    Game: [{ name: 'Go!', kind: 'move_action_filter', on: false }],
+  },
+  hotkeys: ['OBSBasic.StartStreaming', 'OBSBasic.Screenshot', 'libobs.mute', 'libobs.mute', 'MediaSource.Restart', 'zoom cam', 'Go!'],
+};
 const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
 globalThis.WebSocket = /** @type {any} */ (
   class {
@@ -50,6 +79,27 @@ globalThis.WebSocket = /** @type {any} */ (
         result = fake.scenes.includes(requestData.sceneName);
         if (result) go(requestData.sceneName);
       }
+      const { sceneName, sceneItemId, sourceName, filterName } = requestData ?? {},
+        isGroup = sceneName === 'Hats';
+      if (/^Get(Group)?SceneItemList$/.test(requestType)) {
+        result = !!fake.items[sceneName] && isGroup === (requestType === 'GetGroupSceneItemList');
+        if (result)
+          responseData = {
+            sceneItems: fake.items[sceneName].map((i) => ({ sceneItemId: i.id, sourceName: i.name, sceneItemEnabled: i.on, isGroup: i.group ?? null })),
+          };
+      }
+      if (requestType === 'SetSceneItemEnabled') eye(sceneName, sceneItemId, requestData.sceneItemEnabled);
+      if (requestType === 'GetSourceFilterList')
+        responseData = {
+          filters: (fake.filters[sourceName] ?? []).map((f) => ({
+            filterName: f.name,
+            filterKind: f.kind,
+            filterEnabled: f.on,
+            filterSettings: { key: KEY_IN_A_FILTER },
+          })),
+        };
+      if (requestType === 'SetSourceFilterEnabled') filter(sourceName, filterName, requestData.filterEnabled);
+      if (requestType === 'GetHotkeyList') responseData = { hotkeys: fake.hotkeys };
       queueMicrotask(() => this.say(7, { requestType, requestId, requestStatus: { result, code: result ? 100 : 600 }, responseData }));
     }
   }
@@ -58,6 +108,16 @@ globalThis.WebSocket = /** @type {any} */ (
 function go(sceneName) {
   fake.now = sceneName;
   fake.socket.say(5, { eventType: 'CurrentProgramSceneChanged', eventData: { sceneName } });
+}
+
+// A source shown or hidden, a filter turned on or off, by either of them too.
+function eye(sceneName, sceneItemId, sceneItemEnabled) {
+  fake.items[sceneName].find((i) => i.id === sceneItemId).on = sceneItemEnabled;
+  fake.socket.say(5, { eventType: 'SceneItemEnableStateChanged', eventData: { sceneName, sceneItemId, sceneItemEnabled } });
+}
+function filter(sourceName, filterName, filterEnabled) {
+  fake.filters[sourceName].find((f) => f.name === filterName).on = filterEnabled;
+  fake.socket.say(5, { eventType: 'SourceFilterEnableStateChanged', eventData: { sourceName, filterName, filterEnabled } });
 }
 
 const said = [];
@@ -69,30 +129,45 @@ function start(key) {
   return require('../connectors/obs');
 }
 const soon = async () => {
-  for (let i = 0; i < 40; i++) await Promise.resolve();
+  for (let i = 0; i < 400; i++) await Promise.resolve();
 };
 const connect = async (obs, password = PASSWORD) => {
   obs.connect({ password, port: 4455 });
   await soon();
   return obs.status();
 };
+// What the fake one has to pick from.
+const LISTS = {
+  scenes: ['Game', 'Chatting', 'BRB'],
+  sources: [
+    { scene: 'Game', source: 'Hats', item: 3 },
+    { scene: 'Game', source: 'Webcam', item: 7 },
+    { scene: 'Game', source: 'Webcam', item: 2 },
+    { scene: 'Game', source: 'Screen', item: 1 },
+    { scene: 'Chatting', source: 'Webcam', item: 1 },
+    { scene: 'Hats', source: 'Party hat', item: 1 },
+  ],
+  filters: [{ source: 'Webcam', filter: 'Gray' }],
+  hotkeys: ['OBSBasic.Screenshot', 'MediaSource.Restart', 'zoom cam'],
+};
+const NONE = { scenes: [], sources: [], filters: [], hotkeys: [] };
 let obs = start(KEY);
 const rewardQueue = require('../core/rewardqueue'); // on this same one
 
 test('OBS: only this PC, the password sealed once OBS took it, and in no answer, log or address', async () => {
-  assert.deepEqual(obs.status(), { state: 'off', port: 4455, scenes: [], saved: false });
+  assert.deepEqual(obs.status(), { state: 'off', port: 4455, ...NONE, saved: false });
   for (const bad of [undefined, {}, { password: 1, port: 4455 }, ...[0, 65536, 1.5, '4455', '4455@evil.com'].map((port) => ({ password: PASSWORD, port }))])
     assert.throws(() => obs.connect(bad), { code: 'bad_request' });
   assert.deepEqual(fake.urls, []);
 
   fake.password = 'another-fake-one';
-  assert.deepEqual(await connect(obs), { state: 'password', port: 4455, scenes: [], saved: false });
+  assert.deepEqual(await connect(obs), { state: 'password', port: 4455, ...NONE, saved: false });
   assert.ok(!fs.existsSync(FILE), 'refused: not kept');
   fake.password = PASSWORD;
-  assert.deepEqual(await connect(obs), { state: 'connected', port: 4455, scenes: ['Game', 'Chatting', 'BRB'], saved: true });
+  assert.deepEqual(await connect(obs), { state: 'connected', port: 4455, ...LISTS, saved: true });
   const { authentication, eventSubscriptions } = fake.got.find((d) => d.op === 1);
   assert.ok(authentication && !authentication.includes(PASSWORD));
-  assert.equal(eventSubscriptions, 4, 'only what happens to scenes');
+  assert.equal(eventSubscriptions, 4 | 32 | 128, 'only what happens to scenes, filters and scene items');
 
   const kept = fs.readFileSync(FILE, 'utf8');
   assert.ok(!kept.includes(PASSWORD));
@@ -119,9 +194,33 @@ test('OBS: only this PC, the password sealed once OBS took it, and in no answer,
   assert.ok(!JSON.stringify([fake.got, obs.status(), again.status()]).includes(PASSWORD));
 });
 
-test('OBS: nothing but the scene requests is ever sent', async () => {
+test("OBS: a filter's settings (a stream key can be in them) go nowhere", async () => {
+  const told = [],
+    tell = (st) => told.push(st);
+  obs.events.on('change', tell);
   await connect(obs);
-  assert.deepEqual(obs.REQUESTS, ['GetSceneList', 'GetCurrentProgramScene', 'SetCurrentProgramScene']);
+  // OBS says them on its own too, when one is changed.
+  fake.socket.say(5, { eventType: 'SourceFilterSettingsChanged', eventData: { sourceName: 'Webcam', filterSettings: { key: KEY_IN_A_FILTER } } });
+  await soon();
+  obs.events.off('change', tell);
+  assert.ok(told.length && fake.got.some((d) => d.requestType === 'GetSourceFilterList'));
+  assert.ok(!JSON.stringify([told, obs.status(), said, fs.readFileSync(FILE, 'utf8')]).includes(KEY_IN_A_FILTER));
+});
+
+test('OBS: nothing but the requests on the list is ever sent', async () => {
+  await connect(obs);
+  assert.deepEqual(obs.REQUESTS, [
+    'GetSceneList',
+    'GetCurrentProgramScene',
+    'SetCurrentProgramScene',
+    'GetSceneItemList',
+    'GetGroupSceneItemList',
+    'SetSceneItemEnabled',
+    'GetSourceFilterList',
+    'SetSourceFilterEnabled',
+    'GetHotkeyList',
+    'TriggerHotkeyByName',
+  ]);
   assert.ok(Object.isFrozen(obs.REQUESTS));
   const before = fake.got.length;
   for (const type of [
@@ -138,6 +237,13 @@ test('OBS: nothing but the scene requests is ever sent', async () => {
     'SaveReplayBuffer',
     'StartVirtualCam',
     'StopVirtualCam',
+    'ToggleRecordPause',
+    'StartOutput',
+    'GetOutputSettings',
+    'TriggerHotkeyByKeySequence',
+    'CallVendorRequest',
+    'SetSourceFilterSettings',
+    'GetInputSettings',
     'GetSceneList ',
     '',
     undefined,
@@ -146,6 +252,47 @@ test('OBS: nothing but the scene requests is ever sent', async () => {
   assert.equal(fake.got.length, before);
   const code = fs.readFileSync(path.join(__dirname, '..', 'connectors', 'obs.js'), 'utf8');
   assert.equal(code.match(/\.send\(/g).length, 1, 'one way out, with the list on it');
+});
+
+test('OBS: a hotkey that starts, stops or pauses something, or quits OBS, is never listed and never pressed', async () => {
+  await connect(obs);
+  const before = fake.got.length;
+  // As OBS 28 to 32 and its plugins name them.
+  const never = [
+    ...['StartStreaming', 'StopStreaming', 'ForceStopStreaming', 'StartRecording', 'StopRecording', 'PauseRecording', 'UnpauseRecording', 'SplitFile'],
+    ...['StartReplayBuffer', 'StopReplayBuffer', 'StartVirtualCam', 'StopVirtualCam', 'SelectScene', 'SomethingNew'],
+  ].map((name) => `OBSBasic.${name}`);
+  never.push(
+    ...['VerticalCanvasDockStartStreaming', 'VerticalCanvasDockPause', 'VerticalCanvasDockUnpause', 'VerticalCanvasDockStopBacktrack'],
+    ...['EnableAllBranchOutputsHotkey', 'EnableFilter.0b7c', 'DisableFilter.0b7c', 'EnableAllStreaming.0b7c', 'obs-multi-rtmp.start_all'],
+    ...['source_record.SplitRecording', 'start_rec', 'StartREC', 'RECStop', 'toggle vcam', 'Go live', 'Quit OBS', 'exit_obs', 'ShutdownOBS', 'Close OBS'],
+    ...['Move Action', 'Go!', 'Go! hold', 'libobs.show_scene_item.4', 'libobs.push-to-talk'], // Go! is the fake one's Move Action filter
+  );
+  for (const name of [...never, '', undefined, null, 5, ['OBSBasic.Screenshot'], { toString: () => 'OBSBasic.Screenshot' }]) {
+    assert.equal(obs.mayPress(name), false, String(name));
+    await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: name }), /may send/, String(name));
+  }
+  await assert.rejects(obs.request('TriggerHotkeyByName'), /may send/);
+  assert.equal(fake.got.length, before, 'nothing left Jarchi');
+
+  for (const name of [
+    ...['OBSBasic.Screenshot', 'OBSBasic.SaveReplayBuffer', 'ReplayBuffer.Save', 'libobs.mute', 'MediaSource.Pause', 'SlideShow.NextSlide'],
+    ...['zoom cam', 'enable_dsk_Downstream Keyer', 'streamfx blur', 'direct cut'],
+  ])
+    assert.equal(obs.mayPress(name), true, name);
+
+  // A saved reward that asks for one anyway: skipped, whatever OBS has.
+  const had = fake.hotkeys;
+  fake.hotkeys = [...never, 'libobs.mute', 'libobs.mute'];
+  await obs.read();
+  assert.deepEqual(obs.status().hotkeys, []);
+  for (const hotkey of [...never, 'libobs.mute']) await obs.turn({ hotkey }).over;
+  assert.ok(!fake.got.some((d) => d.requestType === 'TriggerHotkeyByName'));
+  // A filter that records or streams once it's on: the same.
+  await obs.turn({ source: 'Webcam', filter: 'Record it', on: true, back: 10 }).over;
+  await obs.turn({ source: 'Game', filter: 'Go!', on: true, back: 10 }).over;
+  assert.ok(!fake.got.some((d) => d.requestType === 'SetSourceFilterEnabled'));
+  fake.hotkeys = had;
 });
 
 test('OBS: closed and open again: connected by itself, one change told, not one for each try', async (t) => {
@@ -170,6 +317,7 @@ test('OBS: closed and open again: connected by itself, one change told, not one 
   // A scene renamed in OBS.
   fake.scenes = ['Game', 'Chatting', 'Break'];
   fake.socket.say(5, { eventType: 'SceneNameChanged', eventData: { oldSceneName: 'BRB', sceneName: 'Break' } });
+  t.mock.timers.tick(300);
   await soon();
   assert.deepEqual(obs.status().scenes, fake.scenes);
   fake.scenes = ['Game', 'Chatting', 'BRB'];
@@ -248,6 +396,112 @@ test("OBS: a reward's scene goes back to the one before, only if the streamer ha
   assert.equal(fake.now, 'Game');
 });
 
+test('OBS: a source or a filter is put back as it was, only if nobody else touched it; a hotkey is pressed once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await connect(obs);
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await soon();
+  };
+  const turn = async (action) => {
+    const { over, end } = obs.turn(action),
+      it = { end, done: false };
+    over.then(() => (it.done = true));
+    await soon();
+    return it;
+  };
+  const gray = () => fake.filters.Webcam[0].on,
+    eyes = () => fake.items.Game.map((i) => i.on),
+    hat = () => fake.items.Hats[0].on;
+  const seen = eyes();
+
+  // The second webcam of the same scene: only that one.
+  const big = { scene: 'Game', source: 'Webcam', item: 7, on: true, back: 10 };
+  let it = await turn(big);
+  assert.deepEqual([eyes(), it.done], [[true, true, true, true], false]);
+  go('BRB'); // the streamer's scene has nothing to do with it
+  await tick(10_000);
+  assert.deepEqual([eyes(), it.done, fake.now], [seen, true, 'BRB']);
+  go('Game');
+
+  await turn({ ...big, item: 2, on: false }); // hidden, then there again
+  assert.deepEqual(eyes(), [true, false, false, true]);
+  await tick(10_000);
+  assert.deepEqual(eyes(), seen);
+
+  it = await turn({ scene: 'Hats', source: 'Party hat', item: 1, on: true, back: 300 }); // in a group
+  assert.equal(hat(), true);
+  it.end(); // Skip
+  await soon();
+  assert.deepEqual([hat(), it.done], [false, true]);
+
+  it = await turn(big);
+  eye('Game', 7, false); // the streamer, and on again
+  eye('Game', 7, true);
+  await soon();
+  assert.ok(it.done);
+  await tick(10_000);
+  assert.deepEqual(eyes(), [true, true, true, true], 'left alone');
+  eye('Game', 7, false);
+
+  it = await turn(big);
+  eye('Game', 2, false); // another one: not its business
+  await soon();
+  assert.equal(it.done, false);
+  await tick(10_000);
+  assert.deepEqual(eyes(), [true, false, false, true]);
+  eye('Game', 2, true);
+
+  const blur = { source: 'Webcam', filter: 'Gray', on: true, back: 10 };
+  await turn(blur);
+  assert.equal(gray(), true);
+  await tick(10_000);
+  assert.equal(gray(), false);
+
+  await turn(blur);
+  fake.filters.Webcam[0].on = false; // OBS never said so
+  await tick(10_000);
+  assert.equal(gray(), false);
+
+  await turn({ ...blur, back: 0 }); // stays
+  await tick(60_000);
+  assert.equal(gray(), true);
+  assert.ok((await turn(blur)).done, 'on already: nothing to do, nothing to put back');
+  await tick(10_000);
+  assert.equal(gray(), true);
+  await turn({ ...blur, on: false });
+  assert.equal(gray(), false);
+  await tick(10_000);
+  assert.equal(gray(), true, 'off, then on as it was');
+  filter('Webcam', 'Gray', false);
+
+  // Renamed or removed: skipped.
+  for (const gone of [
+    { ...big, source: 'Old cam' },
+    { ...big, scene: 'Old scene' },
+    { ...blur, filter: 'Old filter' },
+    { ...blur, source: 'Old cam' },
+    { hotkey: 'old_hotkey' },
+  ])
+    assert.ok((await turn(gone)).done);
+  assert.deepEqual([eyes(), gray()], [seen, false]);
+
+  const pressed = () => fake.got.filter((d) => d.requestType === 'TriggerHotkeyByName').map((d) => d.requestData);
+  it = await turn({ hotkey: 'zoom cam' });
+  assert.deepEqual([pressed(), it.done], [[{ hotkeyName: 'zoom cam' }], false], "the next reward doesn't come at once");
+  await tick(5000);
+  assert.deepEqual([pressed().length, it.done], [1, true]);
+  // Two sources have it now: Jarchi can't tell which one was meant.
+  fake.hotkeys.push('zoom cam');
+  assert.ok((await turn({ hotkey: 'zoom cam' })).done);
+  assert.equal(pressed().length, 1);
+  assert.ok(!obs.status().hotkeys.includes('zoom cam'), 'and the page knows');
+  fake.hotkeys.pop();
+  obs.disconnect();
+  for (const action of [big, blur, { hotkey: 'zoom cam' }]) assert.ok((await turn(action)).done, 'OBS not connected: skipped');
+  assert.deepEqual([eyes(), gray(), pressed().length], [seen, false, 1]);
+});
+
 test('rewards queue: scenes one after another, without the overlay too; the GIF plays when OBS is not there', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   await connect(obs);
@@ -290,6 +544,19 @@ test('rewards queue: scenes one after another, without the overlay too; the GIF 
   assert.deepEqual(now(), ['next', 0, 'Chatting']);
   await tick(10_000);
   assert.equal(fake.now, 'Game', 'back to where the first one was');
+
+  // The other kinds wait for their turn as well.
+  rewardQueue.push({ id: 'gray', ms: 0, obs: { source: 'Webcam', filter: 'Gray', on: true, back: 10 } });
+  rewardQueue.push({ id: 'key', ms: 0, obs: { hotkey: 'MediaSource.Restart' } });
+  push('scene', 0, 'BRB');
+  await tick(0);
+  const keys = () => fake.got.filter((d) => d.requestData?.hotkeyName === 'MediaSource.Restart').length;
+  assert.deepEqual([now(), fake.filters.Webcam[0].on, keys()], [['gray', 2, 'Game'], true, 0]);
+  await tick(10_000);
+  assert.deepEqual([now(), fake.filters.Webcam[0].on, keys()], [['key', 1, 'Game'], false, 1]);
+  await tick(5000);
+  assert.deepEqual(now(), ['scene', 0, 'BRB']);
+  await tick(10_000);
 
   // The scene has no overlay in it (OBS closes it): the GIF plays once more when it's back, without the scene.
   push('unseen', 5000, 'BRB', 20);

@@ -4,7 +4,7 @@
 // goes on where it was, and one that ended with none open plays again when OBS is back.
 // A SoundCloud song takes a moment to load: the overlay shows nothing until it plays, and says so (heard()); the
 // time counts from there. One that can't play: only the picture, for ev.alone, or nothing.
-// A reward can also switch OBS to a scene (ev.obs, connectors/obs.js turn()), for a while of its own: the next one waits until
+// A reward can also do one thing in OBS (ev.obs, connectors/obs.js turn()), for a while of its own: the next one waits until
 // both are over, so no two rewards ever share the stream. One with nothing to show doesn't wait for the overlay.
 const { EventEmitter } = require('node:events');
 const obs = require('../connectors/obs');
@@ -15,12 +15,12 @@ const MAX_WAITING = 200;
 const SONG_WAIT_MS = 12_000; // the overlay gives a song up after 10 s: one that says nothing by now is gone
 
 const events = new EventEmitter(); // 'play' ({ id, ev, left }), 'skip' (id), 'state' (state()), 'song' (ev, did it play)
-/** @type {any[]} { id, type: 'reward', user, title, amount, ms (0: nothing to show, only a scene), and what it shows (core/rewards.js Show) } */
+/** @type {any[]} { id, type: 'reward', user, title, amount, ms (0: nothing to show, only its OBS action), and what it shows (core/rewards.js Show) } */
 const queue = [];
-/** @type {{ ev: any, started: number, mute: boolean, scene?: ReturnType<typeof obs.turn> } | null} started: 0 while its song loads; mute: the song can't play; scene: its turn on OBS's scenes */
+/** @type {{ ev: any, started: number, mute: boolean, turn?: ReturnType<typeof obs.turn> } | null} started: 0 while its song loads; mute: the song can't play; turn: its OBS action's */
 let playing = null;
 /** @type {NodeJS.Timeout | null} */
-let timer = null; // set from a reward's start until its picture has faded and its scene is over: the next one waits for it
+let timer = null; // set from a reward's start until its picture has faded and its OBS action is over: the next one waits for it
 let overlays = 0,
   goneAt = 0;
 
@@ -33,7 +33,7 @@ function current() {
     ev = mute ? { ...playing.ev, sound: null, ms: playing.ev.alone } : playing.ev;
   return { id: ev.id, ev, left: ev.ms - (started && Date.now() - started), begun: !!started };
 }
-// open: an overlay is, or all that wait only switch the scene, so none has to be.
+// open: an overlay is, or all that wait only do something in OBS, so none has to be.
 function state() {
   const now = playing && { id: playing.ev.id, type: 'reward', user: playing.ev.user, title: playing.ev.title, amount: playing.ev.amount };
   return { now, waiting: queue.length, open: overlays > 0 || (queue.length > 0 && !queue.some(shows)) };
@@ -55,15 +55,15 @@ function next() {
   }
   events.emit('state', state());
 }
-// Its time starts now, and its scene's.
+// Its time starts now, and its OBS action's.
 function begin() {
   playing.started = Date.now();
   clearTimeout(timer);
-  if (playing.ev.obs) playing.scene = obs.turn(playing.ev.obs);
+  if (playing.ev.obs) playing.turn = obs.turn(playing.ev.obs);
   timer = setTimeout(ended, shows(playing.ev) ? current().ev.ms + OUT_MS : 0);
 }
-// Once that one's scene is over too: at once without one.
-const after = (was, fn) => (was.scene ? was.scene.over.then(fn) : fn());
+// Once that one's OBS action is over too: at once without one.
+const after = (was, fn) => (was.turn ? was.turn.over.then(fn) : fn());
 // The overlay: the song of the one on now plays (ok), or can't. With two overlays open the first one's word starts the time.
 function heard(id, ok) {
   if (playing?.ev.id !== id || !isSong(playing.ev) || typeof ok !== 'boolean') return;
@@ -81,18 +81,18 @@ function ended() {
   const was = playing,
     unseen = shows(was.ev) && !overlays && Date.now() - goneAt > GRACE_MS;
   after(was, () => {
-    if (playing !== was) return; // skipped while its scene was still on
-    if (unseen) queue.unshift({ ...was.ev, obs: null }); // without its scene, which was on: one without the overlay in it would never be done
+    if (playing !== was) return; // skipped while its OBS action was still on
+    if (unseen) queue.unshift({ ...was.ev, obs: null }); // without its OBS action, which was done: a scene without the overlay in it would never let it end
     playing = null;
     free();
   });
 }
-// Its scene goes back now too.
+// What it did in OBS is put back now too.
 function skip() {
   const was = playing;
   if (was) {
     clearTimeout(timer);
-    was.scene?.end();
+    was.turn?.end();
     events.emit('skip', was.ev.id);
     playing = null;
     timer = setTimeout(() => after(was, free), OUT_MS);
@@ -101,13 +101,13 @@ function skip() {
   return state();
 }
 // The Channel points page's main switch went off, or Jarchi closes: the one on now goes, and none that waits plays. -> once
-// its scene is back
+// OBS is as it was
 async function clear() {
-  const scene = playing?.scene;
+  const turn = playing?.turn;
   queue.length = 0;
   skip();
   events.emit('state', state());
-  await scene?.over;
+  await turn?.over;
 }
 
 // An overlay connected: send it what's playing now, if enough is left to be worth showing, then go on.

@@ -3842,25 +3842,95 @@ main {
   color: var(--muted);
   font-size: 13px;
 }
-/* Its OBS action, under a line */
-.rw-scene {
+/* Its OBS action, under a line: what's picked, and the list to pick from */
+.rw-action {
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
-.rw-scene > .lk-l {
+.rw-action > .lk-l {
   margin-top: 0;
 }
-.rw-scene > label {
+.rw-action .q-notice,
+.rw-action > div:has(> .timer-chips) {
+  margin-top: 12px;
+}
+.rw-picked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rw-pick,
+.rw-options button {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  text-align: start;
 }
-.rw-scene select {
+.rw-pick {
   flex: 1;
-  min-width: 0; /* a long scene name is cut */
+  padding: 8px 12px;
+  background: var(--bg);
 }
-.rw-scene .q-notice {
-  margin-top: 10px;
+.rw-pick::after {
+  content: '▾';
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.rw-what {
+  display: grid;
+  min-width: 0;
+}
+.rw-what > * {
+  overflow: hidden; /* a long name is cut */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rw-what b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.rw-what small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.rw-picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.rw-picker[hidden] {
+  display: none;
+}
+.rw-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.rw-options h4 {
+  margin: 8px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rw-options h4:first-child {
+  margin-top: 0;
+}
+.rw-options button {
+  padding: 6px 8px;
+  border-color: transparent;
+  background: none;
+}
+.rw-options button:hover {
+  background: var(--hover);
+}
+.rw-options button[aria-pressed='true'] {
+  border-color: var(--teal);
+  background: var(--main-soft);
 }
 .rw-start {
   display: flex;

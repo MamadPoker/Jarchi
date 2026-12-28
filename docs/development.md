@@ -24,14 +24,14 @@ core/commands.js     the streamer's own chat commands (the Bot page), kept in da
 core/streaminfo.js   the Kick channel's uptime, title and category for them, changing the last two, and finding the category someone meant
 core/timers.js       timed messages (the Bot page), kept in data/timers.json: when TheJarchi posts each one (minutes live or offline, enough chat messages, one a minute at most, commands first); their variables and link checks are core/commands.js's
 core/rewards.js      the Kick and Twitch channel points rewards (the Channel points page): only the ones Jarchi made are changed, one on both platforms has a record on each with the same key; the page's main switch; their wait (Twitch's own cooldown there), paused while Jarchi is closed, missed redemptions refunded, or left for the streamer to answer (a reward with "Accept automatically" off); which are its own, their waits, what each shows on stream and the last redemptions in data/rewards.json; an accepted one with something to show goes to core/rewardqueue.js; a SoundCloud link as its sound is read here too
-core/rewardqueue.js  the channel points rewards' own queue, apart from the alerts': one after another on widgets/points, Skip, what's on now; a song's time starts when the overlay says it plays; a reward's OBS scene has its turn here (connectors/obs.js)
+core/rewardqueue.js  the channel points rewards' own queue, apart from the alerts': one after another on widgets/points, Skip, what's on now; a song's time starts when the overlay says it plays; a reward's OBS action has its turn here (connectors/obs.js)
 core/battle.js       Jarchi Battle (the Song Battle page): only its app API; its key sealed in data/battle.json like the logins; runs a live battle (bracket, chat votes, the timer), saved there with vote counts only
 core/songrequest.js  Song Request: !sr from chat (a YouTube link, or a name looked up on YouTube's results page), the queue, vote skip, mods' commands, TheJarchi's replies (posted through core/bot.js)
 core/qr.js           the Song Battle link's QR code, made here as an SVG (the link never goes to a QR service)
 core/chat.js         runs the chat connectors, adds 7TV emotes, test messages
 core/seventv.js      7TV emote sets (cached)
 core/changelog.js    a version's notes as the release text, and back (What's new)
-connectors/          Kick and Twitch chat readers (+ Twitch badge images), the Kick and Twitch accounts, and OBS on this PC (obs.js: the only requests it may be sent, its password sealed in data/obs.json, a reward's scene and back)
+connectors/          Kick and Twitch chat readers (+ Twitch badge images), the Kick and Twitch accounts, and OBS on this PC (obs.js: the only requests it may be sent and the hotkeys that are refused, its password sealed in data/obs.json, a reward's action and back)
 relay/               Jarchi's Kick relay (Cloudflare Worker): Kick's login and follow webhooks for every Jarchi
 assets/              official platform logos (platform-logos), Kick badge icons (kick-badges), Kick default profile pictures (kick-avatars), OG hats (og-hats), bundled fonts (fonts)
 widgets/<name>/      each widget is a folder, served at /widgets/<name>
