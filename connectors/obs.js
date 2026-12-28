@@ -1,8 +1,9 @@
 // OBS on this PC, through its own WebSocket (OBS 28 and newer: Tools > WebSocket Server Settings), so a channel points
 // reward can do one thing there (core/rewardqueue.js, turn()): switch the scene, show or hide a source, turn a filter on or off,
-// mute or unmute a mic, or press a hotkey. Never another PC: HOST is fixed, only the port can be changed.
-// What Jarchi may ask OBS is REQUESTS, nothing else: send() refuses the rest before it leaves, and every hotkey mayPress() doesn't
-// let through. Nothing here reads or changes the stream's settings or key, or starts, stops or pauses anything (stream,
+// or mute or unmute a mic. Never another PC: HOST is fixed, only the port can be changed.
+// What Jarchi may ask OBS is REQUESTS, nothing else: send() refuses the rest before it leaves. Hotkeys aren't on it: OBS tells
+// only a hotkey's name, so what a plugin's or a script's does can't be checked.
+// Nothing here reads or changes the stream's settings or key, or starts, stops or pauses anything (stream,
 // recording, replay buffer, virtual camera). OBS's lists of filters and inputs have their settings in them: only filtersOf() and
 // inputsOf() see that, and they keep the name, the kind and if a filter is on. Some events have them too: heard() takes names only.
 // The password is sealed in data/obs.json with the installed app's key (core/secrets.js), only once OBS took it, never written
@@ -30,8 +31,6 @@ const REQUESTS = Object.freeze([
   'GetInputList', // the mic and the other sound devices, which are in no scene: only inputsOf() sees the answer
   'GetInputMute', // only whether one input is muted
   'SetInputMute', // mutes or unmutes one input, and can't do anything else
-  'GetHotkeyList',
-  'TriggerHotkeyByName', // only the ones mayPress() lets through
 ]);
 // The only events asked for: another scene collection, and what happens to scenes, inputs, filters and scene items (obs-websocket's EventSubscription).
 const EVENTS = 2 | 4 | 8 | 32 | 128;
@@ -45,18 +44,9 @@ const ANSWER_MS = 3000;
 const STAY_MS = 5000; // what isn't put back again has this long before the next reward's turn
 const SOON_MS = 300; // changes in OBS come in bursts: the lists are read once after them
 
-// OBS tells a hotkey's name, not what it does. Of its own ones only these may be pressed, so one that a newer OBS adds is refused
-// until it's here. Saving a replay is fine: it doesn't start or stop the replay buffer.
-const OBS_HOTKEYS = [
-  ...['Transition', 'Screenshot', 'SelectedSourceScreenshot', 'SaveReplayBuffer', 'AddChapterMarker', 'ResetStats', 'EnablePreview', 'DisablePreview'],
-  ...['EnablePreviewProgram', 'DisablePreviewProgram', 'TogglePreviewProgram', 'ShowContextBar', 'HideContextBar'],
-].map((name) => `OBSBasic.${name}`);
-const SAVE_REPLAY = 'ReplayBuffer.Save'; // SaveReplayBuffer's name in older versions
-// Plugins' and scripts' hotkeys, and filters by their kind: refused when these words are in it. The last ones don't say what they start:
-// Aitum Vertical's own recording, Branch Output's streams (EnableFilter.<id>), and Move's actions, which can start any of it.
-// "Downstream" is a keyer and "StreamFX" are effects.
-const STARTS =
-  /(?<!down)stream(?!fx)|record|\brec\b|replay|broadcast|\blive\b|output|backtrack|rtmp|virtual ?cam|\bv ?cam\b|\b(quit|exit|terminate|shut ?down)\b|(close|restart) obs|vertical canvas|\b(enable|disable) filter\b|move (audio )?action/;
+// Filters that start a stream or a recording once they're on, by their kind: refused when these words are in it. Branch Output's
+// is an output, and Move's actions don't say what they start, which can be any of it. "Downstream" is a keyer and "StreamFX" are effects.
+const STARTS = /(?<!down)stream(?!fx)|record|\brec\b|replay|broadcast|\blive\b|output|backtrack|rtmp|virtual ?cam|\bv ?cam\b|move (audio )?action/;
 const starts = (name) =>
   STARTS.test(
     name
@@ -64,20 +54,8 @@ const starts = (name) =>
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' '),
   );
-// The Source and the mic part do these (as a hotkey they can't go back, and an older OBS mutes the first input it finds), and a
-// push-to-talk is let go at once.
-const NO_USE = /^libobs\.(show_scene_item|hide_scene_item|mute|unmute|push-to)/;
 // The inputs that can be muted, by their kind: a mic, a sound device or a camera.
 const DEVICES = /^(wasapi|asio|audio)_|^dshow_input$/;
-/** @type {string[]} names of the filters that start something: Move names a filter's hotkey after the filter */
-let starters = [];
-/** @param {unknown} name */
-const mayPress = (name) =>
-  typeof name === 'string' &&
-  !!name &&
-  (OBS_HOTKEYS.includes(name) ||
-    name === SAVE_REPLAY ||
-    !(name.startsWith('OBSBasic.') || NO_USE.test(name) || starts(name) || starters.some((filter) => name.startsWith(filter))));
 
 const events = new EventEmitter(); // 'change': status()
 /** @type {{ on?: boolean, port?: number, password?: string }} password: sealed */
@@ -93,13 +71,13 @@ let state = 'off';
 /**
  * The one thing a reward does in OBS: { scene, back } goes to it; { scene, source, item, on, back } shows (on) or hides a source of
  * a scene (or of a group), item telling two of the same name apart; { source, filter, on, back } turns a filter on or off;
- * { input, on, back } mutes (on) or unmutes a mic; { hotkey } presses it. back: after how many seconds it's put back as it was (0: never).
- * @typedef {{ scene?: string, source?: string, item?: number, filter?: string, input?: string, hotkey?: string, on?: boolean, back?: number }} Action
+ * { input, on, back } mutes (on) or unmutes a mic. back: after how many seconds it's put back as it was (0: never).
+ * @typedef {{ scene?: string, source?: string, item?: number, filter?: string, input?: string, on?: boolean, back?: number }} Action
  * What there is to pick from, in OBS's order; all empty until OBS told all of it.
- * @typedef {{ scenes: string[], sources: { scene: string, source: string, item: number }[], filters: { source: string, filter: string }[], inputs: string[], hotkeys: string[] }} Lists
+ * @typedef {{ scenes: string[], sources: { scene: string, source: string, item: number }[], filters: { source: string, filter: string }[], inputs: string[] }} Lists
  */
 /** @type {Lists} */
-const NOTHING = { scenes: [], sources: [], filters: [], inputs: [], hotkeys: [] };
+const NOTHING = { scenes: [], sources: [], filters: [], inputs: [] };
 let lists = NOTHING;
 /** @type {WebSocket | null} */
 let ws = null;
@@ -122,8 +100,7 @@ function become(now, list = lists) {
 
 // Everything that goes to OBS goes through here.
 function send(op, d) {
-  const fine = op === REQUEST && REQUESTS.includes(d.requestType) && (d.requestType !== 'TriggerHotkeyByName' || mayPress(d.requestData?.hotkeyName));
-  if (op !== IDENTIFY && !fine) throw new Error('not a request Jarchi may send');
+  if (op !== IDENTIFY && !(op === REQUEST && REQUESTS.includes(d.requestType))) throw new Error('not a request Jarchi may send');
   ws.send(JSON.stringify({ op, d }));
 }
 /** @param {string} requestType @param {object} [requestData] @returns {Promise<any>} */
@@ -224,9 +201,6 @@ const filtersOf = (sourceName) =>
 // Every input of OBS, in a scene or not. Its name and kind, whatever else the answer has.
 /** @returns {Promise<{ name: string, kind: string }[]>} */
 const inputsOf = () => request('GetInputList').then((d) => d.inputs.map((i) => ({ name: String(i.inputName), kind: String(i.inputKind) })));
-// Several sources can have a hotkey of the same name (Restart), and OBS doesn't say whose is whose: those are left out.
-/** @returns {Promise<string[]>} */
-const hotkeysOf = () => request('GetHotkeyList').then(({ hotkeys }) => hotkeys.filter((k) => mayPress(k) && hotkeys.indexOf(k) === hotkeys.lastIndexOf(k)));
 
 /** @type {NodeJS.Timeout | undefined} */
 let soon;
@@ -239,10 +213,9 @@ async function read() {
   try {
     const scenes = (await request('GetSceneList')).scenes.map((s) => String(s.sceneName)).reverse(); // OBS says the last one first
     /** @type {Lists} */
-    const now = { scenes, sources: [], filters: [], inputs: [], hotkeys: [] };
+    const now = { scenes, sources: [], filters: [], inputs: [] };
     const places = [...scenes],
-      named = new Set(scenes),
-      risky = [];
+      named = new Set(scenes);
     // A group joins the places as it's found.
     for (const scene of places)
       for (const i of await itemsOf(scene).catch(() => [])) {
@@ -258,12 +231,8 @@ async function read() {
     for (const source of named)
       for (const f of await filtersOf(source).catch(() => [])) {
         if (old()) return;
-        if (f.starts) risky.push(f.name);
-        else now.filters.push({ source, filter: f.name });
+        if (!f.starts) now.filters.push({ source, filter: f.name });
       }
-    if (old()) return;
-    starters = risky;
-    now.hotkeys = await hotkeysOf();
     if (!old()) become(state, now);
   } catch (err) {
     if (!old()) console.warn('OBS lists:', err.message);
@@ -333,6 +302,7 @@ async function changeOf({ scene, source, item, filter, input, on }) {
       set: (sceneItemEnabled) => request('SetSceneItemEnabled', { sceneName: scene, sceneItemId, sceneItemEnabled }),
     };
   }
+  if (scene === undefined) throw new Error('nothing Jarchi does'); // a hotkey, from a reward saved before those were taken out
   return {
     what: ['scene'],
     want: scene,
@@ -341,12 +311,12 @@ async function changeOf({ scene, source, item, filter, input, on }) {
   };
 }
 // A reward's turn in OBS: what it changes stays so for `back` seconds (0: for good), then it's put back as it was. Only if it's still
-// as the reward made it: once the streamer changes it, even for a moment, Jarchi leaves it alone. A hotkey is pressed once, with
-// nothing to put back. OBS not connected, or no such thing in it: skipped.
+// as the reward made it: once the streamer changes it, even for a moment, Jarchi leaves it alone.
+// OBS not connected, or no such thing in it: skipped.
 // -> over: when the next reward may have its turn, never fails; end(): put it back now (Skip)
 /** @param {Action} action */
 function turn(action) {
-  const { hotkey, back = 0 } = action;
+  const { back = 0 } = action;
   let ended = false,
     left = false,
     wake = () => {};
@@ -363,13 +333,6 @@ function turn(action) {
       })
     );
   const run = async () => {
-    if (hotkey !== undefined) {
-      // In the lists: they were read, so mayPress() knows the filters that start something. Asked again: still the only one of its name.
-      if (!lists.hotkeys.includes(hotkey) || !(await hotkeysOf()).includes(hotkey)) throw new Error('no such hotkey, or not one Jarchi may press');
-      if (ended) return;
-      await request('TriggerHotkeyByName', { hotkeyName: hotkey });
-      return stay();
-    }
     const { what, want, now, set } = await changeOf(action),
       before = await now();
     if (before === undefined) throw new Error('not there any more');
@@ -390,4 +353,4 @@ function turn(action) {
   return { over, end };
 }
 
-module.exports = { status, connect, disconnect, start, read, request, turn, mayPress, events, REQUESTS };
+module.exports = { status, connect, disconnect, start, read, request, turn, events, REQUESTS };

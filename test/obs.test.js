@@ -1,6 +1,6 @@
-// OBS (connectors/obs.js) against a fake one: only this PC, only the requests on its list and never a hotkey that starts or
-// stops something, the password sealed and told to nobody, connecting again by itself, and what a reward does there
-// (core/rewardqueue.js): done, put back, or left alone.
+// OBS (connectors/obs.js) against a fake one: only this PC, only the requests on its list and never a hotkey, the password
+// sealed and told to nobody, connecting again by itself, and what a reward does there (core/rewardqueue.js): done, put back, or
+// left alone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -53,17 +53,6 @@ const fake = {
     ['Webcam', 'dshow_input'],
   ],
   muted: { 'Mic/Aux': false, Webcam: false },
-  hotkeys: [
-    'OBSBasic.StartStreaming',
-    'OBSBasic.Screenshot',
-    'libobs.mute',
-    'libobs.unmute',
-    'libobs.mute',
-    'libobs.unmute',
-    'MediaSource.Restart',
-    'zoom cam',
-    'Go!',
-  ],
 };
 const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
 globalThis.WebSocket = /** @type {any} */ (
@@ -128,7 +117,6 @@ globalThis.WebSocket = /** @type {any} */ (
         result = requestData.inputName in fake.muted;
         if (result) mute(requestData.inputName, requestData.inputMuted);
       }
-      if (requestType === 'GetHotkeyList') responseData = { hotkeys: fake.hotkeys };
       if (requestType === 'GetInputList')
         responseData = {
           inputs: fake.inputs.map(([inputName, inputKind]) => ({ inputName, inputKind, inputUuid: 'u', inputSettings: { key: KEY_IN_A_FILTER } })),
@@ -190,9 +178,8 @@ const LISTS = {
     { source: 'Mic/Aux', filter: 'Robot voice' },
   ],
   inputs: ['Mic/Aux', 'Webcam'],
-  hotkeys: ['OBSBasic.Screenshot', 'MediaSource.Restart', 'zoom cam'],
 };
-const NONE = { scenes: [], sources: [], filters: [], inputs: [], hotkeys: [] };
+const NONE = { scenes: [], sources: [], filters: [], inputs: [] };
 let obs = start(KEY);
 const rewardQueue = require('../core/rewardqueue'); // on this same one
 
@@ -268,8 +255,6 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'GetInputList',
     'GetInputMute',
     'SetInputMute',
-    'GetHotkeyList',
-    'TriggerHotkeyByName',
   ]);
   assert.ok(Object.isFrozen(obs.REQUESTS));
   const before = fake.got.length;
@@ -290,6 +275,8 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'ToggleRecordPause',
     'StartOutput',
     'GetOutputSettings',
+    'GetHotkeyList',
+    'TriggerHotkeyByName',
     'TriggerHotkeyByKeySequence',
     'CallVendorRequest',
     'SetSourceFilterSettings',
@@ -312,46 +299,29 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
   assert.equal(code.match(/\.send\(/g).length, 1, 'one way out, with the list on it');
 });
 
-test('OBS: a hotkey that starts, stops or pauses something, or quits OBS, is never listed and never pressed', async () => {
+test('OBS: no hotkey is ever listed or pressed, whatever its name, not even for a saved reward', async () => {
   await connect(obs);
   const before = fake.got.length;
-  // As OBS 28 to 32 and its plugins name them.
-  const never = [
-    ...['StartStreaming', 'StopStreaming', 'ForceStopStreaming', 'StartRecording', 'StopRecording', 'PauseRecording', 'UnpauseRecording', 'SplitFile'],
-    ...['StartReplayBuffer', 'StopReplayBuffer', 'StartVirtualCam', 'StopVirtualCam', 'SelectScene', 'SomethingNew'],
-  ].map((name) => `OBSBasic.${name}`);
-  never.push(
-    ...['VerticalCanvasDockStartStreaming', 'VerticalCanvasDockPause', 'VerticalCanvasDockUnpause', 'VerticalCanvasDockStopBacktrack'],
-    ...['EnableAllBranchOutputsHotkey', 'EnableFilter.0b7c', 'DisableFilter.0b7c', 'EnableAllStreaming.0b7c', 'obs-multi-rtmp.start_all'],
-    ...['source_record.SplitRecording', 'start_rec', 'StartREC', 'RECStop', 'toggle vcam', 'Go live', 'Quit OBS', 'exit_obs', 'ShutdownOBS', 'Close OBS'],
-    ...['Move Action', 'Go!', 'Go! hold', 'libobs.show_scene_item.4', 'libobs.push-to-talk', 'libobs.mute', 'libobs.unmute'], // Go! is the fake one's Move Action filter
-  );
-  for (const name of [...never, '', undefined, null, 5, ['OBSBasic.Screenshot'], { toString: () => 'OBSBasic.Screenshot' }]) {
-    assert.equal(obs.mayPress(name), false, String(name));
-    await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: name }), /may send/, String(name));
+  for (const hotkey of ['OBSBasic.StartStreaming', 'OBSBasic.Screenshot', 'MediaSource.Restart', 'zoom cam', '', undefined]) {
+    await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: hotkey }), /may send/, String(hotkey));
+    await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: hotkey, contextName: 'x' }), /may send/, String(hotkey));
   }
-  await assert.rejects(obs.request('TriggerHotkeyByName'), /may send/);
+  await assert.rejects(obs.request('GetHotkeyList'), /may send/);
   assert.equal(fake.got.length, before, 'nothing left Jarchi');
+  await obs.turn({ hotkey: 'zoom cam' }).over; // saved before hotkeys were taken out
+  assert.ok(!fake.got.slice(before).some((d) => /Hotkey|^Set/.test(d.requestType)), 'and nothing else is changed in its place');
+  await soon();
+  assert.ok(!('hotkeys' in obs.status()));
+  assert.ok(!fake.got.some((d) => /Hotkey/.test(d.requestType)));
+});
 
-  for (const name of [
-    ...['OBSBasic.Screenshot', 'OBSBasic.SaveReplayBuffer', 'ReplayBuffer.Save', 'MediaSource.Pause', 'SlideShow.NextSlide'],
-    ...['zoom cam', 'enable_dsk_Downstream Keyer', 'streamfx blur', 'direct cut'],
-  ])
-    assert.equal(obs.mayPress(name), true, name);
-
-  // A saved reward that asks for one anyway: skipped, whatever OBS has.
-  const had = fake.hotkeys;
-  fake.hotkeys = [...never, 'MediaSource.Restart', 'MediaSource.Restart'];
-  await obs.read();
-  assert.deepEqual(obs.status().hotkeys, []);
-  for (const hotkey of [...never, 'MediaSource.Restart']) await obs.turn({ hotkey }).over;
-  assert.ok(!fake.got.some((d) => d.requestType === 'TriggerHotkeyByName'));
-  // A filter that records or streams once it's on: the same.
+test("OBS: a filter that records or streams once it's on is never listed or turned on", async () => {
+  await connect(obs);
+  assert.deepEqual(obs.status().filters, LISTS.filters);
   await obs.turn({ source: 'Webcam', filter: 'Record it', on: true, back: 10 }).over;
   await obs.turn({ source: 'Game', filter: 'Go!', on: true, back: 10 }).over;
   await obs.turn({ source: 'Mic/Aux', filter: 'Send it', on: true, back: 10 }).over;
   assert.ok(!fake.got.some((d) => d.requestType === 'SetSourceFilterEnabled'));
-  fake.hotkeys = had;
 });
 
 test('OBS: closed and open again: connected by itself, one change told, not one for each try', async (t) => {
@@ -455,7 +425,7 @@ test("OBS: a reward's scene goes back to the one before, only if the streamer ha
   assert.equal(fake.now, 'Game');
 });
 
-test('OBS: a source or a filter is put back as it was, only if nobody else touched it; a hotkey is pressed once', async (t) => {
+test('OBS: a source or a filter is put back as it was, only if nobody else touched it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await connect(obs);
   const tick = async (ms) => {
@@ -540,25 +510,13 @@ test('OBS: a source or a filter is put back as it was, only if nobody else touch
     { ...big, scene: 'Old scene' },
     { ...blur, filter: 'Old filter' },
     { ...blur, source: 'Old cam' },
-    { hotkey: 'old_hotkey' },
   ])
     assert.ok((await turn(gone)).done);
   assert.deepEqual([eyes(), gray()], [seen, false]);
 
-  const pressed = () => fake.got.filter((d) => d.requestType === 'TriggerHotkeyByName').map((d) => d.requestData);
-  it = await turn({ hotkey: 'zoom cam' });
-  assert.deepEqual([pressed(), it.done], [[{ hotkeyName: 'zoom cam' }], false], "the next reward doesn't come at once");
-  await tick(5000);
-  assert.deepEqual([pressed().length, it.done], [1, true]);
-  // Two sources have it now: Jarchi can't tell which one was meant.
-  fake.hotkeys.push('zoom cam');
-  assert.ok((await turn({ hotkey: 'zoom cam' })).done);
-  assert.equal(pressed().length, 1);
-  assert.ok(!obs.status().hotkeys.includes('zoom cam'), 'and the page knows');
-  fake.hotkeys.pop();
   obs.disconnect();
-  for (const action of [big, blur, { hotkey: 'zoom cam' }]) assert.ok((await turn(action)).done, 'OBS not connected: skipped');
-  assert.deepEqual([eyes(), gray(), pressed().length], [seen, false, 1]);
+  for (const action of [big, blur]) assert.ok((await turn(action)).done, 'OBS not connected: skipped');
+  assert.deepEqual([eyes(), gray()], [seen, false]);
 });
 
 test('OBS: the mic, in no scene: its filters, and Mute, which goes back only if nobody else touched that mic', async (t) => {
@@ -702,15 +660,15 @@ test('rewards queue: scenes one after another, without the overlay too; the GIF 
 
   // The other kinds wait for their turn as well.
   rewardQueue.push({ id: 'gray', ms: 0, obs: { source: 'Webcam', filter: 'Gray', on: true, back: 10 } });
-  rewardQueue.push({ id: 'key', ms: 0, obs: { hotkey: 'MediaSource.Restart' } });
+  rewardQueue.push({ id: 'mic', ms: 0, obs: { input: 'Mic/Aux', on: true, back: 5 } });
   push('scene', 0, 'BRB');
   await tick(0);
-  const keys = () => fake.got.filter((d) => d.requestData?.hotkeyName === 'MediaSource.Restart').length;
-  assert.deepEqual([now(), fake.filters.Webcam[0].on, keys()], [['gray', 2, 'Game'], true, 0]);
+  const mic = () => fake.muted['Mic/Aux'];
+  assert.deepEqual([now(), fake.filters.Webcam[0].on, mic()], [['gray', 2, 'Game'], true, false]);
   await tick(10_000);
-  assert.deepEqual([now(), fake.filters.Webcam[0].on, keys()], [['key', 1, 'Game'], false, 1]);
+  assert.deepEqual([now(), fake.filters.Webcam[0].on, mic()], [['mic', 1, 'Game'], false, true]);
   await tick(5000);
-  assert.deepEqual(now(), ['scene', 0, 'BRB']);
+  assert.deepEqual([now(), mic()], [['scene', 0, 'BRB'], false]);
   await tick(10_000);
 
   // The scene has no overlay in it (OBS closes it): the GIF plays once more when it's back, without the scene.
