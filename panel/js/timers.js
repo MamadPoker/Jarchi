@@ -27,7 +27,6 @@ function timersSeen() {
   $('#timerNew').hidden = !timersNew;
   if ($('#pane-bot-timers').hidden) return;
   seen('bottimers');
-  renderNew(); // the sidebar's tag goes
 }
 
 function timerRow(t) {

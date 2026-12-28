@@ -52,6 +52,8 @@ async function open() {
     S: { panel: { srCmds: [], srPause: 'Pause', srPlay: 'Play' } },
     cqP: { st: {} },
     remember: { set() {} },
+    settings: { seenNew: [] },
+    seenOnScreen() {},
     document: { fullscreenElement: null },
     fd: String,
     tpl: String,

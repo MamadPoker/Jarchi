@@ -440,7 +440,7 @@ function build() {
     $$('[data-placeholder]').forEach((e) => (e.placeholder = S.panel[e.dataset.placeholder]));
     $('#chatFxHint').textContent = ''; // about the last test
   });
-  wireTabs(chatEd, 'jarchi.chatTab', styleFxSeen);
+  wireTabs(chatEd, 'jarchi.chatTab');
   buildChatTiles();
   $$('[name=styleGroup]').forEach((r) => (r.onchange = () => showStyleGroup(r.value)));
   wireBg($('#chatPreviewBox'), 'chatPreviewBg', 'jarchi.chatPreviewBg');
