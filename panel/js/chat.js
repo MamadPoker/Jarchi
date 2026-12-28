@@ -9,6 +9,7 @@ function chatControl(kind, f, o) {
   let node, head;
   if (kind === 'toggle') {
     const tag = o.new && !settings.seenNew.includes(o.new) ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '';
+    if (tag) seenOnScreen(tag, o.new); // it stays until the panel reloads
     head = el('span', { textContent: label }, tag);
     node = el(
       'label',
@@ -67,11 +68,8 @@ function chatControl(kind, f, o) {
   return node;
 }
 
-// The Style effects row's NEW tag is seen once the Layout tab shows it; it stays until the panel reloads.
-function styleFxSeen() {
-  const row = $('[data-only=styleFx]');
-  if (view === 'chat' && !row.hidden && !row.closest('.pane').hidden) seen('stylefx');
-}
+// An exclusive design has no Style effects switch: its CSS comes from the relay, with no plain version.
+const hasStyleFx = () => !chatCfg().style.startsWith('x-');
 
 // The gold palette before a Chat setting that's saved for each style (and in the note under the style grid).
 function ownMark() {

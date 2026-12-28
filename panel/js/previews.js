@@ -85,12 +85,14 @@ const NEW_PAGES = {
 };
 const newPages = () => Object.values(NEW_PAGES).flat();
 // A new part of a page that isn't new itself: the page gets the tag again, until the part shows it was seen (its own id
-// in settings.seenNew: the Bot page's Timed messages, js/timers.js, after 1.0.19).
-const NEW_PARTS = { bot: 'bottimers' };
+// in settings.seenNew). After 1.0.19: the Bot page's Timed messages (js/timers.js), Song Request's Vote skip
+// (js/songrequest.js) and the Chat page's Style effects (js/chat.js).
+const NEW_PARTS = { bot: 'bottimers', requests: 'voteskip', chat: 'stylefx' };
+const partNew = (p) => p in NEW_PARTS && !settings.seenNew.includes(NEW_PARTS[p]) && (p !== 'chat' || hasStyleFx());
 function renderNew() {
   for (const p of new Set([...newPages(), ...Object.keys(NEW_PARTS)])) {
     const b = $(`.nav-item[data-view="${p}"]`),
-      on = !settings.seenNew.includes(p) || (p in NEW_PARTS && !settings.seenNew.includes(NEW_PARTS[p]));
+      on = (newPages().includes(p) && !settings.seenNew.includes(p)) || partNew(p);
     b.classList.toggle('is-new', on);
     if (on !== !!$('.nav-new', b)) on ? b.append(sayKey(el('span', { className: 'nav-new' }), 'navNew')) : $('.nav-new', b).remove();
   }
@@ -101,12 +103,16 @@ function seenPage(v) {
 // A NEW tag seen: a page's, or a row's on a page that isn't new (the Bot page's Tip: 'bottip').
 function seen(id) {
   if (settings.seenNew.includes(id)) return;
-  settings.seenNew = [...settings.seenNew, id]; // plain at once (render below), saved for good
+  settings.seenNew = [...settings.seenNew, id]; // plain at once, saved for good
+  renderNew();
   api('PATCH', '/api/settings', { seenNew: settings.seenNew }).then(
     (s) => (settings = s),
     () => {},
   );
 }
+
+// A row's NEW tag further down a page is seen once it's on screen, not when its page or tab opens (it can need a scroll).
+const seenOnScreen = (tag, id) => new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && seen(id)).observe(tag);
 
 const pageOf = (v) => (v === 'theme' ? 'alert' : v); // the theme page is part of Alerts; What's new and the live chat's pop-out have no sidebar item
 const pageTitle = () =>
@@ -151,7 +157,6 @@ function select(v, key) {
   if (v === 'luck') showLuck();
   if (v === 'battle') showBattle();
   if (v === 'clips') showClipq();
-  if (v === 'requests') showSr();
   if (v === 'bot') showBot();
   if (v === 'guide') {
     if (S.guide.topics[key]) topic = key;

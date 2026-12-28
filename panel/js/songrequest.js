@@ -11,7 +11,6 @@ const SR_PER = [1, 2, 3, 5, 0]; // 0: no limit
 const SR_QUEUE = [25, 50, 100, 0];
 const SR_MAX = [4, 6, 10, 0];
 const SR_NEED = [2, 3, 4, 5, 6]; // votes that skip the song
-let srVoteNew = null; // Vote skip's NEW tag stays while the panel is open, after the page first shows it
 // This window's player: its song, what it says, what it was told last ({ playing, volume }), YouTube's page when the
 // embed wouldn't play it (page, read every half second: poll), the volume slider being dragged (holding), and whether it
 // last said it's playing (true) or paused (false) since it was told to do either (said; null: not yet).
@@ -47,12 +46,6 @@ function renderSr() {
   $('#srVoteHint').textContent = S.panel[voteSkip ? 'srVoteOn' : 'srVoteOff'];
   $$('[name=srNeed]').forEach((r) => Object.assign(r, { checked: r.value === String(votesNeeded), disabled: !voteSkip }));
   srVotes();
-}
-// The page opens: Vote skip's NEW tag is seen (settings.seenNew).
-function showSr() {
-  srVoteNew ??= !settings.seenNew.includes('voteskip');
-  $('#srVoteNew').hidden = !srVoteNew;
-  seen('voteskip');
 }
 // The votes to skip the song on now, like 2/3: only while viewers can vote.
 function srVotes() {
@@ -239,6 +232,8 @@ function wireSongRequest(socket) {
   });
   twoClick($('#srClear'), $('#srClear span'), 'clipqClear', 'clipqClearSure', () => srAct('POST', '/api/songrequest/clear'));
 
+  $('#srVoteNew').hidden = settings.seenNew.includes('voteskip'); // once seen, it stays until the panel reloads
+  seenOnScreen($('#srVoteNew'), 'voteskip');
   $('#srOn').onchange = (e) => srAct('POST', `/api/songrequest/${e.target.checked ? 'on' : 'off'}`);
   $('#srVote').onchange = (e) => srAct('PATCH', '/api/songrequest', { voteSkip: e.target.checked });
   $('#srPP').onclick = srToggle;
