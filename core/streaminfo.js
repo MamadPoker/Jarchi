@@ -1,7 +1,7 @@
 // The channel's stream as Kick has it, for the chat commands (core/commands.js) and timed messages (core/timers.js): how
-// long it's been live, its title and category, and changing those two. It asks with the streamer's own Kick login
-// (connectors/kick-account.js), which may change them whoever typed the command: who may is checked in core/commands.js,
-// before anything here is called. Nothing here throws: null means Kick didn't say, or the login is too old to ask.
+// long it's been live, when it last was, its title and category, and changing those two. It asks with the streamer's own
+// Kick login (connectors/kick-account.js), which may change them whoever typed the command: who may is checked in
+// core/commands.js, before anything here is called. Nothing here throws: null means Kick didn't say, or the login is too old to ask.
 const kickAccount = require('../connectors/kick-account');
 const { digits } = require('./clipq');
 
@@ -15,13 +15,29 @@ function stream() {
   return last.value;
 }
 
-// "2h 5m"; '' when Kick gave no start time that makes sense.
-function since(from) {
-  const minutes = Math.floor((Date.now() - from) / 60_000);
+// "2h 5m", until now or `to`; '' when Kick gave no start time that makes sense.
+function since(from, to = Date.now()) {
+  const minutes = Math.floor((to - from) / 60_000);
   if (!(from > 0) || minutes < -5) return '';
   if (minutes < 1) return 'less than a minute';
   const h = Math.floor(minutes / 60);
   return `${h ? `${h}h ` : ''}${minutes % 60}m`;
+}
+
+// "Monday 21:00 (GMT+3), 2 days ago": when a stream started, on this PC's clock, with its offset and how long ago it was
+// for viewers in other countries. "today" and "yesterday" for those days. From a day on it counts days on the calendar, so
+// it never disagrees with the day it names.
+/** @type {Intl.DateTimeFormatOptions} */
+const CLOCK = { weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset' };
+const AGO = new Intl.RelativeTimeFormat('en');
+function when(at) {
+  const minutes = Math.max(1, Math.floor((Date.now() - at) / 60_000)),
+    midnight = (t) => new Date(t).setHours(0, 0, 0, 0),
+    days = Math.round((midnight(Date.now()) - midnight(at)) / 86_400_000), // rounded: a day the clocks change has 23 or 25 hours
+    p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', CLOCK).formatToParts(at).map((x) => [x.type, x.value]));
+  const ago =
+    minutes < 60 ? AGO.format(-minutes, 'minute') : minutes < 1440 ? AGO.format(-Math.floor(minutes / 60), 'hour') : AGO.format(-Math.max(1, days), 'day');
+  return `${['today', 'yesterday'][days] ?? p.weekday} ${p.hour}:${p.minute} (${p.timeZoneName}), ${ago}`;
 }
 
 // A title or a category's name in one of TheJarchi's messages: no link, @mention or { } for the bot in it, like a viewer's
@@ -38,10 +54,21 @@ const shown = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-// $(uptime), $(title) and $(game) now, or null; '' for one nobody knows. Offline, uptime is "offline".
+// $(uptime), $(title), $(game) and $(lastlive) now, or null; '' for one nobody knows. Offline, uptime is "offline"; live,
+// lastlive is "right now". lasted: how long the last stream was, for !lastlive ('' when Jarchi didn't see it end).
 async function values() {
-  const s = await stream();
-  return s && { live: s.live, uptime: s.live ? since(s.since) : 'offline', title: shown(s.title), game: shown(s.game) };
+  const s = await stream(),
+    last = kickAccount.lastLive();
+  return (
+    s && {
+      live: s.live,
+      uptime: s.live ? since(s.since) : 'offline',
+      title: shown(s.title),
+      game: shown(s.game),
+      lastlive: s.live ? 'right now' : last ? when(last.start) : '',
+      lasted: last?.end ? since(last.start, last.end) : '',
+    }
+  );
 }
 
 // -> true once Kick changed it, else false.

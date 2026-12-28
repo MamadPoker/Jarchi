@@ -2,8 +2,8 @@
 // the Kick chat and TheJarchi answers with its text. Jarchi keeps them (data/commands.json), finds them in chat and
 // decides who may use one and how often, fills in its variables ($(random 1-30)... below); the bot (core/bot.js) fills in
 // {user}, {target} and {channel}, checks the text and its links (Google Safe Browsing), and posts the answer.
-// Also Jarchi's own !uptime, !title and !game (below), each with its switch, and !addcom, !editcom and !delcom, for mods to
-// keep the list from chat.
+// Also Jarchi's own !uptime, !title, !game and !lastlive (below), each with its switch, and !addcom, !editcom and
+// !delcom, for mods to keep the list from chat.
 // check: what the bot last said about a command's text: 'ok'; 'unknown' (the bot, or Google, couldn't be asked yet: asked
 // again later); 'unsafe' (a link Google lists, also found when the command is used: the panel says so on it); 'bad_text'
 // (it was saved while the bot was away, and the bot refuses it: why).
@@ -35,6 +35,7 @@ const RESERVED = [
   'title',
   'game',
   'category',
+  'lastlive',
   'addcom',
   'editcom',
   'delcom',
@@ -96,7 +97,7 @@ const VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
 const BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
 // These come from Kick (core/streaminfo.js). When it doesn't say, or the Kick login is from before Jarchi asked for that
 // permission, a text with one isn't posted at all, so nothing half filled in is.
-const INFO = ['uptime', 'title', 'game'];
+const INFO = ['uptime', 'title', 'game', 'lastlive'];
 const infoIn = (text) => [...text.matchAll(VAR)].map(([, a, b]) => (a ?? b).trim().toLowerCase()).filter((n) => INFO.includes(n));
 // Their values for a text: null when it can't be posted now, {} when it has none.
 async function infoFor(text) {
@@ -151,7 +152,7 @@ const roll = { int: randInt, pick: (items) => items[randInt(items.length)] };
 const SAMPLE = {
   args: Array(9).fill('someone'),
   count: 1000,
-  info: { uptime: '10h 10m', title: 'Stream title', game: 'Category' },
+  info: { uptime: '10h 10m', title: 'Stream title', game: 'Category', lastlive: 'Wednesday 21:00 (GMT+3:30), 100 days ago' },
   int: (n) => n - 1,
   pick: (items) => items.join(' '),
 };
@@ -258,12 +259,12 @@ async function heard(m) {
 }
 bus.on('chat', heard);
 
-// ---------- Jarchi's own: !uptime, !title and !game (!category) ----------
+// ---------- Jarchi's own: !uptime, !title, !game (!category) and !lastlive ----------
 // On until they're switched off, while TheJarchi is on. Everyone can read; "!title <text>" and "!game <name>" change it,
 // only for a mod or the streamer: Kick would take the change from anyone here, as it's the streamer's login that asks, so
 // the badges Kick put on this very message decide. Anyone else who tries gets no answer at all. When Kick doesn't
 // take it, or the login is too old, nothing is said in chat (the Commands tab says to connect Kick again).
-const BUILTINS = ['uptime', 'title', 'game'];
+const BUILTINS = ['uptime', 'title', 'game', 'lastlive'];
 const SWITCHES = [...BUILTINS, 'mods']; // mods: "Mods can manage commands from chat" (manage below)
 const BUILTIN_WAIT = 10_000; // between two answers, for everyone but mods
 const builtins = () => Object.fromEntries(SWITCHES.map((n) => [n, !off.includes(n)]));
@@ -279,7 +280,7 @@ async function builtin(m, typed, arg) {
   const name = typed === 'category' ? 'game' : typed;
   if (!BUILTINS.includes(name) || off.includes(name) || !bot.isOn()) return;
   const mod = clipq.isMod(m),
-    change = arg && name !== 'uptime',
+    change = arg && (name === 'title' || name === 'game'),
     now = Date.now();
   if (change && !mod) return;
   let text;
@@ -295,6 +296,10 @@ function readOut(name, s) {
   if (!s) return '';
   if (name === 'uptime') return s.live ? s.uptime && `Live for ${s.uptime}` : 'The stream is offline';
   if (name === 'title') return s.title && `Title: ${s.title}`;
+  if (name === 'lastlive') {
+    if (s.live) return `We're live right now!${s.uptime && ` Live for ${s.uptime}.`}`;
+    return s.lastlive ? `The last stream was ${s.lastlive}${s.lasted && `, and lasted ${s.lasted}`}.` : "I don't know when the last stream was yet.";
+  }
   return s.game && `Category: ${s.game}`;
 }
 async function changeTitle(arg) {
@@ -348,7 +353,7 @@ async function manage(m, what, rest) {
   await say(`Command !${name} ${done}.`);
 }
 
-// !commands, Jarchi's own, always on: the names of the commands switched on (then Jarchi's own three), in as few messages
+// !commands, Jarchi's own, always on: the names of the commands switched on (then Jarchi's own four), in as few messages
 // as the bot's limit allows, each starting with "Commands:" (one starting with "!" would be taken for a command). None on:
 // nothing.
 async function listAll(m) {

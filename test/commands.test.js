@@ -25,9 +25,10 @@ Object.assign(require('../core/bot'), {
   isOn: () => fake.on,
 });
 // The Kick account: channel() answers with `stream` (null: Kick doesn't say), every change is kept in `changed`.
-const kick = { stream: null, changed: [], can: false, takes: true, asked: 0 };
+const kick = { stream: null, last: undefined, changed: [], can: false, takes: true, asked: 0 };
 Object.assign(require('../connectors/kick-account'), {
   can: () => kick.can,
+  lastLive: () => kick.last,
   channel: async () => {
     kick.asked++;
     if (!kick.can || !kick.stream) throw new Error('scope');
@@ -59,7 +60,7 @@ const { chatMessage } = require('../core/events');
 const { kickBadges } = require('../connectors/kick-chat');
 
 const save = (fields, id) => commands.save(id, { name: '!hi', text: 'Hello', mode: 'reply', who: 'everyone', wait: 0, ...fields });
-const LATER = ['uptime', 'title', 'game', 'category', 'addcom', 'EditCom', 'delcom']; // Jarchi's own since 1.0.20
+const LATER = ['uptime', 'title', 'game', 'category', 'lastlive', 'addcom', 'EditCom', 'delcom']; // Jarchi's own since 1.0.20
 const named = (name) => commands.list().find((c) => c.name === name);
 const ID = '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 // A Kick chat message, its badges as Kick sends them.
@@ -363,7 +364,7 @@ function live(t) {
   day += 1e9;
   t.mock.timers.enable({ apis: ['Date'], now: day });
   fresh();
-  for (const n of ['uptime', 'title', 'game']) commands.setBuiltin(n, true);
+  for (const n of ['uptime', 'title', 'game', 'lastlive']) commands.setBuiltin(n, true);
   Object.assign(kick, { can: true, stream: { title: 'Road to Global', game: 'IRL', live: true, since: day - 2 * HOUR - 5 * 60_000 } });
 }
 
@@ -411,6 +412,53 @@ test('!uptime, !title, !game, !category: everyone reads, 10 s apart, mods at onc
   assert.deepEqual(texts(await say('!title')), ['Title: set'], 'offline too');
   assert.deepEqual(texts(await say('!game')), ['Category: Counter-Strike 2']);
   assert.deepEqual(kick.changed, []);
+});
+
+test("!lastlive, $(lastlive): the last stream's day and time on this PC's clock, how long ago and how long; live now; not known", async (t) => {
+  const { TZ } = process.env;
+  day = Date.parse('2070-01-01T00:00:00Z'); // the week it plays in, after the other tests' times
+  live(t);
+  t.after(() => {
+    kick.last = undefined;
+    day = Date.parse('2070-02-01T00:00:00Z');
+    if (TZ === undefined) delete process.env.TZ;
+    else process.env.TZ = TZ;
+  });
+  process.env.TZ = 'Europe/Istanbul'; // GMT+3 all year
+  const at = async (now, text = '!lastlive', by = mod) => {
+    t.mock.timers.setTime(Date.parse(now));
+    return texts(await say(text, by));
+  };
+  const start = Date.parse('2070-01-20T21:00:00+03:00'), // a Monday
+    MIN = 60_000;
+  kick.stream = { title: '', game: '', live: false, since: NaN };
+  assert.deepEqual(await at('2070-01-20T20:00:00+03:00'), ["I don't know when the last stream was yet."]);
+  kick.last = { start, end: start + 10 * MIN };
+  assert.deepEqual(await at('2070-01-20T21:25:00+03:00'), ['The last stream was today 21:00 (GMT+3), 25 minutes ago, and lasted 10m.']);
+  kick.last = { start, end: start + 252 * MIN };
+  assert.deepEqual(await at('2070-01-21T02:10:00+03:00'), ['The last stream was yesterday 21:00 (GMT+3), 5 hours ago, and lasted 4h 12m.']);
+  assert.deepEqual(await at('2070-01-21T22:00:00+03:00'), ['The last stream was yesterday 21:00 (GMT+3), 1 day ago, and lasted 4h 12m.']);
+  // 47 hours, but Monday was 2 days ago. Anyone may ask, every 10 seconds; words after it change nothing.
+  const said = ['The last stream was Monday 21:00 (GMT+3), 2 days ago, and lasted 4h 12m.'];
+  assert.deepEqual(await at('2070-01-22T20:00:00+03:00', '!lastlive when?', {}), said);
+  assert.deepEqual(await say('!lastlive'), []);
+  assert.deepEqual(await at('2070-01-22T20:00:10+03:00', '!LastLive', {}), said);
+  process.env.TZ = 'Asia/Tehran';
+  kick.last = { start };
+  assert.deepEqual(await at('2070-01-22T20:01:00+03:00'), ['The last stream was Monday 21:30 (GMT+3:30), 2 days ago.'], 'nobody saw it end');
+
+  await save({ name: 'when', text: 'Last stream: $(lastlive)' });
+  assert.deepEqual(await at('2070-01-22T20:02:00+03:00', '!when'), ['Last stream: Monday 21:30 (GMT+3:30), 2 days ago']);
+  kick.last = undefined;
+  assert.deepEqual(await at('2070-01-22T20:03:00+03:00', '!when'), [], 'not known: nothing half filled in');
+  kick.last = { start };
+  kick.stream = { ...kick.stream, live: true, since: Date.parse('2070-01-22T19:00:00+03:00') };
+  assert.deepEqual(await at('2070-01-22T20:05:00+03:00'), ["We're live right now! Live for 1h 5m."]);
+  assert.deepEqual(texts(await say('!when')), ['Last stream: right now']);
+  kick.stream = { ...kick.stream, since: NaN };
+  assert.deepEqual(await at('2070-01-22T20:06:00+03:00'), ["We're live right now!"]);
+  kick.stream = null;
+  assert.deepEqual(await at('2070-01-22T20:07:00+03:00'), [], "Kick doesn't say");
 });
 
 test("SECURITY: only a mod or the streamer changes the title or category; a viewer, a sub or a VIP can't, and gets no answer", async (t) => {
@@ -483,8 +531,8 @@ test('a change: the category that fits best; nothing in chat when Kick refuses i
 
 test("Jarchi's own: a switch each, kept; the streamer's own command of the same name goes first; !commands lists them", async (t) => {
   live(t);
-  assert.deepEqual(texts(await say('!commands')), ['Commands: !uptime !title !game']);
-  assert.deepEqual(commands.setBuiltin('game', false), { uptime: true, title: true, game: false, mods: true });
+  assert.deepEqual(texts(await say('!commands')), ['Commands: !uptime !title !game !lastlive']);
+  assert.deepEqual(commands.setBuiltin('game', false), { uptime: true, title: true, game: false, lastlive: true, mods: true });
   for (const text of ['!game', '!category CS2']) assert.deepEqual(await say(text, mod), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game']);
   for (const bad of [
@@ -499,7 +547,7 @@ test("Jarchi's own: a switch each, kept; the streamer's own command of the same 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game'], 'a save keeps the switches');
   assert.deepEqual(texts(await say('!title New', mod)), ['Mine']);
   t.mock.timers.tick(30_000);
-  assert.deepEqual(texts(await say('!commands')), ['Commands: !title !uptime']);
+  assert.deepEqual(texts(await say('!commands')), ['Commands: !title !uptime !lastlive']);
   commands.setOn(id, false);
   assert.deepEqual(texts(await say('!title')), ['Title: Road to Global']);
   assert.deepEqual(kick.changed, []);
@@ -614,8 +662,8 @@ test('the editor (panel/js/commands.js, run here as it is): the preview', () => 
   const { cmdFill } = vm.runInNewContext(`${code}\n;({ cmdFill })`, { randInt: (n) => n - 1 });
   assert.equal(
     cmdFill(
-      "$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) ${Game} $(nope) {user} {target} {channel}",
+      "$(random 1-30) Cm ${random.pick 'a' 'b'} $(user) ${touser} $(1) [$(2)] $(count) $(random ۱-۲) $(uptime) ${Game} $(lastlive) $(nope) {user} {target} {channel}",
     ),
-    '30 Cm b {user} {target} {target} [] 42 2 2h 5m Counter-Strike 2 $(nope) {user} {target} {channel}',
+    '30 Cm b {user} {target} {target} [] 42 2 2h 5m Counter-Strike 2 Monday 21:00 (GMT+3), 2 days ago $(nope) {user} {target} {channel}',
   );
 });

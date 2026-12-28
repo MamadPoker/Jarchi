@@ -323,6 +323,59 @@ test("Kick account: the channel's title, category and stream with a login that m
   await assert.rejects(account.channel(), { code: 'off' });
 });
 
+test("Kick account: remembers when the last stream started and ended, from Kick's event and from looking, also after a restart", async (t) => {
+  const page = new URL((await account.login()).uri);
+  challenge = page.searchParams.get('challenge');
+  assert.deepEqual(await account.callback({ code: 'C', state: page.searchParams.get('state') }), { ok: true });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const kickChat = require('../connectors/kick-chat'),
+    { kickGet } = kickChat,
+    id = require.resolve('../connectors/kick-account');
+  t.after(() => (kickChat.kickGet = kickGet));
+  let from = ''; // the stream on Kick's website, '' while offline
+  kickChat.kickGet = async () => ({ status: 200, json: { livestream: from ? { is_live: true, start_time: from, viewer_count: 5 } : null } });
+  const event = (is_live, started_at, ended_at = null, user_id = 42) =>
+    account.handle('livestream.status.updated', { broadcaster: { user_id }, is_live, started_at, ended_at });
+  const ms = Date.parse;
+  await account.stream();
+  assert.equal(account.lastLive(), undefined, 'none seen yet');
+
+  // Kick's event. Its website still says the old state for a while: not believed.
+  event(true, '2026-12-03T21:54:07Z');
+  event(true, '2026-12-09T00:00:00Z', null, 99); // another channel's
+  await account.stream();
+  assert.deepEqual(account.lastLive(), { start: ms('2026-12-03T21:54:07Z') });
+  from = '2026-12-03 21:54:07';
+  event(false, '2026-12-03T21:54:07Z', '2026-12-04T00:23:13Z');
+  const first = { start: ms('2026-12-03T21:54:07Z'), end: ms('2026-12-04T00:23:13Z') };
+  await account.stream();
+  assert.deepEqual(account.lastLive(), first);
+  assert.deepEqual(file().last, first);
+
+  // No event at all: looking finds the next one, and it ended when it was last seen live (the PC slept meanwhile).
+  t.mock.timers.tick(60_000);
+  from = '2026-12-05 20:00:00';
+  await account.stream();
+  const seen = Date.now();
+  t.mock.timers.tick(8 * 3600_000);
+  from = '';
+  await account.stream();
+  assert.deepEqual(account.lastLive(), { start: ms('2026-12-05T20:00:00Z'), end: seen });
+
+  // Jarchi closed while live, opened again after the stream: known, but not when it ended.
+  from = '2026-12-06 20:00:00';
+  await account.stream();
+  delete require.cache[id];
+  const reopened = require('../connectors/kick-account');
+  require.cache[id].exports = account;
+  from = '';
+  await reopened.stream();
+  assert.deepEqual(reopened.lastLive(), { start: ms('2026-12-06T20:00:00Z') });
+
+  await account.disconnect();
+  assert.equal(account.lastLive(), undefined);
+});
+
 test('Kick account: channel points, only for a login that may', async () => {
   scope = 'user:read events:subscribe chat:write channel:read channel:write channel:rewards:read channel:rewards:write';
   subs.length = 0;

@@ -27,7 +27,8 @@ const WANTED = (process.env.KICK_RELAY_URL || JARCHI_RELAY).replace(/\/+$/, '');
 const RELAY = TEST && hostOf(WANTED) === hostOf(JARCHI_RELAY) ? '' : WANTED;
 const API = 'https://api.kick.com/public/v1';
 // Follows; subs, renewals and gifted subs as a second source beside the public chat socket (kick-chat official()); and
-// the stream starting or ending, for the chat bot's Stream start (core/bot.js), and its title or category changing (know()).
+// the stream starting or ending, for the chat bot's Stream start (core/bot.js) and !lastlive (sawStream()), and its title
+// or category changing (know()).
 const EVENTS = [
   'channel.followed',
   'channel.subscription.new',
@@ -278,7 +279,7 @@ async function start() {
     }
     const me = (await authed(`${API}/users`)).data[0]; // whose channel this is
     // Another account than before (connected again as someone else): what's remembered of the channel goes.
-    keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '', ...(me.user_id !== saved.userId && { info: undefined }) });
+    keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '', ...(me.user_id !== saved.userId && { info: undefined, last: undefined }) });
     await subscribe();
   } catch (err) {
     if (err.code === 'expired') return { error: 'expired', why: '' };
@@ -339,19 +340,45 @@ function handle(type, d) {
   logIncoming('kick', type, d);
   if (type === 'channel.followed')
     return emitEvent({ platform: 'kick', type: 'follow', user: d.follower?.username, key: `kick:follow:${d.follower?.user_id}` });
-  if (type === 'livestream.status.updated') return account.emit('live', d.is_live === true); // the stream started or ended just now
+  if (type === 'livestream.status.updated') {
+    told = Date.now();
+    sawStream(d.is_live === true, Date.parse(d.started_at), Date.parse(d.ended_at));
+    return account.emit('live', d.is_live === true); // the stream started or ended just now
+  }
   if (type === 'livestream.metadata.updated') return know({ title: d.metadata?.title, game: d.metadata?.category?.name });
   if (type === REDEEMED.name) return account.emit('redemption', d);
   kickChat.official(type, d, { onAlert: (a) => emitEvent({ ...a, platform: 'kick' }) });
 }
 
+// When the channel's stream now (no end yet) or its last one started and ended, for !lastlive (core/streaminfo.js): kept
+// with the login (saved.last). Kick's event says both times. In case it never comes, every look at the stream (stream()
+// below: the chat bot takes one every 15 s) counts too: one that's over by then ended when it was last seen live, and one
+// that ended while Jarchi was closed gets no end, as nobody saw it. Kick's website can still say the old state a little
+// after its event, so a look within TRUST_MS of one doesn't count.
+const TRUST_MS = 60000;
+let told = 0, // when Kick's event last came
+  seen = 0; // when a stream was last seen live, since Jarchi opened
+/** @param {boolean} live @param {number} start @param {number} [end] */
+function sawStream(live, start, end) {
+  const { last } = saved;
+  if (live) {
+    seen = Date.now();
+    if (start > 0 && (start !== last?.start || last.end)) keep({ last: { start } });
+  } else if (start > 0 && end > 0) keep({ last: { start, end } });
+  else if (last && !last.end && seen) keep({ last: { ...last, end: seen } });
+}
+// A time on Kick's website API ("2026-12-27 20:27:40", UTC) in ms, NaN when there's none.
+const utc = (s) => Date.parse(`${String(s).replace(' ', 'T')}Z`);
+
 // The channel's stream now, from its livestream on Kick's website API (kickGet, as chat reads it): { live, viewers }
 // (offline: 0 viewers), null without an account; throws when Kick doesn't say.
 async function stream() {
   if (!saved.refresh || !saved.login) return null;
+  const { userId } = saved;
   const { status, json } = await kickChat.kickGet(`/api/v2/channels/${encodeURIComponent(slug(saved.login))}`);
   if (status !== 200) throw new Error(`Kick channel ${status}`);
   const on = Boolean(json?.livestream?.is_live);
+  if (saved.userId === userId && Date.now() - told >= TRUST_MS) sawStream(on, utc(json?.livestream?.start_time)); // still the same account
   return { live: on, viewers: on ? Number(json.livestream.viewer_count) || 0 : 0 };
 }
 // Live now? null when Kick doesn't say.
@@ -380,7 +407,7 @@ function know(heard) {
 async function lastStream() {
   const { status, json } = await kickChat.kickGet(`/api/v2/channels/${encodeURIComponent(slug(saved.login))}/videos`);
   const v = status === 200 && Array.isArray(json) ? json[0] : null;
-  return v && { title: v.session_title, game: v.categories?.[0]?.name, at: Date.parse(`${String(v.start_time).replace(' ', 'T')}Z`) || 0 };
+  return v && { title: v.session_title, game: v.categories?.[0]?.name, at: utc(v.start_time) || 0 };
 }
 
 // The channel's title, category and stream now (channel:read), only what's needed: Kick's answer also has the stream key,
@@ -487,6 +514,7 @@ module.exports = {
   say,
   can,
   channel,
+  lastLive: () => saved.last,
   setChannel,
   categories,
   channelId: () => (saved.refresh ? saved.userId : undefined),
