@@ -1,7 +1,7 @@
 // The streamer's own chat commands (core/commands.js): what a name and a text can be, what saving does with the bot's
 // answer (refused, unsafe, not known yet, the bot away), asking again later, and a use from Kick chat: who may, the wait,
-// on / off, whose chat, TheJarchi's own messages, a link found unsafe then, !commands, and the variables
-// (StreamElements' and Nightbot's) filled in. The bot is a stand-in (test/bot.test.js
+// on / off, whose chat, TheJarchi's own messages, a link found unsafe then, !commands, the variables
+// (StreamElements' and Nightbot's) filled in, and mods keeping the list from chat (!addcom, !editcom, !delcom). The bot is a stand-in (test/bot.test.js
 // has what goes over the wire).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,6 +59,7 @@ const { chatMessage } = require('../core/events');
 const { kickBadges } = require('../connectors/kick-chat');
 
 const save = (fields, id) => commands.save(id, { name: '!hi', text: 'Hello', mode: 'reply', who: 'everyone', wait: 0, ...fields });
+const LATER = ['uptime', 'title', 'game', 'category', 'addcom', 'EditCom', 'delcom']; // Jarchi's own since 1.0.20
 const named = (name) => commands.list().find((c) => c.name === name);
 const ID = '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 // A Kick chat message, its badges as Kick sends them.
@@ -90,7 +91,7 @@ test('names: letters and digits in any script, with or without "!", none of Jarc
   );
   for (const name of ['', '!', 'a b', 'a-b', '!!hi', 'x'.repeat(21), 'hi!', '/hi', null, 5])
     await assert.rejects(save({ name }), { code: 'cmd_name' }, String(name));
-  for (const name of ['sr', '!SONG', 'queue', 'wrongsong', 'skip', 'vol', 'pause', 'play', 'remove', 'block', 'clipq', 'join', '!Commands'])
+  for (const name of ['sr', '!SONG', 'queue', 'wrongsong', 'skip', 'vol', 'pause', 'play', 'remove', 'block', 'clipq', 'join', '!Commands', ...LATER])
     await assert.rejects(save({ name }), { code: 'cmd_reserved' }, name);
   await assert.rejects(save({ name: 'DISCORD2' }), { code: 'cmd_taken' });
   for (const bad of [{ mode: 'shout' }, { who: 'all' }, { wait: 5 }, { wait: '30' }]) await assert.rejects(save(bad), { code: 'bad_request' });
@@ -483,7 +484,7 @@ test('a change: the category that fits best; nothing in chat when Kick refuses i
 test("Jarchi's own: a switch each, kept; the streamer's own command of the same name goes first; !commands lists them", async (t) => {
   live(t);
   assert.deepEqual(texts(await say('!commands')), ['Commands: !uptime !title !game']);
-  assert.deepEqual(commands.setBuiltin('game', false), { uptime: true, title: true, game: false });
+  assert.deepEqual(commands.setBuiltin('game', false), { uptime: true, title: true, game: false, mods: true });
   for (const text of ['!game', '!category CS2']) assert.deepEqual(await say(text, mod), []);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game']);
   for (const bad of [
@@ -492,7 +493,9 @@ test("Jarchi's own: a switch each, kept; the streamer's own command of the same 
     ['constructor', false],
   ])
     assert.throws(() => commands.setBuiltin(...bad), { code: 'bad_request' });
-  const { id } = await save({ name: 'title', text: 'Mine' });
+  const { id } = await save({ name: 'mine', text: 'Mine' });
+  named('mine').name = 'title'; // made before Jarchi had one: it still works, and can still be changed
+  await save({ name: 'title', text: 'Mine' }, id);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.JARCHI_DATA_DIR, 'commands.json'), 'utf8')).off, ['game'], 'a save keeps the switches');
   assert.deepEqual(texts(await say('!title New', mod)), ['Mine']);
   t.mock.timers.tick(30_000);
@@ -500,6 +503,110 @@ test("Jarchi's own: a switch each, kept; the streamer's own command of the same 
   commands.setOn(id, false);
   assert.deepEqual(texts(await say('!title')), ['Title: Road to Global']);
   assert.deepEqual(kick.changed, []);
+});
+
+const answer = (text, mode = 'reply') => [{ text, user: 'Sara_K', target: null, mode, reply_to: ID }];
+const sorry = (text) => answer(`@{user} ${text}`, 'plain'); // the bot puts their name in
+
+test('!addcom, !editcom, !delcom: a mod keeps the list from chat, and each command says whose it is', async (t) => {
+  fresh();
+  const lit = [],
+    chat = (id) => lit.push(commands.list().find((c) => c.id === id)?.text);
+  commands.events.on('chat', chat);
+  t.after(() => commands.events.off('chat', chat));
+  assert.deepEqual(await say('!addcom !Moz  khiar   shor', mod), answer('Command !moz added.'));
+  const { id, ...made } = named('moz');
+  assert.deepEqual(made, { name: 'moz', text: 'khiar shor', mode: 'reply', who: 'everyone', wait: 30, on: true, check: 'ok', by: 'Sara_K' });
+  assert.deepEqual(fake.asked, ['khiar shor'], 'the bot checked it');
+  assert.deepEqual(texts(await say('!moz')), ['khiar shor']);
+
+  await save({ name: 'moz', text: 'Mine now', mode: 'tag', who: 'vip', wait: 60 }, id);
+  assert.equal(named('moz').by, undefined, "changed in the panel: the streamer's");
+  commands.setOn(id, false);
+  assert.deepEqual(await say('!EDITCOM !MOZ $(random 1-1) cm', mod), answer('Command !moz changed.'));
+  assert.deepEqual(named('moz'), {
+    id,
+    name: 'moz',
+    text: '$(random 1-1) cm',
+    mode: 'tag',
+    who: 'vip',
+    wait: 60,
+    on: false,
+    check: 'ok',
+    count: 1,
+    by: 'Sara_K',
+  });
+  assert.deepEqual(texts(await say('!editcom !moz by the streamer', { badges: ['broadcaster'] })), ['Command !moz changed.']);
+  assert.equal(named('moz').by, undefined);
+  assert.deepEqual(lit, ['khiar shor', '$(random 1-1) cm', 'by the streamer'], 'the panel is told which row');
+  assert.deepEqual(await say('!delcom !moz please', mod), answer('Command !moz deleted.'));
+  assert.deepEqual(commands.list(), []);
+  assert.equal(lit.length, 3);
+});
+
+test('SECURITY: only a mod or the streamer keeps the commands from chat; anyone else gets no answer, and nobody with the switch or TheJarchi off', async () => {
+  fresh();
+  await save({ name: 'mine', text: 'Mine' });
+  fake.asked.length = 0;
+  const TRIES = ['!addcom !free gift', '!editcom !mine Hacked', '!delcom !mine', '!addcom', '!addcom !sr x', '!editcom !nope x'];
+  const nothing = async (m, why) => {
+    for (const text of TRIES) assert.deepEqual(await say(text, m), [], `${why} ${text}`);
+    assert.deepEqual(
+      commands.list().map((c) => c.text),
+      ['Mine'],
+      why,
+    );
+  };
+  for (const badges of [[], ['subscriber'], ['founder'], ['og'], ['vip'], ['staff'], ['sub_gifter'], ['Moderator'], ['mod']])
+    await nothing({ badges }, badges.join());
+  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }])
+    await nothing({ ...mod, ...m }, JSON.stringify(m));
+  assert.equal(commands.setBuiltin('mods', false).mods, false);
+  await nothing(mod, 'switched off');
+  await nothing({ badges: ['broadcaster'] }, 'switched off');
+  commands.setBuiltin('mods', true);
+  fake.on = false;
+  await nothing(mod, 'TheJarchi is off');
+  assert.deepEqual(fake.asked, [], 'the bot is not asked anything');
+  fake.on = true;
+  assert.equal((await say('!delcom !mine', mod)).length, 1);
+});
+
+test('from chat, why not: the same rules as in the panel, each with its answer, and nothing saved', async () => {
+  fresh();
+  await save({ name: 'moz', text: 'Mine' });
+  const no = async (text, expected) => assert.deepEqual(await say(text, mod), expected, text);
+  for (const text of ['!addcom', '!addcom moz text', '!addcom !new', '!addcom !a-b text', `!addcom !${'x'.repeat(21)} text`, '!addcom ! text'])
+    await no(text, answer('Use it like: !addcom !name text'));
+  await no('!editcom !moz', answer('Use it like: !editcom !name new text'));
+  await no('!delcom', answer('Use it like: !delcom !name'));
+  await no('!addcom !MOZ text', sorry('!moz already exists. Use !editcom to change it.'));
+  for (const text of ['!editcom !nope text', '!delcom !nope']) await no(text, sorry("there's no !nope command."));
+  for (const name of ['sr', 'skip', 'commands', ...LATER.map((n) => n.toLowerCase())])
+    for (const text of [`!addcom !${name} text`, `!editcom !${name} text`, `!delcom !${name}`])
+      await no(text, sorry(`!${name} is one of Jarchi's own commands, pick another name.`));
+  await no(`!addcom !new ${'x'.repeat(401)}`, sorry('that text is too long, 400 characters at most.'));
+  fake.links = status('unsafe');
+  for (const text of ['!addcom !new x.com', '!editcom !moz x.com'])
+    await no(text, sorry("that link didn't pass the safety check, so the command wasn't saved."));
+  fake.links = refused('mention');
+  await no('!addcom !new @Ali', sorry("TheJarchi can't say that text, so the command wasn't saved."));
+  assert.deepEqual(
+    commands.list().map((c) => [c.name, c.text, c.by]),
+    [['moz', 'Mine', undefined]],
+  );
+  // Google or the bot can't be asked now: saved, and asked again later, as in the panel.
+  fake.links = away;
+  await no('!addcom !new x.com', answer('Command !new added.'));
+  assert.equal(named('new').check, 'unknown');
+  fake.links = [];
+  for (let i = 2; i < 50; i++) await save({ name: `c${i}` });
+  await no('!addcom !more text', sorry('there are already 50 commands, the most there can be. Delete one first.'));
+  // Two mods add the same one at once: the second hears it's there.
+  await say('!delcom !new', mod);
+  fake.sent.length = 0;
+  await Promise.all([say('!addcom !twice a', mod), say('!addcom !twice b', mod)]);
+  assert.deepEqual(texts(fake.sent), ['Command !twice added.', '@{user} !twice already exists. Use !editcom to change it.']);
 });
 
 test('the editor (panel/js/commands.js, run here as it is): the preview', () => {

@@ -201,8 +201,13 @@
       "title": "Your stream's title",
       "game": "Your stream's category"
     },
+    "botCmdMods": "Mods can manage commands from chat",
+    "botCmdModsOn": "Mods (and you) can use !addcom, !editcom and !delcom in chat. Same rules as here: links are checked, Jarchi's own names can't be used.",
+    "botCmdModsOff": "Only you, here in Jarchi.",
+    "botCmdBy": "by {name}",
+    "botCmdByYou": "by you",
     "botCmdOwn": "Ready-made commands",
-    "botCmdOwnHint": "They work while TheJarchi is on. Everyone can see the answer, but only you and your mods can change the title or category. If you make your own command with the same name, yours is used.",
+    "botCmdOwnHint": "They work while TheJarchi is on. Everyone can see the answer, but only you and your mods can change the title or category. If you already had your own command with the same name, yours is used.",
     "botCmdOwnIs": {
       "uptime": "Says how long you've been live.",
       "title": "Says your stream's title. Mods can change it: !title new title",

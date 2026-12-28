@@ -3183,6 +3183,10 @@ main {
   color: var(--muted);
   font-size: 11px;
 }
+.cmd-chip.by {
+  border-color: var(--gold-line);
+  color: var(--gold-text);
+} /* a mod's, from chat */
 .cmd-empty {
   margin: 0;
   padding: 14px;
@@ -3220,6 +3224,13 @@ main {
 }
 .cmd-own .cmd-text {
   white-space: normal;
+}
+/* Mods can manage commands from chat: the switch above the list */
+.cmd-mods {
+  margin-bottom: 12px;
+}
+.cmd-mods .nav-new {
+  margin-inline-start: 8px;
 }
 /* Connect Kick again (js/connections.js): the popup, once, and the gold bar on a page that needs it (Twitch's too) */
 .kick-tile {

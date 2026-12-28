@@ -1,10 +1,12 @@
 // ---------- Chat commands (the Bot page; core/commands.js keeps them and finds them in chat) ----------
 // The streamer's own commands, newest first: the name, what TheJarchi says, who can use it, how it answers and the wait,
 // with a switch and Edit; "+ New command" and Edit open the editor (#cmdDialog). Shown also while the bot can't be
-// reached: they're kept here. A text is checked when it's saved: by the bot, its links by Google.
-let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why }]
+// reached: they're kept here. A text is checked when it's saved: by the bot, its links by Google. While the switch on top is
+// on, mods keep the list from chat too (!addcom, !editcom, !delcom): each row says who made or last changed it.
+let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why, by }]
 let botCmdsNew = null; // the NEW tag stays while the panel is open, after the Bot page first shows the list (like the Tip row's)
-let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game }
+let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game }, and mods: the one for mods from chat
+let cmdModsNew = null; // that switch's NEW tag stays while the panel is open, after the tab first shows it
 const CMD_MODES = ['reply', 'tag', 'plain'];
 const CMD_WHO = ['everyone', 'sub', 'vip', 'mod'];
 const CMD_WAITS = [0, 10, 30, 60, 300]; // seconds
@@ -37,21 +39,26 @@ function gotBuiltins(b) {
   botBuiltins = b;
   renderBuiltins();
 }
+const setBuiltin = (name, on) =>
+  api('POST', `/api/bot/builtins/${name}`, { on }).then(gotBuiltins, (err) => {
+    toast(err.message, true);
+    renderBuiltins();
+  });
 // Jarchi's own commands: only a switch each. An old Kick login can't be used for them: the gold bar above says so
 // (js/connections.js renderKickAgain).
 function renderBuiltins() {
   if (!botBuiltins) return;
+  const { mods, ...own } = botBuiltins;
+  $('#cmdMods').checked = mods;
+  $('#cmdModsHint').textContent = S.panel[mods ? 'botCmdModsOn' : 'botCmdModsOff'];
+  cmdModsSeen();
   $('#cmdBuiltins').replaceChildren(
-    ...Object.entries(botBuiltins).map(([name, on]) => {
+    ...Object.entries(own).map(([name, on]) => {
       const sw = el('input', {
         type: 'checkbox',
         checked: on,
         ariaLabel: `!${name}`,
-        onchange: () =>
-          api('POST', `/api/bot/builtins/${name}`, { on: sw.checked }).then(gotBuiltins, (err) => {
-            toast(err.message, true);
-            renderBuiltins();
-          }),
+        onchange: () => setBuiltin(name, sw.checked),
       });
       return el(
         'li',
@@ -66,6 +73,13 @@ function renderBuiltins() {
       );
     }),
   );
+}
+// The switch's NEW tag: seen once the Commands tab is open.
+function cmdModsSeen() {
+  if (view !== 'bot' || !botBuiltins) return;
+  cmdModsNew ??= !settings.seenNew.includes('cmdmods');
+  $('#cmdModsNew').hidden = !cmdModsNew;
+  if (!$('#pane-bot-cmds').hidden) seen('cmdmods');
 }
 function gotCommands(list) {
   botCmds = list;
@@ -94,6 +108,18 @@ function renderCommands() {
   $('#cmdNew').hidden = !botCmdsNew;
   seen('botcmd');
 }
+// One added or changed from chat (its list came just before): its row lights up for a moment, if it's in sight.
+function cmdFromChat(id) {
+  const row = $('#cmdList').children[(botCmds ?? []).findIndex((c) => c.id === id)],
+    lit = { borderColor: 'var(--gold)', boxShadow: '0 0 0 3px var(--gold-line)' };
+  row?.animate(
+    [
+      { ...lit, offset: 0 },
+      { ...lit, offset: 0.6 },
+    ],
+    2500,
+  );
+}
 function cmdRow(c) {
   const sw = el('input', {
     type: 'checkbox',
@@ -105,7 +131,7 @@ function cmdRow(c) {
         renderCommands();
       }),
   });
-  const chip = (textContent) => el('span', { className: 'cmd-chip', textContent });
+  const chip = (textContent, by = '') => el('span', { className: `cmd-chip${by}`, textContent });
   return el(
     'li',
     { className: `bot-row cmd-row${c.on ? '' : ' off'}` },
@@ -120,6 +146,7 @@ function cmdRow(c) {
         chip(S.panel.botCmdWhoIs[c.who]),
         chip(S.panel.botCmdModeIs[c.mode]),
         chip(c.wait ? S.panel.botCmdWaitIs[c.wait] : S.panel.botCmdNoWait),
+        c.by ? chip(tpl(S.panel.botCmdBy, { name: c.by }), ' by') : chip(S.panel.botCmdByYou),
       ),
       c.check === 'unsafe' ? el('p', { className: 'bot-why' }, ...cmdUnsafe()) : '',
       c.check === 'bad_text' ? el('p', { className: 'bot-why', textContent: cmdWhyText(c.why) }) : '',
@@ -313,7 +340,9 @@ function cmdEditor(c) {
 
 function wireCommands(socket) {
   $('#cmdAdd').onclick = () => cmdEditor();
+  $('#cmdMods').onchange = (e) => setBuiltin('mods', e.target.checked);
   socket.on('botCommands', gotCommands);
+  socket.on('botCommandChat', cmdFromChat);
   socket.on('botBuiltins', gotBuiltins);
   inLang(() => (renderCommands(), renderBuiltins()));
 }
