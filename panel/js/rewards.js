@@ -5,11 +5,11 @@
 // them, the OBS link that plays what rewards show (widgets/points), the one on stream now with Skip, and who redeemed what, the
 // ones that wait for the streamer first. An old login: the gold "connect again" bar for that platform (Kick's:
 // js/connections.js), the other one goes on; no account: buttons to connect.
-// The "Connect to OBS" card (connectors/obs.js) lets a reward switch OBS to one of its scenes: its password goes to Jarchi once
-// and never comes back here.
+// The "Connect to OBS" card (connectors/obs.js) lets a reward do one thing in OBS (its scenes, sources, filters and hotkeys): its
+// password goes to Jarchi once and never comes back here.
 let rewards = null; // core/rewards.js state(): { on, platforms: { kick?, twitch? } (its error, '' fine), rewards: [{ id, title, cost, color, on, mine, where, show, wait, waiting, auto }] | null, recent }
 let rewardQueue = null; // core/rewardqueue.js state(): { now: { id, type, user, title, amount } | null, waiting, open }
-let obs = null; // connectors/obs.js status(): { state, port, scenes: [name], saved: its password is kept on this PC }
+let obs = null; // connectors/obs.js status(): { state, port, scenes, sources, filters, hotkeys (what a reward can use, all empty until OBS told), saved: its password is kept on this PC }
 let rwEditorDraw = null; // the open editor's "On stream", drawn again when OBS comes or goes
 const pointsUrl = () => `${location.origin}/widgets/points`;
 const RW_PAGES = {
@@ -25,12 +25,15 @@ const RW_ICONS = {
   gif: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
   sound: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
   scene: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  source: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  filter: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  hotkey: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>',
   wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   you: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
 };
 let rwFrom = 'all'; // the chip that's on: 'all' or one of RW_FROM
 const RW_WAITS = [0, 30, 60, 300, 900]; // seconds
-const RW_BACKS = [0, 5, 10, 30]; // seconds on an OBS scene; 0: it stays
+const RW_BACKS = [0, 5, 10, 30]; // seconds until OBS is put back; 0: it stays
 const RW_SHOWN = 10; // redemptions
 const RW_SONG = 30; // seconds: the most of a SoundCloud song Auto plays (core/rewards.js SONG_MS)
 
@@ -95,13 +98,16 @@ function gotObs(st) {
 function renderObs() {
   if (!obs) return;
   const P = S.panel,
-    { state, scenes, saved } = obs,
+    { state, saved } = obs,
+    many = (list) => fd(list.length),
     on = state === 'connected',
     typing = state === 'off' || state === 'password';
   $('#obsCard').classList.toggle('on', on);
   $('#obsTitle').textContent = on ? P.obsOn : state === 'connecting' ? P.obsConnecting : state === 'waiting' ? P.obsWaiting : P.obsLink;
   $('#obsSays').textContent = on
-    ? [tpl(P.obsScenes, { n: fd(scenes.length) }), saved ? P.obsSaved : ''].filter(Boolean).join(' · ')
+    ? [tpl(P.obsHas, { scenes: many(obs.scenes), sources: many(obs.sources), filters: many(obs.filters), hotkeys: many(obs.hotkeys) }), saved ? P.obsSaved : '']
+        .filter(Boolean)
+        .join(' · ')
     : { off: P.obsText, waiting: P.obsWaitingText, password: P.obsBadPassword }[state];
   $('#obsSays').classList.toggle('bad', state === 'password');
   $('#obsSays').hidden = state === 'connecting';
@@ -117,13 +123,34 @@ function connectObs() {
     (err) => toast(err.message, true),
   );
 }
-// Why a reward's scene wouldn't come on now: 'rwSceneOff' (OBS isn't connected), 'rwSceneGone' (it has no such scene), or ''.
-const rwSceneBad = (to) => {
-  if (!to || !obs) return '';
-  if (obs.state !== 'connected') return 'rwSceneOff';
-  return obs.scenes.length && !obs.scenes.includes(to.scene) ? 'rwSceneGone' : '';
+// A reward's OBS action (connectors/obs.js Action): its kind, and its name in OBS. A hotkey's is made for programs
+// (OBSBasic.SaveReplayBuffer): said in words, unless somebody named it.
+const RW_KINDS = ['scene', 'source', 'filter', 'hotkey'];
+const rwKind = (to) => (to.hotkey ? 'hotkey' : to.filter ? 'filter' : to.source ? 'source' : 'scene');
+const rwName = (to) => {
+  const name = to[rwKind(to)];
+  if (!to.hotkey || name.includes(' ')) return name;
+  return name
+    .replace(/^(OBSBasic|libobs)\./, '')
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/[._-]+/g, ' ')
+    .replace(/^./, (c) => c.toUpperCase());
 };
-const rwSceneWhy = (to) => tpl(S.panel[`${rwSceneBad(to)}Why`] ?? '', to);
+const rwSame = (a, b) => a.scene === b.scene && a.source === b.source && a.filter === b.filter && a.hotkey === b.hotkey;
+// All of what's in OBS now, as actions.
+const rwAll = () => (obs ? [...obs.scenes.map((scene) => ({ scene })), ...obs.sources, ...obs.filters, ...obs.hotkeys.map((hotkey) => ({ hotkey }))] : []);
+// In words: "Show Webcam".
+const rwDoes = (to) => {
+  const how = { scene: 'Scene', source: to.on ? 'Show' : 'Hide', filter: to.on ? 'On' : 'Off', hotkey: 'Press' }[rwKind(to)];
+  return tpl(S.panel[`rwActDo${how}`], { name: rwName(to) });
+};
+// Why it wouldn't work now: 'rwActOff' (OBS isn't connected), 'rwActGone' (OBS has no such thing), or ''.
+const rwActBad = (to) => {
+  if (!to || !obs) return '';
+  if (obs.state !== 'connected') return 'rwActOff';
+  return obs.scenes.length && !rwAll().some((x) => rwSame(x, to)) ? 'rwActGone' : '';
+};
+const rwActWhy = (to) => (rwActBad(to) ? tpl(S.panel[`${rwActBad(to)}Why`], { name: rwName(to) }) : '');
 // The rewards the chips and the search box leave, by where they were made. The chips' counts are of all of them.
 function renderRewardList(list, on) {
   const find = $('#rwFind').value.trim().toLowerCase(),
@@ -188,7 +215,7 @@ const rwYouTube = (sound) => sound?.source === 'youtube';
 function rewardCard(r, on) {
   const P = S.panel,
     { media, sound, obs: to } = r.show ?? {},
-    noScene = rwSceneBad(to),
+    noObs = rwActBad(to),
     silent = rwYouTube(sound) ? S.errors.song_youtube : sound?.failed ? P.rwSongBad : '',
     chip = (text, cls, ...more) => el('span', { className: `cmd-chip ${cls}` }, text, ...more),
     icon = (name, title, cls = '') => el('span', { className: `rw-icon ${cls}`, role: 'img', title, ariaLabel: title, innerHTML: rwSvg(name) }),
@@ -210,12 +237,12 @@ function rewardCard(r, on) {
         rwMarks(r.where),
         media ? icon('gif', P.rwMedia) : '',
         sound && !silent ? icon('sound', P.rwSound) : '',
-        to && !noScene ? icon('scene', tpl(P.rwSceneIcon, to)) : '',
+        to && !noObs ? icon(rwKind(to), `OBS: ${rwDoes(to)}`) : '',
         r.wait && !r.waiting.length ? icon('wait', tpl(P.rwWaitChip, { time: rwWait(r.wait) }), 'dim') : '',
         r.mine && !r.auto ? icon('you', P.rwYou, 'you') : '',
         r.waiting?.length ? chip(P.rwWaiting, 'on', r.where.length > r.waiting.length ? rwMarks(r.waiting) : '') : '', // each platform has its own wait
         silent ? Object.assign(chip(P.rwSongBadChip, 'bad'), { title: silent }) : '',
-        noScene ? Object.assign(chip(P[noScene], 'bad'), { title: rwSceneWhy(to) }) : '',
+        noObs ? Object.assign(chip(P[noObs], 'bad'), { title: rwActWhy(to) }) : '',
       ),
     ),
   );
@@ -328,17 +355,104 @@ function rwStart(text) {
     m = /^(?:(\d{1,4}):(?=[0-5]?\d$))?(\d{0,5})$/.exec(t);
   return m && Number(m[1] ?? 0) * 60 + Number(m[2]);
 }
-// The editor's "OBS action": one of OBS's scenes, and when to go back. One OBS doesn't have now stays picked, with why it won't
-// work. changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
-function rewardScene(was, changed) {
+// The editor's "OBS action": one thing picked from all that's in OBS (its scenes, sources, filters and hotkeys, with a search
+// box), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it won't work.
+// changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
+function rewardAction(was, changed) {
   const P = S.panel;
-  let picked = was?.scene ?? '',
+  let picked = was ?? null, // an Action, without `on` and `back`: they're these
+    on = was?.on ?? true,
     back = was?.back ?? 10;
-  const scene = el('select', { ariaLabel: P.rwScene }),
-    connect = el('p', { className: 'lk-sub', textContent: P.rwSceneConnect }),
+  const kind = () => picked && rwKind(picked);
+  const value = () => {
+    if (!picked) return null;
+    const { scene, source, item, filter, hotkey } = picked;
+    return { scene: { scene, back }, source: { scene, source, item, on, back }, filter: { source, filter, on, back }, hotkey: { hotkey } }[kind()];
+  };
+
+  // The picker: a button with what's picked, and under it, once pressed, the search box and the list.
+  const icon = (name) => el('span', { className: 'rw-icon', innerHTML: rwSvg(name) }),
+    text = (name, where) =>
+      el('span', { className: 'rw-what' }, el('b', { dir: 'auto', textContent: name }), where ? el('small', { dir: 'auto', textContent: where }) : ''),
+    whereOf = (to) => (to.filter ? to.source : to.source ? to.scene : '');
+  const pick = el('button', { className: 'rw-pick', ariaExpanded: 'false', onclick: () => open(list.hidden) }),
+    remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${P.rwObsAction}`, onclick: () => choose(null) }),
+    find = el('input', { type: 'search', placeholder: P.rwActFind, ariaLabel: P.rwActFind, oninput: () => drawList() }),
+    options = el('div', { className: 'rw-options' }),
+    list = el('div', { className: 'rw-picker', hidden: true }, find, options);
+  function open(yes) {
+    list.hidden = !yes;
+    pick.ariaExpanded = String(yes);
+    if (!yes) return;
+    find.value = '';
+    drawList();
+    find.focus();
+    $('[aria-pressed="true"]', options)?.scrollIntoView({ block: 'nearest' });
+  }
+  list.onkeydown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); // or the whole editor closes
+    open(false);
+    pick.focus();
+  };
+  function choose(to) {
+    if (to && (!picked || !rwSame(to, picked))) on = true;
+    picked = to;
+    open(false);
+    draw();
+    changed();
+    pick.focus();
+  }
+  function drawList() {
+    const wanted = find.value.trim().toLowerCase(),
+      seen = new Map(); // the same source twice in a scene: "Webcam", "Webcam (2)"
+    const rows = rwAll().map((to) => {
+      const id = JSON.stringify([to.scene, rwName(to)]),
+        nth = to.item === undefined ? 1 : (seen.get(id) ?? 0) + 1;
+      seen.set(id, nth);
+      return { to, name: nth > 1 ? `${rwName(to)} (${fd(nth)})` : rwName(to), where: whereOf(to) };
+    });
+    const found = rows.filter(({ name, where }) => `${name} ${where}`.toLowerCase().includes(wanted));
+    options.replaceChildren(
+      ...RW_KINDS.flatMap((k) => {
+        const some = found.filter(({ to }) => rwKind(to) === k);
+        if (!some.length) return [];
+        return [
+          el('h4', { textContent: P.rwActKinds[k] }),
+          k === 'hotkey' ? el('small', { textContent: P.rwActHotkeys }) : '',
+          ...some.map(({ to, name, where }) =>
+            el(
+              'button',
+              {
+                ariaPressed: String(!!picked && rwSame(to, picked) && (to.item === undefined || to.item === picked.item)),
+                title: to.hotkey ?? '',
+                onclick: () => choose(to),
+              },
+              icon(k),
+              text(name, where),
+            ),
+          ),
+        ];
+      }),
+      found.length ? '' : el('p', { className: 'lk-sub', textContent: P.rwActNothing }),
+    );
+  }
+
+  const connect = el('p', { className: 'lk-sub', textContent: P.rwActConnect }),
     bad = el('p', { className: 'q-notice' }),
     hint = el('p', { className: 'lk-sub rw-hint' });
-  const value = () => (picked ? { scene: picked, back } : null);
+  // Show or hide, turn on or off.
+  const does = [true, false].map((yes) => {
+    const says = el('span');
+    const radio = el('input', { type: 'radio', name: 'rw-does', onchange: () => ((on = yes), draw()) });
+    return { yes, says, radio, box: el('label', {}, radio, says) };
+  });
+  const doesBox = el(
+    'div',
+    {},
+    el('span', { className: 'lk-l', textContent: P.rwActWhat }),
+    el('div', { className: 'bt-chips timer-chips', role: 'radiogroup', ariaLabel: P.rwActWhat }, ...does.map((d) => d.box)),
+  );
   const other = !RW_BACKS.includes(back);
   const own = el('input', {
     type: 'number',
@@ -369,11 +483,6 @@ function rewardScene(was, changed) {
     own.classList.add('on');
     draw();
   };
-  scene.onchange = () => {
-    picked = scene.value;
-    draw();
-    changed();
-  };
   const backBox = el(
     'div',
     {},
@@ -385,28 +494,39 @@ function rewardScene(was, changed) {
       own,
       el('small', { textContent: P.rwShowSec }),
     ),
-    hint,
   );
   function draw() {
-    const names = obs?.scenes ?? [],
-      list = picked && !names.includes(picked) ? [picked, ...names] : names;
-    scene.replaceChildren(new Option(P.rwNone, ''), ...list.map((name) => new Option(name, name, false, name === picked)));
-    scene.disabled = !list.length;
+    const k = kind();
+    pick.replaceChildren(...(picked ? [icon(k), text(rwName(picked), whereOf(picked))] : [text(P.rwActPick)]));
+    pick.classList.toggle('on', !!picked);
+    pick.disabled = !rwAll().length;
+    if (pick.disabled) open(false);
+    if (!list.hidden) drawList();
+    remove.hidden = !picked;
     connect.hidden = obs?.state === 'connected' || !!picked;
-    bad.hidden = !rwSceneBad(value());
-    bad.textContent = rwSceneWhy(value());
-    backBox.hidden = !picked;
-    hint.textContent = back === 0 ? P.rwBackOffHint : P.rwBackHint;
+    bad.hidden = !rwActBad(value());
+    bad.textContent = rwActWhy(value());
+    doesBox.hidden = k !== 'source' && k !== 'filter';
+    for (const { yes, says, radio } of does) {
+      radio.checked = on === yes;
+      says.textContent = k === 'filter' ? (yes ? P.rwActOnFilter : P.rwActOffFilter) : yes ? P.rwActShow : P.rwActHide;
+    }
+    backBox.hidden = !k || k === 'hotkey';
+    hint.hidden = !k;
+    hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : P.rwBackHint;
   }
   draw();
   const box = el(
     'div',
-    { className: 'rw-scene' },
+    { className: 'rw-action' },
     el('span', { className: 'lk-l', textContent: P.rwObsAction }),
-    el('label', {}, el('small', { textContent: P.rwScene }), scene),
+    el('div', { className: 'rw-picked' }, pick, remove),
+    list,
     connect,
     bad,
+    doesBox,
     backBox,
+    hint,
   );
   return { box, value, own, draw };
 }
@@ -415,7 +535,7 @@ function rewardScene(was, changed) {
 // Preview plays it as OBS will, in the widget itself; the reward gets it at Save. The sound can be a SoundCloud link instead
 // (a song): nothing is downloaded, and "Start at" picks the second it plays from. An old YouTube link is only named, with a
 // note: it counts as no sound, so Save leaves it out.
-// Under them, the OBS action (rewardScene()): Preview never touches OBS.
+// Under them, the OBS action (rewardAction()): Preview never touches OBS.
 // busy(true / false): a file is on its way. -> { box, value() (what core/rewards.js keeps, null: nothing), typed (the
 // seconds' box), startAt (Start at's), back (the OBS action's), stop() }
 function rewardStream(r, busy) {
@@ -477,9 +597,9 @@ function rewardStream(r, busy) {
     how,
   );
   const plays = () => !!(show.image || sound());
-  const scene = rewardScene(r?.show?.obs, () => draw());
+  const action = rewardAction(r?.show?.obs, () => draw());
   const value = () =>
-    plays() || scene.value() ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds(), obs: scene.value() } : null;
+    plays() || action.value() ? { media: show.image, sound: sound(), volume: Number(volume.value), seconds: seconds(), obs: action.value() } : null;
 
   const frame = el('iframe', { className: 'rw-preview', title: P.rwPreview, hidden: true });
   const play = el('button', { className: 'ghost', textContent: P.rwPreview });
@@ -501,7 +621,7 @@ function rewardStream(r, busy) {
   };
   window.addEventListener('message', heard);
 
-  const draws = [scene.draw],
+  const draws = [action.draw],
     sceneGif = el('p', { className: 'lk-sub', textContent: P.rwSceneGif });
   const draw = () => {
     draws.forEach((f) => f());
@@ -512,7 +632,7 @@ function rewardStream(r, busy) {
     startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
     bad.hidden = !old() && !show.sound?.failed;
     bad.textContent = old() ? S.errors.song_youtube : P.rwSongBad;
-    sceneGif.hidden = !scene.value() || !show.image;
+    sceneGif.hidden = !show.image || !action.value() || rwKind(action.value()) !== 'scene';
     play.disabled = !plays() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
   auto.onchange = typed.oninput = startAt.oninput = draw;
@@ -572,7 +692,7 @@ function rewardStream(r, busy) {
     length,
     el('div', {}, play),
     frame,
-    scene.box,
+    action.box,
     sceneGif,
   );
   draw();
@@ -582,7 +702,7 @@ function rewardStream(r, busy) {
     window.removeEventListener('message', heard);
     frame.remove();
   };
-  return { box, value, typed, startAt, back: scene.own, stop };
+  return { box, value, typed, startAt, back: action.own, stop };
 }
 
 // The editor, made anew each time it opens: a reward (Edit) or none (a new one). One made on Kick or Twitch: only "On stream"

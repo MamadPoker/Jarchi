@@ -11,7 +11,8 @@
 // its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
 // that waits or was refunded. The sound can also be a SoundCloud track's link, played by SoundCloud's own player from the
 // second the streamer picked (Song). Never YouTube's: its rules don't allow the sound of a video without its picture.
-// It can also switch OBS to a scene, with or without something to show (Show.obs, connectors/obs.js).
+// It can also do one thing in OBS (a scene, a source, a filter or a hotkey), with or without something to show (Show.obs,
+// connectors/obs.js turn()).
 // The page's main switch (saved.off): off, all of Jarchi's own are paused, as if it was closed, and nothing plays on stream.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,6 +21,7 @@ const { DATA_DIR, UPLOADS_DIR } = require('./config');
 const store = require('./store');
 const alerts = require('./alerts');
 const rewardQueue = require('./rewardqueue');
+const obs = require('../connectors/obs');
 const media = require('./media');
 const { writeUpload } = require('./settings/files');
 const kickAccount = require('../connectors/kick-account');
@@ -36,7 +38,7 @@ const CLOSE_MS = 4000; // the most quitting waits for Kick and Twitch
 const STILL_MS = 5000; // a picture that doesn't move, without a sound
 const LENGTH_MAX_MS = 60 * 60 * 1000; // of a file
 const SECONDS_MAX = 60;
-const BACK_MAX = 300; // seconds, on a scene
+const BACK_MAX = 300; // seconds, before OBS is put back
 const SONG_MS = 30_000; // the most of a song Auto plays
 const SONG_MAX = 24 * 60 * 60; // seconds, of a song
 
@@ -55,9 +57,8 @@ const SONG_MAX = 24 * 60 * 60; // seconds, of a song
  * stopped working here; it never plays, and the page says so until the streamer picks another sound.
  * @typedef {{ source: 'soundcloud' | 'youtube', link: string, name: string, start: number, secs: number, ms: number, failed?: boolean }} Song
  * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the
- * end, a Song for 30 seconds at most. obs: the OBS scene it switches to, and back: after how many seconds it goes back (0: it
- * doesn't).
- * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number, obs?: { scene: string, back: number } }} Show
+ * end, a Song for 30 seconds at most. obs: the one thing it does in OBS.
+ * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number, obs?: import('../connectors/obs').Action }} Show
  * @typedef {{ mine: Record<string, Mine>, recent: Redemption[], shows?: Record<string, Show> }} Channel
  * One platform. all: its list, as it last said. error: why that couldn't be read (reward_none: a Twitch channel without
  * channel points). asleep: closing, or disconnecting: Jarchi's own are paused. changes: a change made while the list was on
@@ -625,7 +626,29 @@ async function song(link) {
   if (!/api\.soundcloud\.com(%2F|\/)tracks/i.test(about.html)) throw fail('song_link'); // a page that only looks like a track's
   return { ...found, name: String(about.title || found.link).slice(0, 120) };
 }
-// What the editor sends for "On stream": only files keepFile() wrote, or a song, and a scene's name. None of them: null.
+// The OBS action as the editor sends it: one kind (connectors/obs.js Action), and only what belongs to it. A hotkey that may not be
+// pressed isn't kept either.
+/** @returns {import('../connectors/obs').Action} */
+function cleanAction(b) {
+  const name = (v) => {
+    if (typeof v !== 'string' || !v || v.length > 500) throw fail('bad_request');
+    return v;
+  };
+  if (b.hotkey !== undefined) {
+    if (!obs.mayPress(b.hotkey)) throw fail('bad_request');
+    return { hotkey: name(b.hotkey) };
+  }
+  const { item, on, back } = b;
+  let action;
+  if (b.filter !== undefined) action = { source: name(b.source), filter: name(b.filter), on };
+  else if (b.source !== undefined) action = { scene: name(b.scene), source: name(b.source), item, on };
+  else action = { scene: name(b.scene) };
+  if ('on' in action && typeof on !== 'boolean') throw fail('bad_request');
+  if ('item' in action && !Number.isSafeInteger(item)) throw fail('bad_request');
+  if (!Number.isInteger(back) || back < 0 || back > BACK_MAX) throw fail('reward_back');
+  return { ...action, back };
+}
+// What the editor sends for "On stream": only files keepFile() wrote, or a song, and the OBS action. None of them: null.
 /** @returns {Show | null} */
 function cleanShow(b) {
   if (b === null) return null;
@@ -650,15 +673,12 @@ function cleanShow(b) {
   };
   const image = file(b.media, 'image'),
     sound = track(b.sound) ?? file(b.sound, 'sound'),
+    action = b.obs ? cleanAction(b.obs) : null,
     { volume, seconds = 0 } = b;
-  const scene = b.obs?.scene,
-    back = b.obs?.back;
-  if (!image && !sound && !b.obs) return null;
-  if (b.obs && (typeof scene !== 'string' || !scene || scene.length > 500)) throw fail('bad_request');
-  if (b.obs && (!Number.isInteger(back) || back < 0 || back > BACK_MAX)) throw fail('reward_back');
+  if (!image && !sound && !action) return null;
   if (typeof volume !== 'number' || !(volume >= 0 && volume <= 1)) throw fail('bad_request');
   if (!Number.isInteger(seconds) || seconds < 0 || seconds > SECONDS_MAX) throw fail('reward_seconds');
-  return { media: image, sound, volume, seconds, ...(b.obs && { obs: { scene, back } }) };
+  return { media: image, sound, volume, seconds, ...(action && { obs: action }) };
 }
 /** @param {string} key @param {Show | null} show */
 function keepShow(key, show) {

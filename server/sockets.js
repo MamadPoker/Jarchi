@@ -162,6 +162,6 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   rewardQueue.events.on('skip', (id) => io.to('points').emit('rewardSkip', id));
   rewardQueue.events.on('state', (st) => io.to('panel').emit('rewardQueue', st));
   rewards.events.on('change', (st) => io.to('panel').emit('rewards', st)); // a redemption, a wait over, Kick's list read again
-  obs.events.on('change', (st) => io.to('panel').emit('obs', st)); // connected, gone, or its scenes changed
+  obs.events.on('change', (st) => io.to('panel').emit('obs', st)); // connected, gone, or what's in it changed
   release.events.on('found', (r) => io.emit('devUpdate', r));
 };

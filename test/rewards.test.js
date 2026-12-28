@@ -554,7 +554,7 @@ test('rewards on stream: a YouTube link saved before those stopped working never
   rewards.setShow('Hydrate', { show: null });
 });
 
-test('rewards on stream: an OBS scene, alone or with a GIF; only its name and how long are kept', async (t) => {
+test('rewards on stream: an OBS action, alone or with a GIF; only what belongs to its kind is kept', async (t) => {
   const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
   const base = { media: null, sound: null, volume: 1, seconds: 0 };
   const set = (obs, more) => rewards.setShow('Hydrate', { show: { ...base, ...more, obs } });
@@ -563,9 +563,28 @@ test('rewards on stream: an OBS scene, alone or with a GIF; only its name and ho
     [{ scene: 5, back: 10 }, 'bad_request'],
     [{ scene: 'x'.repeat(501), back: 10 }, 'bad_request'],
     ['BRB', 'bad_request'],
+    [{ scene: 'Game', source: 'Webcam', item: 2, back: 10 }, 'bad_request'],
+    [{ scene: 'Game', source: 'Webcam', item: '2', on: true, back: 10 }, 'bad_request'],
+    [{ source: 'Webcam', item: 2, on: true, back: 10 }, 'bad_request'],
+    [{ filter: 'Gray', on: true, back: 10 }, 'bad_request'],
+    [{ source: 'Webcam', filter: 'Gray', on: 'yes', back: 10 }, 'bad_request'],
+    [{ source: 'Webcam', filter: 'Gray', on: true }, 'reward_back'],
+    // Never kept, so never asked for either.
+    ...['OBSBasic.StartStreaming', 'OBSBasic.StopRecording', 'obs-multi-rtmp.stop_all', '', null, 5, 'x'.repeat(501)].map((hotkey) => [
+      { hotkey },
+      'bad_request',
+    ]),
     ...[301, -1, 2.5, '5', null, undefined].map((back) => [{ scene: 'BRB', back }, 'reward_back']),
   ])
     assert.throws(() => set(bad), { code });
+  for (const action of [
+    { scene: 'Game', source: 'Webcam', item: 2, on: false, back: 0 },
+    { source: 'Webcam', filter: 'Gray', on: true, back: 10 },
+    { hotkey: 'MediaSource.Restart' },
+  ]) {
+    set({ ...action, requestType: 'StopStream', contextName: 'x', settings: {} });
+    assert.deepEqual(saved().shows.Hydrate.obs, action);
+  }
   set({ scene: 'BRB', back: 300, requestType: 'StopStream' });
   assert.deepEqual(saved().shows.Hydrate, { ...base, obs: { scene: 'BRB', back: 300 } });
   redeem('Hydrate', 'mia'); // waits for its answer on Kick

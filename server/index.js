@@ -192,7 +192,7 @@ server.listen(PORT, HOST, () => {
   pay.start(); // the crypto gateway's state (Jarchi Pay), the same
   if (DEV) release.start(); // a dev run doesn't update itself: it hears of new versions (core/release.js)
 });
-// Closing: the last usage ping, Jarchi's own Kick and Twitch rewards paused, and OBS back from a reward's scene.
+// Closing: the last usage ping, Jarchi's own Kick and Twitch rewards paused, and OBS put back as it was before a reward.
 const goodbye = () => Promise.allSettled([stats.ping(false), rewards.close()]);
 // The desktop app (electron/main.js) asks: 'quit' -> goodbye (`npm start` gets Ctrl+C);
 // 'proxy' -> the proxy in use as a URL (or null), before each update check, so updates come the same way.
