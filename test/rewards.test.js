@@ -572,11 +572,9 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
     [{ input: '', on: true, back: 10 }, 'bad_request'],
     [{ input: 'Mic/Aux', back: 10 }, 'bad_request'],
     [{ input: 'Mic/Aux', on: true, back: 301 }, 'reward_back'],
-    [{ hotkey: 'libobs.mute' }, 'bad_request'], // can't go back: { input } does it
-    // Never kept, so never asked for either.
-    ...['OBSBasic.StartStreaming', 'OBSBasic.StopRecording', 'obs-multi-rtmp.stop_all', '', null, 5, 'x'.repeat(501)].map((hotkey) => [
-      { hotkey },
-      'bad_request',
+    ...['OBSBasic.StartStreaming', 'OBSBasic.Screenshot', 'MediaSource.Restart'].flatMap((hotkey) => [
+      [{ hotkey }, 'bad_request'],
+      [{ hotkey, back: 10 }, 'bad_request'],
     ]),
     ...[301, -1, 2.5, '5', null, undefined].map((back) => [{ scene: 'BRB', back }, 'reward_back']),
   ])
@@ -584,7 +582,6 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
   for (const action of [
     { scene: 'Game', source: 'Webcam', item: 2, on: false, back: 0 },
     { source: 'Webcam', filter: 'Gray', on: true, back: 10 },
-    { hotkey: 'MediaSource.Restart' },
     { input: 'Mic/Aux', on: true, back: 30 },
   ]) {
     set({ ...action, requestType: 'StopStream', contextName: 'x', settings: {} });
@@ -602,6 +599,23 @@ test('rewards on stream: an OBS action, alone or with a GIF; only what belongs t
   assert.deepEqual([pushed.calls[1].arguments[0].obs.back, pushed.calls[1].arguments[0].ms], [0, 5000]);
   set(null);
   assert.equal(row('Hydrate').show, null);
+  took();
+});
+
+test('rewards on stream: a hotkey saved before those were taken out is never pressed, only its GIF plays', async (t) => {
+  const pushed = t.mock.method(rewardQueue, 'push', () => {}).mock;
+  const media = await rewards.keepFile('image', GIF, 'dot.gif');
+  const old = (show) => {
+    rewards.setShow('Hydrate', { show: { media: null, sound: null, volume: 1, seconds: 0, obs: { scene: 'BRB', back: 0 }, ...show } });
+    row('Hydrate').show.obs = { hotkey: 'OBSBasic.Screenshot' }; // as rewards.json has it
+    redeem('Hydrate', 'mia', 'accepted');
+  };
+  old({ media });
+  assert.deepEqual([pushed.calls[0].arguments[0].media, pushed.calls[0].arguments[0].obs], [media, null]);
+  old();
+  assert.equal(pushed.callCount(), 1, 'nothing else to do: nothing joins the queue');
+  assert.deepEqual(row('Hydrate').show.obs, { hotkey: 'OBSBasic.Screenshot' }, 'kept, for the page to say so');
+  rewards.setShow('Hydrate', { show: null });
   took();
 });
 

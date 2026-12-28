@@ -16,9 +16,8 @@ const LISTS = {
   ],
   filters: [{ source: 'Mic/Aux', filter: 'Robot' }],
   inputs: ['Mic/Aux'],
-  hotkeys: ['OBSBasic.Screenshot'],
 };
-const NOTHING = { scenes: [], sources: [], filters: [], inputs: [], hotkeys: [] };
+const NOTHING = { scenes: [], sources: [], filters: [], inputs: [] };
 
 // An element: its properties and its children, all these tests look at.
 const el = (tag, props = {}, ...kids) => ({
@@ -70,10 +69,10 @@ function open(was) {
 
 test('the OBS action: one kind of cards at a time, and a search looks in all of them', () => {
   const { kinds, cards, search, of } = open();
-  assert.deepEqual(kinds(), ['Scenes 2 *', 'Sources 2', 'Filters 1', 'Mics and sound 1', 'Hotkeys 1']);
+  assert.deepEqual(kinds(), ['Scenes 2 *', 'Sources 2', 'Filters 1', 'Mics and sound 1']);
   assert.deepEqual(cards(), ['Game', 'BRB']);
   search('mic');
-  assert.deepEqual(kinds(), ['Scenes 0 -', 'Sources 0 -', 'Filters 1 *', 'Mics and sound 1', 'Hotkeys 0 -'], 'the first kind that has some');
+  assert.deepEqual(kinds(), ['Scenes 0 -', 'Sources 0 -', 'Filters 1 *', 'Mics and sound 1'], 'the first kind that has some');
   assert.deepEqual(cards(), ['Robot in Mic/Aux']);
   search('nope');
   assert.deepEqual(cards(), []);
@@ -83,19 +82,32 @@ test('the OBS action: one kind of cards at a time, and a search looks in all of 
   assert.deepEqual(cards(), ['Webcam in Game', 'Webcam (2) in Game']);
 });
 
-test("the OBS action: what's picked is what Save sends; a hotkey has no go back, Clear leaves none", () => {
+test("the OBS action: what's picked is what Save sends, and Clear leaves none", () => {
   const { action, cards, of } = open({ scene: 'Game', source: 'Webcam', item: 2, on: false, back: 5 });
   assert.deepEqual(cards(), ['Webcam in Game', 'Webcam (2) in Game *'], 'opens on its kind');
   assert.match(said(of('rw-picked')), /^Hide Webcam in Game/);
   assert.deepEqual(plain(action.value()), { scene: 'Game', source: 'Webcam', item: 2, on: false, back: 5 });
-  of('rw-kinds').kids[4].onclick();
+  of('rw-kinds').kids[3].onclick();
   of('rw-options').kids[0].onclick();
-  assert.deepEqual(plain(action.value()), { hotkey: 'OBSBasic.Screenshot' });
+  assert.deepEqual(plain(action.value()), { input: 'Mic/Aux', on: true, back: 5 });
   all(of('rw-picked'))
     .find((e) => e.textContent === 'Clear')
     .onclick();
   assert.equal(action.value(), null);
   assert.ok(of('rw-picked').hidden);
+});
+
+test('the OBS action: a hotkey saved before those were taken out is only told, and Save leaves it out', () => {
+  for (const state of ['connected', 'off']) {
+    const { see, action, of } = open({ hotkey: 'OBSBasic.Screenshot' });
+    see(state, state === 'off' ? NOTHING : LISTS);
+    action.draw();
+    assert.deepEqual([of('q-notice').hidden, of('q-notice').textContent], [false, 'Not available any more, pick something else']);
+    assert.deepEqual([of('rw-picked').hidden, action.value()], [true, null]);
+    if (state === 'off') continue;
+    of('rw-options').kids[1].onclick();
+    assert.deepEqual([of('q-notice').hidden, plain(action.value())], [true, { scene: 'BRB', back: 10 }]);
+  }
 });
 
 test("the OBS action: without OBS there's only the hint, and what was picked stays", () => {

@@ -11,7 +11,7 @@
 // its own OBS link (widgets/points), in its own queue (core/rewardqueue.js), once a redemption is accepted, never for one
 // that waits or was refunded. The sound can also be a SoundCloud track's link, played by SoundCloud's own player from the
 // second the streamer picked (Song). Never YouTube's: its rules don't allow the sound of a video without its picture.
-// It can also do one thing in OBS (a scene, a source, a filter, a mic or a hotkey), with or without something to show (Show.obs,
+// It can also do one thing in OBS (a scene, a source, a filter or a mic), with or without something to show (Show.obs,
 // connectors/obs.js turn()).
 // The page's main switch (saved.off): off, all of Jarchi's own are paused, as if it was closed, and nothing plays on stream.
 const fs = require('node:fs');
@@ -21,7 +21,6 @@ const { DATA_DIR, UPLOADS_DIR } = require('./config');
 const store = require('./store');
 const alerts = require('./alerts');
 const rewardQueue = require('./rewardqueue');
-const obs = require('../connectors/obs');
 const media = require('./media');
 const { writeUpload } = require('./settings/files');
 const kickAccount = require('../connectors/kick-account');
@@ -57,8 +56,9 @@ const SONG_MAX = 24 * 60 * 60; // seconds, of a song
  * stopped working here; it never plays, and the page says so until the streamer picks another sound.
  * @typedef {{ source: 'soundcloud' | 'youtube', link: string, name: string, start: number, secs: number, ms: number, failed?: boolean }} Song
  * What a reward shows on stream. None: nothing. seconds: "Show for", both play exactly that long (1-60); 0: Auto, both to the
- * end, a Song for 30 seconds at most. obs: the one thing it does in OBS.
- * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number, obs?: import('../connectors/obs').Action }} Show
+ * end, a Song for 30 seconds at most. obs: the one thing it does in OBS; a hotkey, saved before those were taken out, is never done,
+ * only kept for the page to say so.
+ * @typedef {{ media: Played | null, sound: Played | Song | null, volume: number, seconds: number, obs?: import('../connectors/obs').Action & { hotkey?: string } }} Show
  * @typedef {{ mine: Record<string, Mine>, recent: Redemption[], shows?: Record<string, Show> }} Channel
  * One platform. all: its list, as it last said. error: why that couldn't be read (reward_none: a Twitch channel without
  * channel points). asleep: closing, or disconnecting: Jarchi's own are paused. changes: a change made while the list was on
@@ -416,11 +416,12 @@ function play(s, r) {
   const { id, user, title, cost: amount } = r,
     reward = keyOf(r.reward, mineOf(s, r.reward)),
     { media: pic, seconds } = show,
-    sound = isSong(show.sound) && show.sound.source === 'youtube' ? null : show.sound;
-  if (!pic && !sound && !show.obs) return;
+    sound = isSong(show.sound) && show.sound.source === 'youtube' ? null : show.sound,
+    action = show.obs?.hotkey ? null : show.obs;
+  if (!pic && !sound && !action) return;
   const lasts = (soundMs = 0) => seconds * 1000 || Math.max(pic?.ms ?? 0, soundMs) || STILL_MS;
   const ms = pic || sound ? lasts(sound?.ms) : 0;
-  rewardQueue.push({ id, reward, user, title, amount, ...show, sound, ms, ...(isSong(sound) && { alone: pic ? lasts() : 0 }) });
+  rewardQueue.push({ id, reward, user, title, amount, ...show, sound, obs: action, ms, ...(isSong(sound) && { alone: pic ? lasts() : 0 }) });
 }
 // The overlay says if a reward's song played: the page warns about one that didn't, until it plays again.
 rewardQueue.events.on('song', ({ reward, sound }, ok) => {
@@ -626,18 +627,13 @@ async function song(link) {
   if (!/api\.soundcloud\.com(%2F|\/)tracks/i.test(about.html)) throw fail('song_link'); // a page that only looks like a track's
   return { ...found, name: String(about.title || found.link).slice(0, 120) };
 }
-// The OBS action as the editor sends it: one kind (connectors/obs.js Action), and only what belongs to it. A hotkey that may not be
-// pressed isn't kept either.
+// The OBS action as the editor sends it: one kind (connectors/obs.js Action), and only what belongs to it.
 /** @returns {import('../connectors/obs').Action} */
 function cleanAction(b) {
   const name = (v) => {
     if (typeof v !== 'string' || !v || v.length > 500) throw fail('bad_request');
     return v;
   };
-  if (b.hotkey !== undefined) {
-    if (!obs.mayPress(b.hotkey)) throw fail('bad_request');
-    return { hotkey: name(b.hotkey) };
-  }
   const { item, on, back } = b;
   let action;
   if (b.input !== undefined) action = { input: name(b.input), on };

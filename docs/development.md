@@ -31,7 +31,7 @@ core/qr.js           the Song Battle link's QR code, made here as an SVG (the li
 core/chat.js         runs the chat connectors, adds 7TV emotes, test messages
 core/seventv.js      7TV emote sets (cached)
 core/changelog.js    a version's notes as the release text, and back (What's new)
-connectors/          Kick and Twitch chat readers (+ Twitch badge images), the Kick and Twitch accounts, and OBS on this PC (obs.js: the only requests it may be sent and the hotkeys that are refused, its password sealed in data/obs.json, a reward's action and back)
+connectors/          Kick and Twitch chat readers (+ Twitch badge images), the Kick and Twitch accounts, and OBS on this PC (obs.js: the only requests it may be sent, its password sealed in data/obs.json, a reward's action and back)
 relay/               Jarchi's Kick relay (Cloudflare Worker): Kick's login and follow webhooks for every Jarchi
 assets/              official platform logos (platform-logos), Kick badge icons (kick-badges), Kick default profile pictures (kick-avatars), OG hats (og-hats), bundled fonts (fonts)
 widgets/<name>/      each widget is a folder, served at /widgets/<name>
