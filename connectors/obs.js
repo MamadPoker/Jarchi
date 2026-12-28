@@ -72,7 +72,8 @@ let state = 'off';
  * The one thing a reward does in OBS: { scene, back } goes to it; { scene, source, item, on, back } shows (on) or hides a source of
  * a scene (or of a group), item telling two of the same name apart; { source, filter, on, back } turns a filter on or off;
  * { input, on, back } mutes (on) or unmutes a mic. back: after how many seconds it's put back as it was (0: never).
- * @typedef {{ scene?: string, source?: string, item?: number, filter?: string, input?: string, on?: boolean, back?: number }} Action
+ * count: a countdown on stream until then, with these words ('': the reward's name); none: no countdown (core/rewardqueue.js).
+ * @typedef {{ scene?: string, source?: string, item?: number, filter?: string, input?: string, on?: boolean, back?: number, count?: string }} Action
  * What there is to pick from, in OBS's order; all empty until OBS told all of it.
  * @typedef {{ scenes: string[], sources: { scene: string, source: string, item: number }[], filters: { source: string, filter: string }[], inputs: string[] }} Lists
  */
@@ -312,10 +313,11 @@ async function changeOf({ scene, source, item, filter, input, on }) {
 }
 // A reward's turn in OBS: what it changes stays so for `back` seconds (0: for good), then it's put back as it was. Only if it's still
 // as the reward made it: once the streamer changes it, even for a moment, Jarchi leaves it alone.
-// OBS not connected, or no such thing in it: skipped.
+// OBS not connected, or no such thing in it, or it's that way already: skipped.
+// begun(): it's done in OBS, its seconds start now; never for one that's skipped.
 // -> over: when the next reward may have its turn, never fails; end(): put it back now (Skip)
-/** @param {Action} action */
-function turn(action) {
+/** @param {Action} action @param {() => void} [begun] */
+function turn(action, begun) {
   const { back = 0 } = action;
   let ended = false,
     left = false,
@@ -339,7 +341,9 @@ function turn(action) {
     if (ended || before === want) return;
     await set(want);
     turning = { what, want, leave: () => ((left = true), end()) };
-    await stay();
+    const stayed = stay();
+    if (!ended) begun?.();
+    await stayed;
     if (back && !left && (await now()) === want) await set(before);
   };
   const over = run()

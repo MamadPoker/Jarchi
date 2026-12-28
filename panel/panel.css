@@ -4150,6 +4150,40 @@ main {
   width: 18px;
   height: 18px;
 }
+/* The countdown on stream: its name and NEW tag, the switch at the end; on, its words */
+.rw-countdown {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--gold-line);
+}
+.rw-countdown > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rw-countdown b {
+  font-size: 14px;
+}
+.rw-countdown .nav-new {
+  margin: 0;
+}
+.rw-countdown .switch {
+  margin-inline-start: auto;
+}
+.rw-countdown .switch input:checked + span {
+  background: var(--gold);
+}
+.rw-count-text {
+  display: grid;
+  gap: 6px;
+}
+.rw-count-text input {
+  max-width: 320px;
+}
+.rw-count-text small {
+  font-size: 12.5px;
+}
 /* A narrow window: all of its width, and one thing under another */
 @media (max-width: 700px) {
   .rw-dialog {

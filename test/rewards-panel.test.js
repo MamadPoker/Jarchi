@@ -1,5 +1,5 @@
 // The reward editor's OBS action (panel/js/rewards.js), run here as it is with a stand-in for the page: the kinds and their
-// counts, a search in all of them, what's picked and what Save would send, and OBS going away.
+// counts, a search in all of them, what's picked and what Save would send, its countdown, and OBS going away.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,6 +29,9 @@ const el = (tag, props = {}, ...kids) => ({
   replaceChildren(...now) {
     this.kids = now;
   },
+  remove() {
+    this.gone = true;
+  },
   ...props,
 });
 const all = (e, found = []) => {
@@ -40,9 +43,11 @@ const all = (e, found = []) => {
 };
 const said = (e) => [e.textContent, ...(e.kids ?? []).map((k) => (typeof k === 'string' ? k : said(k)))].filter(Boolean).join(' ');
 
-function open(was) {
+function open(was, seenNew = []) {
   const page = vm.createContext({
     el,
+    settings: { seenNew },
+    seen: (id) => seenNew.push(id),
     S: { panel: JSON.parse(read('i18n/en.json')).panel },
     tpl: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m),
     fd: String,
@@ -95,6 +100,32 @@ test("the OBS action: what's picked is what Save sends, and Clear leaves none", 
     .onclick();
   assert.equal(action.value(), null);
   assert.ok(of('rw-picked').hidden);
+});
+
+test('the OBS action: a countdown on stream, only for what goes back', () => {
+  const seenNew = [],
+    { action, of } = open({ input: 'Mic/Aux', on: true, back: 30 }, seenNew);
+  const box = of('rw-countdown'),
+    toggle = all(box).find((e) => e.type === 'checkbox'),
+    text = all(box).find((e) => e.type === 'text'),
+    back = (i) =>
+      all(of('rw-picked'))
+        .filter((e) => e.name === 'rw-back')
+        [i].onchange();
+  assert.deepEqual([box.hidden, toggle.checked, of('rw-count-text').hidden, action.value().count], [false, false, true, undefined], 'off at first');
+  toggle.checked = true;
+  toggle.onchange();
+  assert.deepEqual([of('rw-count-text').hidden, action.value().count], [false, ''], "no words: the reward's name");
+  assert.deepEqual([of('nav-new').gone, seenNew], [true, ['rwcount']]);
+  text.value = ' Voice ban ';
+  assert.deepEqual(plain(action.value()), { input: 'Mic/Aux', on: true, back: 30, count: 'Voice ban' });
+  back(0); // Off
+  assert.deepEqual([box.hidden, plain(action.value())], [true, { input: 'Mic/Aux', on: true, back: 0 }]);
+  back(1);
+  assert.deepEqual([box.hidden, action.value().count], [false, 'Voice ban'], 'as it was');
+
+  const again = open(plain(action.value()), seenNew);
+  assert.deepEqual([again.action.value().count, again.of('nav-new')], ['Voice ban', undefined]);
 });
 
 test('the OBS action: a hotkey saved before those were taken out is only told, and Save leaves it out', () => {

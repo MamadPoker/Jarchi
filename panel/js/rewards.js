@@ -362,24 +362,26 @@ function rwStart(text) {
 // The editor's "OBS action" tab: one thing picked from all that's in OBS (its scenes, sources, filters and mics, as
 // cards, one kind at a time), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it
 // won't work. A hotkey from before those were taken out counts as nothing picked: a note says so, and Save leaves it out.
-// changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
+// changed(): something was picked, or when it goes back, or its countdown. -> { box, value() (null: none), own (the seconds' box), draw() }
 function rewardAction(was, changed) {
   const P = S.panel;
   let old = was?.hotkey ? was : null,
     picked = old ? null : (was ?? null), // an Action, without `on` and `back`: they're these
     on = was?.on ?? true,
-    back = was?.back ?? 10;
+    back = was?.back ?? 10,
+    counts = was?.count !== undefined; // a countdown on stream until it goes back
   const kind = () => picked && rwKind(picked);
   let chosen = kind() ?? 'scene'; // the kind whose cards are there
   const value = () => {
     if (!picked) return null;
     const { scene, source, item, filter, input } = picked;
-    return {
+    const action = {
       scene: { scene, back },
       source: { scene, source, item, on, back },
       filter: { source, filter, on, back },
       input: { input, on, back },
     }[kind()];
+    return counts && back !== 0 ? { ...action, count: words.value.trim() } : action;
   };
 
   // The picker: a button for each kind, the search box, and that kind's cards.
@@ -418,8 +420,7 @@ function rewardAction(was, changed) {
     if (to && (!picked || !rwSame(to, picked))) on = true;
     picked = to;
     old = null;
-    draw();
-    changed();
+    redraw();
     if (!to) find.focus(); // the button pressed is gone
   }
   // A search looks in every kind: the counts are what it found, and a kind without any gives way to the first that has some
@@ -466,7 +467,7 @@ function rewardAction(was, changed) {
     bad = el('p', { className: 'q-notice' }),
     hint = el('p', { className: 'lk-sub' });
   // Show or hide, turn on or off, mute or unmute.
-  const words = { source: [P.rwActShow, P.rwActHide], filter: [P.rwActOnFilter, P.rwActOffFilter], input: [P.rwActMute, P.rwActUnmute] };
+  const ways = { source: [P.rwActShow, P.rwActHide], filter: [P.rwActOnFilter, P.rwActOffFilter], input: [P.rwActMute, P.rwActUnmute] };
   const does = [true, false].map((yes) => {
     const says = el('span');
     const radio = el('input', { type: 'radio', name: 'rw-does', onchange: () => ((on = yes), draw()) });
@@ -493,7 +494,7 @@ function rewardAction(was, changed) {
         back = v;
         own.value = '';
         own.classList.remove('on');
-        draw();
+        redraw();
       },
     }),
   );
@@ -501,7 +502,7 @@ function rewardAction(was, changed) {
     back = Number(own.value) || null;
     radios.forEach((x) => (x.checked = false));
     own.classList.add('on');
-    draw();
+    redraw();
   };
   const backBox = el(
     'div',
@@ -515,6 +516,32 @@ function rewardAction(was, changed) {
       el('small', { textContent: P.rwShowSec }),
     ),
   );
+  // The countdown on stream, only for what goes back: NEW until it's first switched (settings.seenNew), and its words.
+  const words = el('input', { type: 'text', dir: 'auto', maxLength: 24, value: was?.count ?? '', placeholder: P.rwCountName }),
+    fresh = settings.seenNew.includes('rwcount') ? '' : el('span', { className: 'nav-new', textContent: P.navNew }),
+    counted = el(
+      'label',
+      { className: 'rw-count-text' },
+      el('span', { className: 'lk-l', textContent: P.rwCountText }),
+      words,
+      el('small', { textContent: P.rwCountHint }),
+    );
+  const countSwitch = el('input', {
+    type: 'checkbox',
+    checked: counts,
+    ariaLabel: P.rwCount,
+    onchange: () => {
+      counts = countSwitch.checked;
+      if (fresh) (seen('rwcount'), fresh.remove());
+      redraw();
+    },
+  });
+  const countBox = el(
+    'div',
+    { className: 'rw-countdown' },
+    el('div', {}, el('b', { textContent: P.rwCount }), fresh, el('label', { className: 'switch' }, countSwitch, el('span'))),
+    counted,
+  );
   // What's picked, in a box of its own: in words ("Show Webcam"), what happens to it, when it goes back, and Clear.
   const what = el('div', { className: 'rw-does' }),
     clear = el('button', {
@@ -523,7 +550,8 @@ function rewardAction(was, changed) {
       ariaLabel: `${P.rwActClear}: ${P.rwObsAction}`,
       onclick: () => choose(null),
     }),
-    pickedBox = el('div', { className: 'rw-picked' }, el('div', { className: 'rw-picked-top' }, what, doesBox, clear), backBox, hint);
+    pickedBox = el('div', { className: 'rw-picked' }, el('div', { className: 'rw-picked-top' }, what, doesBox, clear), backBox, hint, countBox);
+  const redraw = () => (draw(), changed());
   function draw() {
     const k = kind(),
       now = obs?.state;
@@ -538,12 +566,14 @@ function rewardAction(was, changed) {
     pickedBox.hidden = !picked;
     if (!picked) return;
     what.replaceChildren(icon(k), text(rwDoes(value()), whereOf(picked)));
-    doesBox.hidden = !words[k];
+    doesBox.hidden = !ways[k];
     for (const { yes, says, radio } of does) {
       radio.checked = on === yes;
-      says.textContent = words[k]?.[yes ? 0 : 1] ?? '';
+      says.textContent = ways[k]?.[yes ? 0 : 1] ?? '';
     }
     hint.textContent = back === 0 ? P.rwBackOffHint : P.rwBackHint;
+    countBox.hidden = back === 0;
+    counted.hidden = !counts;
   }
   draw();
   const box = el('div', { className: 'rw-action' }, el('p', { className: 'rw-obs', role: 'status' }, dot, state), connect, picker, none, bad, pickedBox);
@@ -656,7 +686,8 @@ function rewardStream(r, busy) {
     startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
     bad.hidden = !old() && !show.sound?.failed;
     bad.textContent = old() ? S.errors.song_youtube : P.rwSongBad;
-    sceneGif.hidden = !show.image || !action.value() || rwKind(action.value()) !== 'scene';
+    const to = action.value();
+    sceneGif.hidden = !to || rwKind(to) !== 'scene' || (!show.image && to.count === undefined);
     play.disabled = !plays() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
   auto.onchange = typed.oninput = startAt.oninput = draw;
