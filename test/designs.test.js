@@ -196,6 +196,42 @@ test('relay designs: a code sent in a design message is for that install only; o
   assert.equal(await redeem(z, c), 200);
 });
 
+test('relay designs: a code for one style of a pack unlocks the whole pack, and nothing else', async () => {
+  const { default: worker } = await import('../relay/worker.mjs');
+  const { db, DB } = d1(),
+    call = relay(worker, { DB, ADMIN_KEY: KEY });
+  addDesign(db, 'x-test');
+  addDesign(db, 'x-alone');
+  for (const id of ['x-rock-a', 'x-rock-b']) addDesign(db, id, { look: LOOK, css: CSS, pack: 'rock' });
+  addDesign(db, 'x-rock-count', { look: { base: 'gold' }, css: CSS, pack: 'rock' }, 'viewers');
+  addDesign(db, 'x-jazz', { look: LOOK, css: CSS, pack: 'jazz' });
+  const [x, y] = ['8', '9'].map((n) => `${n.repeat(8)}-1111-4111-8111-111111111111`);
+  for (const id of [x, y]) assert.equal((await call('/ping', { method: 'POST', body: ping(id) })).status, 200);
+  const as =
+    (install, more = {}) =>
+    (p = '', o = {}) =>
+      call(`/designs${p}`, { ...o, headers: { 'x-jarchi-install': install, ...more } });
+  const redeem = async (install, design) => {
+    const made = await call('/admin/codes', { method: 'POST', headers: { authorization: `Bearer ${KEY}` }, body: { design } });
+    assert.equal((await as(install)('/redeem', { method: 'POST', body: { code: (await made.json()).code } })).status, 200);
+  };
+  const ids = async (who) => (await (await who()).json()).map((d) => d.id);
+
+  await redeem(x, 'x-rock-b'); // any one of them
+  assert.deepEqual(await ids(as(x)), ['x-rock-a', 'x-rock-b']);
+  const got = await (await as(x)('/x-rock-a')).json();
+  assert.deepEqual([got.id, got.css, 'pack' in got], ['x-rock-a', CSS, false]);
+  // Still by widget: a viewer count one of the pack only for a Jarchi that takes those.
+  assert.equal((await as(x)('/x-rock-count')).status, 404);
+  assert.deepEqual(await ids(as(x, { 'x-jarchi-designs': 'chat,viewers' })), ['x-rock-a', 'x-rock-b', 'x-rock-count']);
+  // Never another pack's, nor (both without a pack) another design's; and another install gets nothing.
+  assert.equal((await as(x)('/x-jazz')).status, 404);
+  assert.deepEqual(await ids(as(y)), []);
+  await redeem(y, 'x-test');
+  assert.deepEqual(await ids(as(y)), ['x-test']);
+  assert.equal((await as(y)('/x-alone')).status, 404);
+});
+
 test('relay designs: a viewer count design only for a Jarchi that takes it; an older one never gets it', async () => {
   const { default: worker } = await import('../relay/worker.mjs');
   const { db, DB } = d1(),
@@ -328,6 +364,12 @@ test('Jarchi: a code unlocks a design, kept and a chat or viewer count style; un
   assert.deepEqual([mine.icon, mine.numberColor], ['people', '#e2bf72']);
   assert.equal((await api('PATCH', '/api/settings', { viewers: { style: 'gold' } }))[2].viewers.icon, 'people');
 
+  // One code for a pack: all its styles are here at once, without a restart.
+  for (const id of ['x-rock-a', 'x-rock-b']) addDesign(db, id, { look: LOOK, css: CSS, pack: 'rock' });
+  assert.equal((await api('POST', '/api/designs/redeem', { code: await code('x-rock-a') }))[2].id, 'x-rock-a');
+  assert.deepEqual(Object.keys((await api('GET', '/api/chat/styles'))[2].exclusive).sort(), ['x-rock-a', 'x-rock-b', 'x-test']);
+  assert.ok(fs.existsSync(path.join(dataDir, 'designs', 'x-rock-b.json')));
+
   // CSS that could load or run anything, and looks with what isn't a design's, are never taken.
   for (const bad of [
     '@import "https://x.test/a.css";',
@@ -359,6 +401,6 @@ test('Jarchi: a code unlocks a design, kept and a chat or viewer count style; un
     assert.deepEqual((await api('POST', '/api/designs/redeem', { code: await code(id) }))[2], { error: 'designs_failed' }, id);
     assert.ok(!fs.existsSync(path.join(dataDir, 'designs', `${id}.json`)));
   }
-  assert.deepEqual(Object.keys((await api('GET', '/api/chat/styles'))[2].exclusive), ['x-test']);
+  assert.deepEqual(Object.keys((await api('GET', '/api/chat/styles'))[2].exclusive).sort(), ['x-rock-a', 'x-rock-b', 'x-test']);
   assert.deepEqual(Object.keys((await api('GET', '/api/viewers'))[2].exclusive), ['x-count']);
 });
