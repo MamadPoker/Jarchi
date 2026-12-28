@@ -120,6 +120,10 @@ globalThis.WebSocket = /** @type {any} */ (
           })),
         };
       if (requestType === 'SetSourceFilterEnabled') filter(sourceName, filterName, requestData.filterEnabled);
+      if (requestType === 'GetInputMute') {
+        result = requestData.inputName in fake.muted;
+        if (result) responseData = { inputMuted: fake.muted[requestData.inputName] };
+      }
       if (requestType === 'SetInputMute') {
         result = requestData.inputName in fake.muted;
         if (result) mute(requestData.inputName, requestData.inputMuted);
@@ -262,6 +266,7 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'GetSourceFilterList',
     'SetSourceFilterEnabled',
     'GetInputList',
+    'GetInputMute',
     'SetInputMute',
     'GetHotkeyList',
     'TriggerHotkeyByName',
@@ -291,8 +296,8 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'GetInputSettings',
     'SetInputSettings',
     'GetInputDefaultSettings',
-    'GetInputMute',
     'ToggleInputMute',
+    'GetInputVolume',
     'SetInputVolume',
     'SetInputName',
     'RemoveInput',
@@ -605,17 +610,14 @@ test('OBS: the mic, in no scene: its filters, and Mute, which goes back only if 
   await tick(30_000);
   assert.equal(muted()[0], true, 'still muted');
 
-  // Muted already: nothing to do, and never unmuted at the end.
+  // Muted already, also before Jarchi connected (OBS never said so): nothing to do, and never unmuted at the end.
   let before = sent().length;
+  assert.ok((await turn(mic)).done);
+  fake.muted = { 'Mic/Aux': true, Webcam: false };
+  await connect(obs);
   assert.ok((await turn(mic)).done);
   await tick(30_000);
   assert.deepEqual([muted()[0], sent().length], [true, before]);
-  // Renamed in OBS: it's still the muted one.
-  fake.muted['My mic'] = true;
-  fake.socket.say(5, { eventType: 'InputNameChanged', eventData: { oldInputName: 'Mic/Aux', inputName: 'My mic' } });
-  assert.ok((await turn({ ...mic, input: 'My mic' })).done);
-  assert.equal(sent().length, before);
-  delete fake.muted['My mic'];
 
   // Unmute goes back as well, and 0 stays.
   mute('Mic/Aux', true);
@@ -627,22 +629,28 @@ test('OBS: the mic, in no scene: its filters, and Mute, which goes back only if 
   await tick(60_000);
   assert.equal(muted()[0], false);
 
-  // Another scene collection has its own mic: what was known of the old one says nothing about it.
-  mute('Mic/Aux', true);
-  fake.socket.say(5, { eventType: 'CurrentSceneCollectionChanging', eventData: { sceneCollectionName: 'Old' } });
-  fake.muted['Mic/Aux'] = false;
   await turn(mic);
-  assert.equal(muted()[0], true);
-  // OBS restarts meanwhile: nobody knows who did what, so it's left alone.
-  fake.socket.drop(1001);
-  await tick(5000);
-  assert.equal(obs.status().state, 'connected');
+  fake.muted['Mic/Aux'] = false; // OBS never said so
   before = sent().length;
   await tick(30_000);
-  assert.deepEqual([muted()[0], sent().length], [true, before]);
-  fake.muted['Mic/Aux'] = false;
+  assert.deepEqual([muted()[0], sent().length], [false, before]);
 
-  assert.ok((await turn({ ...mic, input: 'Old mic' })).done, 'renamed or removed: skipped');
+  // OBS restarts meanwhile: still as the reward left it, so it goes back.
+  await turn(mic);
+  fake.socket.drop(1001);
+  await tick(5000);
+  assert.deepEqual([obs.status().state, muted()[0]], ['connected', true]);
+  await tick(25_000);
+  assert.equal(muted()[0], false);
+  // Another scene collection has its own inputs: the lists are read again.
+  const had = fake.inputs;
+  fake.inputs = [['Old mic', 'wasapi_input_capture']];
+  fake.socket.say(5, { eventType: 'CurrentSceneCollectionChanged', eventData: { sceneCollectionName: 'Other' } });
+  await tick(300);
+  assert.deepEqual(obs.status().inputs, ['Old mic']);
+  fake.inputs = had;
+
+  assert.ok((await turn({ ...mic, input: 'Gone mic' })).done, 'renamed or removed: skipped');
   obs.disconnect();
   before = sent().length;
   assert.ok((await turn(mic)).done, 'OBS not connected: skipped');
