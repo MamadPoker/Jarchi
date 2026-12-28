@@ -27,6 +27,7 @@ const REQUESTS = Object.freeze([
   'SetSceneItemEnabled',
   'GetSourceFilterList',
   'SetSourceFilterEnabled',
+  'GetInputList', // the mic and the other sound devices, which are in no scene: only inputsOf() sees the answer
   'GetHotkeyList',
   'TriggerHotkeyByName', // only the ones mayPress() lets through
 ]);
@@ -60,6 +61,11 @@ const starts = (name) =>
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' '),
   );
+// Every input with sound has these two. OBS presses the named input's from its WebSocket 5.4 on (OBS 30.1); before that it presses
+// the first one it finds, whoever is named. Offered for the inputs that are a mic, a sound device or a camera, by their kind.
+const MUTES = ['libobs.mute', 'libobs.unmute'];
+const NAMES_FROM = '5.4';
+const DEVICES = /^(wasapi|asio|audio)_|^dshow_input$/;
 // The Source part does these, and a push-to-talk is let go at once.
 const NO_USE = /^libobs\.(show_scene_item|hide_scene_item|push-to)/;
 /** @type {string[]} names of the filters that start something: Move names a filter's hotkey after the filter */
@@ -86,14 +92,15 @@ let state = 'off';
 /**
  * The one thing a reward does in OBS: { scene, back } goes to it; { scene, source, item, on, back } shows (on) or hides a source of
  * a scene (or of a group), item telling two of the same name apart; { source, filter, on, back } turns a filter on or off;
- * { hotkey } presses it. back: after how many seconds it's put back as it was (0: never).
+ * { hotkey } presses it, { hotkey, source } the one of that input (MUTES). back: after how many seconds it's put back as it was (0: never).
  * @typedef {{ scene?: string, source?: string, item?: number, filter?: string, hotkey?: string, on?: boolean, back?: number }} Action
  * What there is to pick from, in OBS's order; all empty until OBS told all of it.
- * @typedef {{ scenes: string[], sources: { scene: string, source: string, item: number }[], filters: { source: string, filter: string }[], hotkeys: string[] }} Lists
+ * @typedef {{ scenes: string[], sources: { scene: string, source: string, item: number }[], filters: { source: string, filter: string }[], hotkeys: { hotkey: string, source?: string }[] }} Lists
  */
 /** @type {Lists} */
 const NOTHING = { scenes: [], sources: [], filters: [], hotkeys: [] };
 let lists = NOTHING;
+let takesNames = false; // this OBS presses the hotkey of the input it's told (MUTES)
 /** @type {WebSocket | null} */
 let ws = null;
 /** @type {NodeJS.Timeout | undefined} */
@@ -158,6 +165,7 @@ function open() {
 }
 function heard({ op, d }) {
   if (op === 0) {
+    takesNames = String(d.obsWebSocketVersion ?? '').localeCompare(NAMES_FROM, 'en', { numeric: true }) >= 0;
     const auth = d.authentication;
     if (auth && !password) {
       close();
@@ -212,9 +220,19 @@ const filtersOf = (sourceName) =>
   request('GetSourceFilterList', { sourceName }).then((d) =>
     d.filters.map((f) => ({ name: String(f.filterName), on: f.filterEnabled, starts: starts(String(f.filterKind)) })),
   );
-// Several sources can have a hotkey of the same name (Mute), and OBS doesn't say whose is whose: those are left out.
-/** @returns {Promise<string[]>} */
-const hotkeysOf = () => request('GetHotkeyList').then(({ hotkeys }) => hotkeys.filter((k) => mayPress(k) && hotkeys.indexOf(k) === hotkeys.lastIndexOf(k)));
+// Every input of OBS, in a scene or not. Its name and kind, whatever else the answer has.
+/** @returns {Promise<{ name: string, kind: string }[]>} */
+const inputsOf = () => request('GetInputList').then((d) => d.inputs.map((i) => ({ name: String(i.inputName), kind: String(i.inputKind) })));
+// Mute and unmute, for each sound device. The others by their name alone: when several sources have one of the same name, OBS
+// doesn't say whose is whose, so those are left out.
+/** @returns {Promise<Lists['hotkeys']>} */
+async function hotkeysOf() {
+  const { hotkeys } = await request('GetHotkeyList'),
+    devices = takesNames ? (await inputsOf()).filter((i) => DEVICES.test(i.kind)) : [],
+    mutes = MUTES.filter((k) => hotkeys.includes(k)).flatMap((hotkey) => devices.map((i) => ({ hotkey, source: i.name })));
+  const alone = hotkeys.filter((k) => mayPress(k) && hotkeys.indexOf(k) === hotkeys.lastIndexOf(k) && !mutes.some((m) => m.hotkey === k));
+  return [...mutes, ...alone.map((hotkey) => ({ hotkey }))];
+}
 
 /** @type {NodeJS.Timeout | undefined} */
 let soon;
@@ -239,6 +257,7 @@ async function read() {
         named.add(i.name);
         if (i.group && !places.includes(i.name)) places.push(i.name);
       }
+    for (const i of await inputsOf().catch(() => [])) named.add(i.name);
     for (const source of named)
       for (const f of await filtersOf(source).catch(() => [])) {
         if (old()) return;
@@ -323,7 +342,8 @@ async function changeOf({ scene, source, item, filter, on }) {
 // -> over: when the next reward may have its turn, never fails; end(): put it back now (Skip)
 /** @param {Action} action */
 function turn(action) {
-  const { hotkey, back = 0 } = action;
+  const { hotkey, source, back = 0 } = action,
+    listed = (/** @type {Lists['hotkeys']} */ list) => list.some((k) => k.hotkey === hotkey && k.source === source);
   let ended = false,
     left = false,
     wake = () => {};
@@ -341,10 +361,10 @@ function turn(action) {
     );
   const run = async () => {
     if (hotkey !== undefined) {
-      // In the lists: they were read, so mayPress() knows the filters that start something. Asked again: still the only one of its name.
-      if (!lists.hotkeys.includes(hotkey) || !(await hotkeysOf()).includes(hotkey)) throw new Error('no such hotkey, or not one Jarchi may press');
+      // In the lists: they were read, so mayPress() knows the filters that start something. Asked again: still there, and OBS can't take it for another.
+      if (!listed(lists.hotkeys) || !listed(await hotkeysOf())) throw new Error('no such hotkey, or not one Jarchi may press');
       if (ended) return;
-      await request('TriggerHotkeyByName', { hotkeyName: hotkey });
+      await request('TriggerHotkeyByName', { hotkeyName: hotkey, ...(source !== undefined && { contextName: source }) });
       return stay();
     }
     const { what, want, now, set } = await changeOf(action),

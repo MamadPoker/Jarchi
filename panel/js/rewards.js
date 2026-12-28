@@ -138,11 +138,11 @@ const rwName = (to) => {
 };
 const rwSame = (a, b) => a.scene === b.scene && a.source === b.source && a.filter === b.filter && a.hotkey === b.hotkey;
 // All of what's in OBS now, as actions.
-const rwAll = () => (obs ? [...obs.scenes.map((scene) => ({ scene })), ...obs.sources, ...obs.filters, ...obs.hotkeys.map((hotkey) => ({ hotkey }))] : []);
-// In words: "Show Webcam".
+const rwAll = () => (obs ? [...obs.scenes.map((scene) => ({ scene })), ...obs.sources, ...obs.filters, ...obs.hotkeys] : []);
+// In words: "Show Webcam", "Press Mute (Mic/Aux)".
 const rwDoes = (to) => {
   const how = { scene: 'Scene', source: to.on ? 'Show' : 'Hide', filter: to.on ? 'On' : 'Off', hotkey: 'Press' }[rwKind(to)];
-  return tpl(S.panel[`rwActDo${how}`], { name: rwName(to) });
+  return tpl(S.panel[`rwActDo${how}`], { name: to.hotkey && to.source ? `${rwName(to)} (${to.source})` : rwName(to) });
 };
 // Why it wouldn't work now: 'rwActOff' (OBS isn't connected), 'rwActGone' (OBS has no such thing), or ''.
 const rwActBad = (to) => {
@@ -367,14 +367,19 @@ function rewardAction(was, changed) {
   const value = () => {
     if (!picked) return null;
     const { scene, source, item, filter, hotkey } = picked;
-    return { scene: { scene, back }, source: { scene, source, item, on, back }, filter: { source, filter, on, back }, hotkey: { hotkey } }[kind()];
+    return {
+      scene: { scene, back },
+      source: { scene, source, item, on, back },
+      filter: { source, filter, on, back },
+      hotkey: { hotkey, ...(source && { source }) },
+    }[kind()];
   };
 
   // The picker: a button with what's picked, and under it, once pressed, the search box and the list.
   const icon = (name) => el('span', { className: 'rw-icon', innerHTML: rwSvg(name) }),
     text = (name, where) =>
       el('span', { className: 'rw-what' }, el('b', { dir: 'auto', textContent: name }), where ? el('small', { dir: 'auto', textContent: where }) : ''),
-    whereOf = (to) => (to.filter ? to.source : to.source ? to.scene : '');
+    whereOf = (to) => (rwKind(to) === 'source' ? to.scene : (to.source ?? ''));
   const pick = el('button', { className: 'rw-pick', ariaExpanded: 'false', onclick: () => open(list.hidden) }),
     remove = el('button', { className: 'ghost remove', textContent: P.remove, ariaLabel: `${P.remove}: ${P.rwObsAction}`, onclick: () => choose(null) }),
     find = el('input', { type: 'search', placeholder: P.rwActFind, ariaLabel: P.rwActFind, oninput: () => drawList() }),
@@ -513,7 +518,7 @@ function rewardAction(was, changed) {
     }
     backBox.hidden = !k || k === 'hotkey';
     hint.hidden = !k;
-    hint.textContent = k === 'hotkey' ? P.rwActHotkeyHint : back === 0 ? P.rwBackOffHint : P.rwBackHint;
+    hint.textContent = k === 'hotkey' ? (picked.hotkey === 'libobs.mute' ? P.rwActMuteHint : P.rwActHotkeyHint) : back === 0 ? P.rwBackOffHint : P.rwBackHint;
   }
   draw();
   const box = el(

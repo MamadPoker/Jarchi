@@ -17,6 +17,7 @@ const FILE = path.join(dir, 'obs.json');
 // The fake OBS: `up` false is OBS closed. It counts everything it's sent.
 const KEY_IN_A_FILTER = 'not-a-real-stream-key'; // Source Record keeps one in its settings
 const fake = {
+  version: '5.5.2', // of its WebSocket
   up: true,
   password: PASSWORD,
   scenes: ['Game', 'Chatting', 'BRB'],
@@ -41,8 +42,28 @@ const fake = {
       { name: 'Record it', kind: 'source_record_filter', on: false },
     ],
     Game: [{ name: 'Go!', kind: 'move_action_filter', on: false }],
+    'Mic/Aux': [
+      { name: 'Robot voice', kind: 'vst_filter', on: false },
+      { name: 'Send it', kind: 'move_audio_action_filter', on: false },
+    ],
   },
-  hotkeys: ['OBSBasic.StartStreaming', 'OBSBasic.Screenshot', 'libobs.mute', 'libobs.mute', 'MediaSource.Restart', 'zoom cam', 'Go!'],
+  // The mic is in no scene.
+  inputs: [
+    ['Mic/Aux', 'wasapi_input_capture'],
+    ['Screen', 'monitor_capture'],
+    ['Webcam', 'dshow_input'],
+  ],
+  hotkeys: [
+    'OBSBasic.StartStreaming',
+    'OBSBasic.Screenshot',
+    'libobs.mute',
+    'libobs.unmute',
+    'libobs.mute',
+    'libobs.unmute',
+    'MediaSource.Restart',
+    'zoom cam',
+    'Go!',
+  ],
 };
 const sha = (s) => crypto.createHash('sha256').update(s).digest('base64');
 globalThis.WebSocket = /** @type {any} */ (
@@ -51,7 +72,9 @@ globalThis.WebSocket = /** @type {any} */ (
       fake.urls.push(url);
       fake.socket = this;
       queueMicrotask(() =>
-        fake.up ? this.say(0, { rpcVersion: 1, ...(fake.password && { authentication: { salt: 'salt', challenge: 'dare' } }) }) : this.drop(1006),
+        fake.up
+          ? this.say(0, { obsWebSocketVersion: fake.version, rpcVersion: 1, ...(fake.password && { authentication: { salt: 'salt', challenge: 'dare' } }) })
+          : this.drop(1006),
       );
     }
     say(op, d) {
@@ -100,6 +123,10 @@ globalThis.WebSocket = /** @type {any} */ (
         };
       if (requestType === 'SetSourceFilterEnabled') filter(sourceName, filterName, requestData.filterEnabled);
       if (requestType === 'GetHotkeyList') responseData = { hotkeys: fake.hotkeys };
+      if (requestType === 'GetInputList')
+        responseData = {
+          inputs: fake.inputs.map(([inputName, inputKind]) => ({ inputName, inputKind, inputUuid: 'u', inputSettings: { key: KEY_IN_A_FILTER } })),
+        };
       queueMicrotask(() => this.say(7, { requestType, requestId, requestStatus: { result, code: result ? 100 : 600 }, responseData }));
     }
   }
@@ -147,8 +174,19 @@ const LISTS = {
     { scene: 'Chatting', source: 'Webcam', item: 1 },
     { scene: 'Hats', source: 'Party hat', item: 1 },
   ],
-  filters: [{ source: 'Webcam', filter: 'Gray' }],
-  hotkeys: ['OBSBasic.Screenshot', 'MediaSource.Restart', 'zoom cam'],
+  filters: [
+    { source: 'Webcam', filter: 'Gray' },
+    { source: 'Mic/Aux', filter: 'Robot voice' },
+  ],
+  hotkeys: [
+    { hotkey: 'libobs.mute', source: 'Mic/Aux' },
+    { hotkey: 'libobs.mute', source: 'Webcam' },
+    { hotkey: 'libobs.unmute', source: 'Mic/Aux' },
+    { hotkey: 'libobs.unmute', source: 'Webcam' },
+    { hotkey: 'OBSBasic.Screenshot' },
+    { hotkey: 'MediaSource.Restart' },
+    { hotkey: 'zoom cam' },
+  ],
 };
 const NONE = { scenes: [], sources: [], filters: [], hotkeys: [] };
 let obs = start(KEY);
@@ -194,7 +232,7 @@ test('OBS: only this PC, the password sealed once OBS took it, and in no answer,
   assert.ok(!JSON.stringify([fake.got, obs.status(), again.status()]).includes(PASSWORD));
 });
 
-test("OBS: a filter's settings (a stream key can be in them) go nowhere", async () => {
+test("OBS: a filter's and an input's settings (a stream key can be in them) go nowhere", async () => {
   const told = [],
     tell = (st) => told.push(st);
   obs.events.on('change', tell);
@@ -203,7 +241,7 @@ test("OBS: a filter's settings (a stream key can be in them) go nowhere", async 
   fake.socket.say(5, { eventType: 'SourceFilterSettingsChanged', eventData: { sourceName: 'Webcam', filterSettings: { key: KEY_IN_A_FILTER } } });
   await soon();
   obs.events.off('change', tell);
-  assert.ok(told.length && fake.got.some((d) => d.requestType === 'GetSourceFilterList'));
+  for (const type of ['GetSourceFilterList', 'GetInputList']) assert.ok(told.length && fake.got.some((d) => d.requestType === type));
   assert.ok(!JSON.stringify([told, obs.status(), said, fs.readFileSync(FILE, 'utf8')]).includes(KEY_IN_A_FILTER));
 });
 
@@ -218,6 +256,7 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'SetSceneItemEnabled',
     'GetSourceFilterList',
     'SetSourceFilterEnabled',
+    'GetInputList',
     'GetHotkeyList',
     'TriggerHotkeyByName',
   ]);
@@ -244,6 +283,10 @@ test('OBS: nothing but the requests on the list is ever sent', async () => {
     'CallVendorRequest',
     'SetSourceFilterSettings',
     'GetInputSettings',
+    'SetInputSettings',
+    'GetInputDefaultSettings',
+    'SetInputMute',
+    'GetSpecialInputs',
     'GetSceneList ',
     '',
     undefined,
@@ -271,6 +314,7 @@ test('OBS: a hotkey that starts, stops or pauses something, or quits OBS, is nev
   for (const name of [...never, '', undefined, null, 5, ['OBSBasic.Screenshot'], { toString: () => 'OBSBasic.Screenshot' }]) {
     assert.equal(obs.mayPress(name), false, String(name));
     await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: name }), /may send/, String(name));
+    await assert.rejects(obs.request('TriggerHotkeyByName', { hotkeyName: name, contextName: 'Mic/Aux' }), /may send/, String(name));
   }
   await assert.rejects(obs.request('TriggerHotkeyByName'), /may send/);
   assert.equal(fake.got.length, before, 'nothing left Jarchi');
@@ -285,12 +329,17 @@ test('OBS: a hotkey that starts, stops or pauses something, or quits OBS, is nev
   const had = fake.hotkeys;
   fake.hotkeys = [...never, 'libobs.mute', 'libobs.mute'];
   await obs.read();
-  assert.deepEqual(obs.status().hotkeys, []);
+  assert.deepEqual(
+    obs.status().hotkeys,
+    ['Mic/Aux', 'Webcam'].map((source) => ({ hotkey: 'libobs.mute', source })),
+  );
   for (const hotkey of [...never, 'libobs.mute']) await obs.turn({ hotkey }).over;
+  for (const hotkey of never) await obs.turn({ hotkey, source: 'Mic/Aux' }).over;
   assert.ok(!fake.got.some((d) => d.requestType === 'TriggerHotkeyByName'));
   // A filter that records or streams once it's on: the same.
   await obs.turn({ source: 'Webcam', filter: 'Record it', on: true, back: 10 }).over;
   await obs.turn({ source: 'Game', filter: 'Go!', on: true, back: 10 }).over;
+  await obs.turn({ source: 'Mic/Aux', filter: 'Send it', on: true, back: 10 }).over;
   assert.ok(!fake.got.some((d) => d.requestType === 'SetSourceFilterEnabled'));
   fake.hotkeys = had;
 });
@@ -495,11 +544,71 @@ test('OBS: a source or a filter is put back as it was, only if nobody else touch
   fake.hotkeys.push('zoom cam');
   assert.ok((await turn({ hotkey: 'zoom cam' })).done);
   assert.equal(pressed().length, 1);
-  assert.ok(!obs.status().hotkeys.includes('zoom cam'), 'and the page knows');
+  assert.ok(!obs.status().hotkeys.some((k) => k.hotkey === 'zoom cam'), 'and the page knows');
   fake.hotkeys.pop();
   obs.disconnect();
   for (const action of [big, blur, { hotkey: 'zoom cam' }]) assert.ok((await turn(action)).done, 'OBS not connected: skipped');
   assert.deepEqual([eyes(), gray(), pressed().length], [seen, false, 1]);
+});
+
+test('OBS: the mic, in no scene: its filters, and Mute for the one that was picked, never for another', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const had = fake.hotkeys;
+  await connect(obs);
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await soon();
+  };
+  const pressed = async (action) => {
+    const before = fake.got.length;
+    const { over, end } = obs.turn(action);
+    await soon();
+    end();
+    await over;
+    return fake.got
+      .slice(before)
+      .filter((d) => d.requestType === 'TriggerHotkeyByName')
+      .map((d) => d.requestData);
+  };
+  obs.turn({ source: 'Mic/Aux', filter: 'Robot voice', on: true, back: 10 });
+  await soon();
+  assert.equal(fake.filters['Mic/Aux'][0].on, true);
+  await tick(10_000);
+  assert.equal(fake.filters['Mic/Aux'][0].on, false);
+
+  const mic = { hotkey: 'libobs.mute', source: 'Mic/Aux' };
+  assert.deepEqual(await pressed(mic), [{ hotkeyName: 'libobs.mute', contextName: 'Mic/Aux' }]);
+  assert.deepEqual(await pressed({ hotkey: 'libobs.mute' }), [], 'whose?');
+  assert.deepEqual(await pressed({ ...mic, source: 'Old mic' }), []);
+  assert.deepEqual(await pressed({ ...mic, source: 'Screen' }), [], 'not a sound device');
+  // Renamed since the lists were read.
+  fake.inputs[0][0] = 'My mic';
+  assert.deepEqual(await pressed(mic), []);
+  fake.inputs[0][0] = 'Mic/Aux';
+
+  // An older OBS doesn't listen to the name and presses the first Mute it has: only one that's the only one.
+  for (const version of ['5.3.3', '5.0.1', undefined]) {
+    fake.version = version;
+    fake.hotkeys = had;
+    await connect(obs);
+    assert.deepEqual(
+      obs.status().hotkeys.map((k) => k.hotkey),
+      ['OBSBasic.Screenshot', 'MediaSource.Restart', 'zoom cam'],
+      String(version),
+    );
+    assert.deepEqual(await pressed(mic), []);
+    fake.hotkeys = ['libobs.mute'];
+    await obs.read();
+    assert.deepEqual(obs.status().hotkeys, [{ hotkey: 'libobs.mute' }]);
+    assert.deepEqual(await pressed({ hotkey: 'libobs.mute' }), [{ hotkeyName: 'libobs.mute' }]);
+    assert.deepEqual(await pressed(mic), []);
+  }
+  fake.version = '5.10.0'; // newer than 5.4
+  fake.hotkeys = had;
+  await connect(obs);
+  assert.deepEqual(obs.status().hotkeys, LISTS.hotkeys);
+  fake.version = '5.5.2';
+  obs.disconnect();
 });
 
 test('rewards queue: scenes one after another, without the overlay too; the GIF plays when OBS is not there', async (t) => {
