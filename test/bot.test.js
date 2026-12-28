@@ -473,7 +473,12 @@ test("the Bot page's tabs: the status card above them, each part in its own tab,
   const tabs = page.slice(0, page.indexOf('<div class="pane"'));
   for (const id of ['botOn', 'botTest', 'botError', 'botMod', 'cmdCount', 'cmdNew', 'timerCount', 'timerNew', 'botThanksCount', 'botFeaturesCount'])
     assert.ok(tabs.includes(`id="${id}"`), `${id} above the tabs' panes`);
-  for (const [tab, ids] of Object.entries({ cmds: ['cmdAdd', 'cmdList'], thanks: ['botList'], timers: ['timerAdd', 'timerList'], features: ['botLinkList'] }))
+  for (const [tab, ids] of Object.entries({
+    cmds: ['cmdAdd', 'cmdMods', 'cmdList'],
+    thanks: ['botList'],
+    timers: ['timerAdd', 'timerList'],
+    features: ['botLinkList'],
+  }))
     for (const id of ids) assert.ok(pane(tab).includes(`id="${id}"`), `${id} in the ${tab} tab`);
   assert.equal([...page.matchAll(/role="tab" /g)].length, 4);
 

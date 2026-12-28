@@ -214,7 +214,7 @@ async function botSave(body, closing) {
 function wireBot() {
   // "Connecting to TheJarchi" without its "…": the dots after it blink in turn (panel.css .bot-dots).
   inLang(() => ($('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '')));
-  wireTabs($('#botPage'), 'jarchi.botTab', () => (botTipSeen(), timersSeen()));
+  wireTabs($('#botPage'), 'jarchi.botTab', () => (botTipSeen(), timersSeen(), cmdModsSeen()));
   $('#botOn').onchange = (e) =>
     api('POST', '/api/bot/on', { on: e.target.checked }).then(gotBot, (err) => {
       toast(err.message, true);

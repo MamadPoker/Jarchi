@@ -1,7 +1,8 @@
 // The Bot page (core/bot.js talks to TheJarchi, bot.jarchi.app): the main switch, the /mod notice, the thank-you
 // messages' switches and texts, and Send a test. The bot's key stays in core/bot.js. And the streamer's own chat commands
 // (core/commands.js): the list, save one (new, or its id), on / off, delete. The list also goes out by socket ('botCommands').
-// Jarchi's own commands (!uptime, !title, !game): only their switches ('botBuiltins').
+// Jarchi's own commands (!uptime, !title, !game): only their switches ('botBuiltins'), with the one for mods managing commands
+// from chat (mods).
 // The timed messages (core/timers.js): the same routes ('botTimers').
 const bot = require('../../core/bot');
 const commands = require('../../core/commands');

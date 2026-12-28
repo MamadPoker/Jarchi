@@ -2,7 +2,8 @@
 // the Kick chat and TheJarchi answers with its text. Jarchi keeps them (data/commands.json), finds them in chat and
 // decides who may use one and how often, fills in its variables ($(random 1-30)... below); the bot (core/bot.js) fills in
 // {user}, {target} and {channel}, checks the text and its links (Google Safe Browsing), and posts the answer.
-// Also Jarchi's own !uptime, !title and !game (below), each with its switch.
+// Also Jarchi's own !uptime, !title and !game (below), each with its switch, and !addcom, !editcom and !delcom, for mods to
+// keep the list from chat.
 // check: what the bot last said about a command's text: 'ok'; 'unknown' (the bot, or Google, couldn't be asked yet: asked
 // again later); 'unsafe' (a link Google lists, also found when the command is used: the panel says so on it); 'bad_text'
 // (it was saved while the bot was away, and the bot refuses it: why).
@@ -22,21 +23,36 @@ const streaminfo = require('./streaminfo');
 const FILE = path.join(DATA_DIR, 'commands.json');
 const MAX = 50;
 const TEXT_MAX = 400; // the bot's, in characters
-// Jarchi's own: Song Request's, ClipQ's, the word that joins a giveaway (unless the streamer changed it), and !commands.
-const RESERVED = [...songRequest.COMMANDS, 'remove', 'block', 'clipq', 'join', 'commands'];
+// Jarchi's own: Song Request's, ClipQ's, the word that joins a giveaway (unless the streamer changed it), and the ones below.
+const RESERVED = [
+  ...songRequest.COMMANDS,
+  'remove',
+  'block',
+  'clipq',
+  'join',
+  'commands',
+  'uptime',
+  'title',
+  'game',
+  'category',
+  'addcom',
+  'editcom',
+  'delcom',
+];
+const NAME = /^[\p{L}\p{N}]{1,20}$/u; // nameOf()'s
 const MODES = ['reply', 'tag', 'plain']; // how TheJarchi answers: a reply to their message, their @name in front, or just the text
 const WHO = ['everyone', 'sub', 'vip', 'mod']; // each one, and the ones after it
 const WAITS = [0, 10, 30, 60, 300]; // seconds between two uses
 const SELF = 'thejarchi'; // the bot's own Kick account
 
-/** @typedef {{ id: string, name: string, text: string, mode: string, who: string, wait: number, on: boolean, check: string, why?: string, count?: number }} Command */
+/** @typedef {{ id: string, name: string, text: string, mode: string, who: string, wait: number, on: boolean, check: string, why?: string, count?: number, by?: string }} Command by: the mod who made or last changed it from chat; none: the streamer */
 
 const saved = store.load(FILE);
 /** @type {Command[]} */
 let list = Array.isArray(saved.list) ? saved.list : []; // the newest first
 /** @type {string[]} */
-let off = Array.isArray(saved.off) ? saved.off : []; // Jarchi's own ones (BUILTINS) switched off
-const events = new EventEmitter(); // 'change': the list; 'builtins': builtins()
+let off = Array.isArray(saved.off) ? saved.off : []; // Jarchi's own switches (SWITCHES) that are off
+const events = new EventEmitter(); // 'change': the list; 'builtins': builtins(); 'chat': the id of a command just saved from chat, after its 'change'
 const write = () => store.save(FILE, { list, off });
 function keep() {
   write();
@@ -54,14 +70,15 @@ const nameOf = (s) =>
     .replace(/ك/g, 'ک')
     .replace(/\u200c/g, '');
 
-// A command from the panel, as it's kept, or why not. id: the one being changed (none: a new one).
+// A command from the panel or chat, as it's kept, or why not. id: the one being changed (none: a new one). One made before
+// its name was Jarchi's keeps it.
 function clean(id, b) {
   const str = (v) => (typeof v === 'string' ? v.trim() : ''),
     name = nameOf(str(b?.name).replace(/^!/, '')),
     text = str(b?.text).replace(/\s+/g, ' ');
   if (!MODES.includes(b?.mode) || !WHO.includes(b.who) || !WAITS.includes(b.wait) || (id && !list.some((c) => c.id === id))) throw fail('bad_request');
-  if (!/^[\p{L}\p{N}]{1,20}$/u.test(name)) throw fail('cmd_name');
-  if (RESERVED.includes(name)) throw fail('cmd_reserved');
+  if (!NAME.test(name)) throw fail('cmd_name');
+  if (RESERVED.includes(name) && !list.some((c) => c.name === name && c.id === id)) throw fail('cmd_reserved');
   if (list.some((c) => c.name === name && c.id !== id)) throw fail('cmd_taken');
   if (!id && list.length >= MAX) throw fail('cmd_max');
   if (!text || [...text].length > TEXT_MAX) throw fail('bot_bad_text', text ? 'too_long' : 'empty');
@@ -151,8 +168,9 @@ async function ask(text) {
 }
 
 // Save a command: a new one (no id) on top, or a change. The bot sees its text first, links or not: one it refuses, or
-// with an unsafe link, isn't saved. The bot away, or Google: saved, and asked again later. -> the command.
-async function save(id, b) {
+// with an unsafe link, isn't saved. The bot away, or Google: saved, and asked again later. by: the mod, from chat. -> the command.
+/** @param {string | undefined} id @param {any} b @param {string} [by] */
+async function save(id, b, by) {
   const { text } = clean(id, b),
     said = await ask(text);
   if (said?.check === 'bad_text') throw fail('bot_bad_text', said.why);
@@ -160,7 +178,7 @@ async function save(id, b) {
   const c = clean(id, b), // again: another window may have saved one meanwhile
     old = list.find((x) => x.id === id),
     known = old?.text === c.text ? { check: old.check, why: old.why } : { check: 'unknown' };
-  const cmd = { id: id ?? randomUUID(), on: old?.on ?? true, ...c, ...(said ?? known), ...(old?.count && { count: old.count }) };
+  const cmd = { id: id ?? randomUUID(), on: old?.on ?? true, ...c, ...(said ?? known), ...(old?.count && { count: old.count }), ...(by && { by }) };
   list = old ? list.map((x) => (x === old ? cmd : x)) : [cmd, ...list];
   keep();
   return cmd;
@@ -219,7 +237,7 @@ async function heard(m) {
     name = nameOf(word);
   if (name === 'commands') return listAll(m);
   const c = list.find((x) => x.on && x.name === name);
-  if (!c) return builtin(m, name, rest.trim());
+  if (!c) return Object.hasOwn(MANAGE, name) ? manage(m, name, rest) : builtin(m, name, rest.trim());
   if (c.check === 'bad_text' || stuck(c.text)) return;
   const r = rank(m),
     now = Date.now();
@@ -246,10 +264,11 @@ bus.on('chat', heard);
 // the badges Kick put on this very message decide. Anyone else who tries gets no answer at all. When Kick doesn't
 // take it, or the login is too old, nothing is said in chat (the Commands tab says to connect Kick again).
 const BUILTINS = ['uptime', 'title', 'game'];
+const SWITCHES = [...BUILTINS, 'mods']; // mods: "Mods can manage commands from chat" (manage below)
 const BUILTIN_WAIT = 10_000; // between two answers, for everyone but mods
-const builtins = () => Object.fromEntries(BUILTINS.map((n) => [n, !off.includes(n)]));
+const builtins = () => Object.fromEntries(SWITCHES.map((n) => [n, !off.includes(n)]));
 function setBuiltin(name, on) {
-  if (!BUILTINS.includes(name) || typeof on !== 'boolean') throw fail('bad_request');
+  if (!SWITCHES.includes(name) || typeof on !== 'boolean') throw fail('bad_request');
   off = off.filter((n) => n !== name);
   if (!on) off.push(name);
   write();
@@ -289,6 +308,44 @@ async function changeGame(arg) {
   const set = await streaminfo.setGame(arg);
   if (set === null) return '';
   return set ? `Category changed to: ${set}` : "Couldn't find that category";
+}
+
+// ---------- Jarchi's own: !addcom, !editcom and !delcom ----------
+// A mod or the streamer keeps the list from chat, while the switch for it and TheJarchi are on. As for !title, the badges
+// on this very message decide, and anyone else gets no answer at all. It's save() as from the panel, so the same rules.
+const MANAGE = { addcom: ['!name text', 'added'], editcom: ['!name new text', 'changed'], delcom: ['!name', 'deleted'] };
+const NEW = { mode: 'reply', who: 'everyone', wait: 30 }; // a new one's choices, as in the panel's editor
+// Why it wasn't saved, for the mod: save()'s errors.
+const refusal = (name, { code, field }) =>
+  ({
+    cmd_reserved: `!${name} is one of Jarchi's own commands, pick another name.`,
+    cmd_taken: `!${name} already exists. Use !editcom to change it.`,
+    cmd_unsafe: "that link didn't pass the safety check, so the command wasn't saved.",
+    cmd_max: `there are already ${MAX} commands, the most there can be. Delete one first.`,
+    bot_bad_text:
+      field === 'too_long' ? `that text is too long, ${TEXT_MAX} characters at most.` : "TheJarchi can't say that text, so the command wasn't saved.",
+  })[code] ?? `there's no !${name} command.`; // deleted while its new text was checked
+async function manage(m, what, rest) {
+  if (off.includes('mods') || !clipq.isMod(m) || !bot.isOn()) return;
+  const [, word = '', text = ''] = /^!(\S+)\s*(.*)$/s.exec(rest.trim()) ?? [],
+    name = nameOf(word),
+    [usage, done] = MANAGE[what],
+    old = list.find((c) => c.name === name),
+    streamer = m.user.badges.some((b) => b.type === 'broadcaster');
+  // {user} is the bot's: their name, as it tags viewers. A name is only letters and digits, so none is a link or a mention.
+  const say = (text, mode = 'reply') => bot.command({ text, user: m.user.name, target: null, mode, reply_to: m.id });
+  if (!NAME.test(name) || (what !== 'delcom' && !text)) return say(`Use it like: !${what} ${usage}`);
+  try {
+    if (!old && what !== 'addcom') throw fail(RESERVED.includes(name) ? 'cmd_reserved' : 'cmd_none');
+    if (what === 'delcom') remove(old.id);
+    else {
+      const { id } = await save(what === 'editcom' ? old.id : undefined, { ...NEW, ...old, name, text }, streamer ? undefined : m.user.name);
+      events.emit('chat', id);
+    }
+  } catch (err) {
+    return say(`@{user} ${refusal(name, err)}`, 'plain');
+  }
+  await say(`Command !${name} ${done}.`);
 }
 
 // !commands, Jarchi's own, always on: the names of the commands switched on (then Jarchi's own three), in as few messages

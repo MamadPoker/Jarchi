@@ -171,6 +171,7 @@ module.exports = function sockets({ io, view, changed, DEV }) {
   clipq.events.on('state', (st) => io.to('clipq').emit('clipq', st)); // clips from chat, Next, the settings
   songRequest.events.on('state', (st) => io.to('songrequest').emit('songrequest', st)); // requests from chat, mods' commands, the settings
   commands.events.on('change', (list) => io.to('panel').emit('botCommands', list)); // saved, switched, or an unsafe link found when one is used
+  commands.events.on('chat', (id) => io.to('panel').emit('botCommandChat', id)); // a mod added or changed it from chat: its row lights up
   commands.events.on('builtins', (b) => io.to('panel').emit('botBuiltins', b));
   timers.events.on('change', (list) => io.to('panel').emit('botTimers', list));
   rewardQueue.events.on('play', (r) => io.to('points').emit('reward', r));
