@@ -2,16 +2,17 @@
 // The main switch, then every reward as a small card, by where it was made (chips and a search box narrow them down): the ones
 // Jarchi made with a switch and Edit (#rewardDialog: its ticks say on which platforms it is; Delete is in it too), the ones made
 // on Kick or Twitch with a button for what they show on stream, the only part of them Jarchi keeps, and one to that page. Under
-// them, the OBS link that plays what rewards show (widgets/points), the one on stream now with Skip, and who redeemed what, the
-// ones that wait for the streamer first. An old login: the gold "connect again" bar for that platform (Kick's:
-// js/connections.js), the other one goes on; no account: buttons to connect.
+// them, the OBS link that plays what rewards show (widgets/points) and the countdown's (widgets/countdown), the one on stream
+// now with Skip, and who redeemed what, the ones that wait for the streamer first. An old login: the gold "connect again" bar
+// for that platform (Kick's: js/connections.js), the other one goes on; no account: buttons to connect.
 // The "Connect to OBS" card (connectors/obs.js) lets a reward do one thing in OBS (its scenes, sources, filters and mics): its
 // password goes to Jarchi once and never comes back here.
 let rewards = null; // core/rewards.js state(): { on, platforms: { kick?, twitch? } (its error, '' fine), rewards: [{ id, title, cost, color, on, mine, where, show, wait, waiting, auto }] | null, recent }
 let rewardQueue = null; // core/rewardqueue.js state(): { now: { id, type, user, title, amount } | null, waiting, open }
 let obs = null; // connectors/obs.js status(): { state, port, scenes, sources, filters, inputs (what a reward can use, all empty until OBS told), saved: its password is kept on this PC }
 let rwEditorDraw = null; // the open editor's "On stream", drawn again when OBS comes or goes
-const pointsUrl = () => `${location.origin}/widgets/points`;
+const pointsUrl = () => `${location.origin}/widgets/points`,
+  countdownUrl = () => `${location.origin}/widgets/countdown`;
 const RW_PAGES = {
   kick: () => 'https://dashboard.kick.com/channel/community/channel-points',
   twitch: () => `https://dashboard.twitch.tv/u/${encodeURIComponent(twitch?.login ?? '')}/viewer-rewards/channel-points/rewards`,
@@ -362,7 +363,7 @@ function rwStart(text) {
 // The editor's "OBS action" tab: one thing picked from all that's in OBS (its scenes, sources, filters and mics, as
 // cards, one kind at a time), what happens to it, and when it's put back. One OBS doesn't have now stays picked, with why it
 // won't work. A hotkey from before those were taken out counts as nothing picked: a note says so, and Save leaves it out.
-// changed(): something was picked, or when it goes back, or its countdown. -> { box, value() (null: none), own (the seconds' box), draw() }
+// changed(): something was picked. -> { box, value() (null: none), own (the seconds' box), draw() }
 function rewardAction(was, changed) {
   const P = S.panel;
   let old = was?.hotkey ? was : null,
@@ -420,7 +421,8 @@ function rewardAction(was, changed) {
     if (to && (!picked || !rwSame(to, picked))) on = true;
     picked = to;
     old = null;
-    redraw();
+    draw();
+    changed();
     if (!to) find.focus(); // the button pressed is gone
   }
   // A search looks in every kind: the counts are what it found, and a kind without any gives way to the first that has some
@@ -494,7 +496,7 @@ function rewardAction(was, changed) {
         back = v;
         own.value = '';
         own.classList.remove('on');
-        redraw();
+        draw();
       },
     }),
   );
@@ -502,7 +504,7 @@ function rewardAction(was, changed) {
     back = Number(own.value) || null;
     radios.forEach((x) => (x.checked = false));
     own.classList.add('on');
-    redraw();
+    draw();
   };
   const backBox = el(
     'div',
@@ -533,7 +535,7 @@ function rewardAction(was, changed) {
     onchange: () => {
       counts = countSwitch.checked;
       if (fresh) (seen('rwcount'), fresh.remove());
-      redraw();
+      draw();
     },
   });
   const countBox = el(
@@ -551,7 +553,6 @@ function rewardAction(was, changed) {
       onclick: () => choose(null),
     }),
     pickedBox = el('div', { className: 'rw-picked' }, el('div', { className: 'rw-picked-top' }, what, doesBox, clear), backBox, hint, countBox);
-  const redraw = () => (draw(), changed());
   function draw() {
     const k = kind(),
       now = obs?.state;
@@ -686,8 +687,7 @@ function rewardStream(r, busy) {
     startHint.textContent = isSong() ? tpl(P.rwStartHint, { time: fd(btClock(show.sound.secs)) }) : '';
     bad.hidden = !old() && !show.sound?.failed;
     bad.textContent = old() ? S.errors.song_youtube : P.rwSongBad;
-    const to = action.value();
-    sceneGif.hidden = !to || rwKind(to) !== 'scene' || (!show.image && to.count === undefined);
+    sceneGif.hidden = !show.image || !action.value() || rwKind(action.value()) !== 'scene';
     play.disabled = !plays() || (custom.checked && !typed.checkValidity()) || (isSong() && sound().start === null);
   };
   auto.onchange = typed.oninput = startAt.oninput = draw;
@@ -1026,6 +1026,8 @@ function wireRewards(socket) {
   );
   $('#rwUrl').textContent = pointsUrl();
   $('#rwUrlCopy').onclick = () => copyLink(pointsUrl());
+  $('#rwCountUrl').textContent = countdownUrl();
+  $('#rwCountCopy').onclick = () => copyLink(countdownUrl());
   $('#rwSkip').onclick = () => api('POST', '/api/rewards/skip').then(gotRewardQueue, (err) => toast(err.message, true));
   socket.on('rewards', gotRewards);
   socket.on('rewardQueue', gotRewardQueue);

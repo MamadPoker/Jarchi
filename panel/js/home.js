@@ -60,11 +60,12 @@ const widgetPages = () => [
     `${location.origin}/widgets/viewers/${p}`,
   ]),
   ['points', S.panel.navChannelPoints, pointsUrl()],
+  ['countdown', S.panel.widgetCountdown, countdownUrl()],
 ];
-// In use (Home's Widgets): on, and a Viewer count or the Channel points link only once it was opened in OBS (seenWidgets,
+// In use (Home's Widgets): on, and a Viewer count or a Channel points link only once it was opened in OBS (seenWidgets,
 // from the server).
 let seenWidgets = [];
-const noSwitch = (id) => id.startsWith('viewers-') || id === 'points';
+const noSwitch = (id) => id.startsWith('viewers-') || id === 'points' || id === 'countdown';
 const widgetUsed = (id) => widgetOn(id) && (!noSwitch(id) || open[id] > 0 || seenWidgets.includes(id));
 const widgetOn = (id) => id.startsWith('alerts') || noSwitch(id) || (CHAT_KEYS.includes(id) ? settings[id] : settings.goals[id]).enabled;
 const FEED_FILTERS = { all: null, subs: ['sub', 'resub', 'gift_sub'], kicks: ['kicks'], raids: ['raid'], follows: ['follow'], points: ['reward'] };

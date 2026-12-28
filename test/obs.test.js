@@ -625,8 +625,8 @@ test("rewards queue: a countdown from when it's done in OBS until it's put back,
     await soon();
   };
   /** @type {any} */
-  let told = null; // what the overlay shows
-  const onCount = (c) => (told = c);
+  let told = null; // what the countdown link shows
+  const onCount = (list) => (told = list[0] ?? null);
   rewardQueue.events.on('count', onCount);
   const now = () => told && [told.id, told.text, told.left];
   const mic = { input: 'Mic/Aux', on: true, back: 30 };
@@ -636,7 +636,7 @@ test("rewards queue: a countdown from when it's done in OBS until it's put back,
   };
 
   await push('plain', mic);
-  assert.deepEqual([fake.muted['Mic/Aux'], now(), rewardQueue.counting()], [true, null, null], 'off: none');
+  assert.deepEqual([fake.muted['Mic/Aux'], now(), rewardQueue.counting()], [true, null, []], 'off: none');
   await tick(30_000);
 
   // To its end; the next one waits. An overlay that opens meanwhile gets what's left.
@@ -644,7 +644,7 @@ test("rewards queue: a countdown from when it's done in OBS until it's put back,
   await push('two', { scene: 'BRB', back: 10, count: 'Break' });
   assert.deepEqual([now(), told.action], [['one', 'Voice ban', 30_000], { ...mic, count: '' }]);
   await tick(12_000);
-  assert.equal(rewardQueue.counting().left, 18_000);
+  assert.equal(rewardQueue.counting()[0].left, 18_000);
   await tick(18_000);
   assert.deepEqual([fake.muted['Mic/Aux'], now(), fake.now], [false, ['two', 'Break', 10_000], 'BRB']);
   rewardQueue.skip();
@@ -668,7 +668,7 @@ test("rewards queue: a countdown from when it's done in OBS until it's put back,
   // OBS goes: so does the countdown. Back in time: what's left of it.
   await push('drop', { ...mic, count: '' });
   fake.socket.drop(1001);
-  assert.deepEqual([now(), rewardQueue.counting()], [null, null]);
+  assert.deepEqual([now(), rewardQueue.counting()], [null, []]);
   await tick(5000);
   assert.deepEqual([obs.status().state, now()], ['connected', ['drop', 'Voice ban', 25_000]]);
   obs.disconnect();

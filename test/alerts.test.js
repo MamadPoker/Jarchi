@@ -928,6 +928,22 @@ test("History: every saved event (any can replay), Home: today's real alerts and
   await until(() => battleNow);
   assert.equal(battleNow.state, 'none');
   battlePage.close();
+  // A reward's countdown: only its own link gets it, what's on now at once and then every change.
+  const got = [];
+  const listen = (join) => {
+    const page = sio((ws) => ws.send(`42["${join}"]`));
+    page.addEventListener('message', ({ data }) => data.startsWith('42["countdowns"') && got.push([join, JSON.parse(data.slice(2))[1]]));
+    return page;
+  };
+  const pages = ['pointsJoin', 'panelJoin', 'countdownJoin'].map(listen);
+  await until(() => got.length);
+  require('../core/rewardqueue').events.emit('count', [{ id: 'x' }]);
+  await until(() => got.length > 1);
+  assert.deepEqual(got, [
+    ['countdownJoin', []],
+    ['countdownJoin', [{ id: 'x' }]],
+  ]);
+  pages.forEach((page) => page.close());
   panel.close();
   stranger.close();
   posing.close();
