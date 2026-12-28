@@ -199,7 +199,8 @@
       "channel": "Your channel's name",
       "uptime": "How long you've been live",
       "title": "Your stream's title",
-      "game": "Your stream's category"
+      "game": "Your stream's category",
+      "lastlive": "When your last stream was"
     },
     "botCmdMods": "Mods can manage commands from chat",
     "botCmdModsOn": "Mods (and you) can use !addcom, !editcom and !delcom in chat. Same rules as here: links are checked, Jarchi's own names can't be used.",
@@ -211,7 +212,8 @@
     "botCmdOwnIs": {
       "uptime": "Says how long you've been live.",
       "title": "Says your stream's title. Mods can change it: !title new title",
-      "game": "Says your category (!category works too). Mods can change it: !game CS2"
+      "game": "Says your category (!category works too). Mods can change it: !game CS2",
+      "lastlive": "Says when your last stream was and how long it lasted, in your PC's time. It only knows streams while Jarchi was open."
     },
     "botCmdHow": "How TheJarchi answers",
     "botCmdMode": { "reply": "Reply to them", "tag": "Tag them", "plain": "Just say it" },
@@ -1001,7 +1003,7 @@
     "kickAgainTitle": "New in Jarchi!",
     "kickAgainText": "To use these, connect Kick again once. It takes a few seconds.",
     "kickAgainPoints": "Channel points: your own rewards, GIFs, sounds and OBS actions",
-    "kickAgainCmds": "!uptime !title !game in your chat",
+    "kickAgainCmds": "!uptime !title !game !lastlive in your chat",
     "kickAgainMods": "Mods can change your stream title and category from chat",
     "kickAgainSafe": "Alerts, chat and the bot keep working as before.",
     "kickAgainNow": "Connect Kick now",

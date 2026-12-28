@@ -5,7 +5,7 @@
 // on, mods keep the list from chat too (!addcom, !editcom, !delcom): each row says who made or last changed it.
 let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why, by }]
 let botCmdsNew = null; // the NEW tag stays while the panel is open, after the Bot page first shows the list (like the Tip row's)
-let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game }, and mods: the one for mods from chat
+let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game, lastlive }, and mods: the one for mods from chat
 let cmdModsNew = null; // that switch's NEW tag stays while the panel is open, after the tab first shows it
 const CMD_MODES = ['reply', 'tag', 'plain'];
 const CMD_WHO = ['everyone', 'sub', 'vip', 'mod'];
@@ -25,10 +25,11 @@ const CMD_VARS = {
   uptime: '$(uptime)',
   title: '$(title)',
   game: '$(game)',
+  lastlive: '$(lastlive)',
 };
 const CMD_BOT_VARS = { user: '{user}', sender: '{user}', touser: '{target}', channel: '{channel}' };
 const CMD_VAR = /\$(?:\(([^()]*)\)|\{([^{}]*)\})/g;
-const CMD_INFO = { uptime: '2h 5m', title: 'Road to Global', game: 'Counter-Strike 2' }; // what Kick says, in the preview
+const CMD_INFO = { uptime: '2h 5m', title: 'Road to Global', game: 'Counter-Strike 2', lastlive: 'Monday 21:00 (GMT+3), 2 days ago' }; // what Kick says, in the preview
 const CMD_NAME_ERRORS = ['cmd_name', 'cmd_reserved', 'cmd_taken']; // under the name; any other goes under the text
 
 const loadCommands = () => {
