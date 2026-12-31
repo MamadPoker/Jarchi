@@ -642,6 +642,13 @@ test('lines are posted one a second, 30 a minute; nothing after the switch goes 
   await bot.setOn(true);
   assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true });
   assert.deepEqual([fake.chat.length, fake.back.length], [33, 0]);
+  // Refused by Kick while the switch went off: that was a try, so once it's on again the bot posts for 10 minutes.
+  fake.kick = (json) => (bot.setOn(false), json({}, 403));
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  await bot.setOn(true);
+  fake.can = [];
+  await use({ text: 'hi', mode: 'tag' });
+  assert.deepEqual([fake.can, fake.back.length], [[false], 0]);
 });
 
 test("the one-second gap counts from when Kick was done with the line before, and the battle's link is never posted twice", async (t) => {

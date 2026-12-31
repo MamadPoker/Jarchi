@@ -181,7 +181,7 @@ async function postLine({ id, text, reply }, e, still) {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   // Which message it answers is Jarchi's own to say, never the bot's.
   const { sent, status } = await kickAccount.sayAsBot(text, (reply && e.reply_to) || undefined, still);
-  if (sent === false && !still()) return back(); // cancelled: no line, so none counted
+  if (sent === false && !status && !still()) return back(); // cancelled before Kick was asked: not counted
   posted.push(Date.now());
   if (sent) return { ok: true };
   // A reply Kick refuses is most likely to a deleted message: nothing wrong with the next line.
