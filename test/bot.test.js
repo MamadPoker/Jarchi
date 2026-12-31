@@ -674,15 +674,42 @@ test("the one-second gap counts from when Kick was done with the line before, an
   assert.equal(fake.back.length, 2);
 });
 
-test("the bot posts by itself, as before: a login that may not write in chat, the stream's start, and a line nobody asked for", async (t) => {
+test('the bot posts by itself, as before, for a login that may not write in chat', async (t) => {
   const { bot, kick, use } = await fresh(t, () => ({ text: 'hi' }));
   kick.can = () => false;
   assert.deepEqual(await use({ text: 'hi' }), { ok: true });
-  kick.can = () => true;
+  assert.deepEqual([fake.can, fake.chat], [[false], []]);
+  await bot.setOn(false);
+});
+
+test("the stream's start: the bot's line, waited for longer than others, posted with the badge; its end has none", async (t) => {
+  let text = '📣 MamadPoker is now live! Streaming Poker: شب پوکر';
+  const { bot, kick, use, clock } = await fresh(t, () => ({ text }));
+  const waits = [];
+  const { timeout } = AbortSignal;
+  t.mock.method(AbortSignal, 'timeout', (ms) => (waits.push(ms), timeout.call(AbortSignal, ms)));
+  const event = async (live) => {
+    const n = fake.events.length;
+    clock.now += 1000;
+    waits.length = 0;
+    kick.events.emit('live', live);
+    await until(() => fake.events.length === n + 1);
+    await new Promise((r) => setTimeout(r, 20));
+    return waits[0];
+  };
   fake.live = null;
-  kick.events.emit('live', true);
-  await until(() => fake.events.at(-1).type === 'live');
-  assert.deepEqual([fake.can, fake.chat], [[false, false], []]);
+  assert.equal(await event(true), 100_000);
+  assert.deepEqual(fake.chat, [{ type: 'bot', content: text }]);
+  assert.equal(await event(false), 8000);
+  assert.deepEqual([fake.can, fake.chat.length], [[true, false], 1]);
+  waits.length = 0;
+  await use({ text, mode: 'plain' });
+  assert.equal(waits[0], 30_000);
+
+  // A title's link was never sent by Jarchi, so it isn't posted here.
+  text = '📣 MamadPoker is now live! Streaming Poker: win at evil.example';
+  await event(true);
+  assert.deepEqual([fake.chat.length, fake.back.length], [2, 1]);
   await bot.setOn(false);
 });
 

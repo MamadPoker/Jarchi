@@ -63,7 +63,8 @@ async function call(method, p, body, post = false, again = true) {
 }
 
 // One request to the bot -> { r, data: its JSON }. No answer, or one that isn't the bot's JSON (Cloudflare's error page
-// while the tunnel is down: HTTP 530, error 1033): offline. post: the bot answers at the line's turn, about 15 seconds at most.
+// while the tunnel is down: HTTP 530, error 1033): offline. post: the bot answers at the line's turn, about 15 seconds at
+// most, or for the stream's start once Kick says it's live too: after 90 seconds the bot posts that itself.
 async function ask(method, p, body, auth, post = false) {
   let r;
   try {
@@ -75,7 +76,7 @@ async function ask(method, p, body, auth, post = false) {
         ...(post && { 'x-jarchi-post': 'bot' }),
       },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(post ? 30000 : 8000),
+      signal: AbortSignal.timeout(!post ? 8000 : body.type === 'live' ? 100_000 : 30_000),
     });
   } catch {
     throw failed(502, 'offline');
@@ -130,13 +131,12 @@ function eventOf(ev) {
 
 // ---------- The lines the bot hands over ----------
 // One event to the bot -> its answer ({ ok, skipped? }), once the line it handed over, if any, is posted. Jarchi says it can
-// post only while TheJarchi is on, the login may write in chat, and Kick took the last one (paused). The stream starting
-// or ending is still the bot's own to post.
+// post only while TheJarchi is on, the login may write in chat, and Kick took the last one (paused). The stream ending has no line.
 /** @typedef {{ type: string, text?: string, code?: string, reply_to?: string | null, [field: string]: any }} BotEvent */
 /** @param {BotEvent} e */
 async function event(e) {
   const login = kickAccount.session(),
-    can = !!saved.on && !!login && !['live', 'offline'].includes(e.type) && Date.now() >= paused && kickAccount.can('chat:write');
+    can = !!saved.on && !!login && e.type !== 'offline' && Date.now() >= paused && kickAccount.can('chat:write');
   const { post, ...r } = await call('POST', '/v1/events', e, can);
   if (!can || !post) return r;
   return (posting = posting.then(() => postLine(post, e, () => !!saved.on && kickAccount.session() === login)));
@@ -257,11 +257,12 @@ const ready = () => !!keyFor() && error !== 'blocked';
 const isOn = () => !!saved.on && !!BOT && error !== 'blocked';
 
 // Stream start: while the main switch is on, the bot is told when the channel's stream starts or ends ('live',
-// 'offline'; it writes the message itself). Kick's own event (through the relay, like follows) says so at once. In case
-// it never comes, Kick is also asked every CHECK_MS: the first answer after Jarchi starts, the switch goes on or another
-// account connects is only where it starts from, so opening Jarchi mid-stream sends nothing, and an ask Kick doesn't
-// answer changes nothing, so a dropped connection doesn't look like a new stream either. Kick's website can still say
-// the old state a little after its event, so the asks wait TRUST_MS after one.
+// 'offline'; it asks Kick for the title and the category, and writes the message). Kick's own event (through the relay,
+// like follows) says so at once. In case it never comes, Kick is also asked every CHECK_MS: the first answer after
+// Jarchi starts, the switch goes on or another account connects is only where it starts from, so opening Jarchi
+// mid-stream sends nothing, and an ask Kick doesn't answer changes nothing, so a dropped connection doesn't look like a
+// new stream either. Kick's website can still say the old state a little after its event, so the asks wait TRUST_MS
+// after one.
 const CHECK_MS = 15000,
   TRUST_MS = 60000;
 let wasLive = null, // the last we know, null before the first answer
