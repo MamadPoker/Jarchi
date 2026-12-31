@@ -1,7 +1,9 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
 // Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
 // ending, the Song Battle link to post; Song Request's replies and the streamer's own commands' texts (core/commands.js)
-// and timed messages (core/timers.js) come from Jarchi); the bot writes the message and posts it as TheJarchi, so the streamer's Kick token never leaves this PC.
+// and timed messages (core/timers.js) come from Jarchi); the bot writes the message and hands it back in its answer, and
+// Jarchi posts it as @TheJarchi, with Kick's BOT badge, which takes the streamer's own Kick login: the bot never gets that.
+// When Jarchi can't post it, the bot does, as TheJarchi without the badge (postLine).
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -44,31 +46,36 @@ function keep(fields) {
   store.save(FILE, saved);
 }
 
-// One call to the bot -> its JSON. Registers first when there's no key for this channel. Throws failed().
-async function call(method, p, body, again = true) {
+// One call to the bot -> its JSON. Registers first when there's no key for this channel. post: Jarchi can post the line
+// itself (event). Throws failed().
+async function call(method, p, body, post = false, again = true) {
   if (!BOT) throw failed(502, 'offline');
   if (!me()) throw failed(400, 'kick');
   if (!stats.accepted()) throw failed(403, 'privacy');
   if (!keyFor()) await register();
-  const { r, data } = await ask(method, p, body, key);
+  const { r, data } = await ask(method, p, body, key, post);
   if (r.ok) return data;
   if (data.error === 'bad_key' && again) {
     key = null;
-    return call(method, p, body, false);
+    return call(method, p, body, post, false);
   }
   throw failed(r.status === 400 ? 400 : 502, ERRORS.includes(data.error) ? data.error : 'failed', data.error === 'bad_text' && data.why);
 }
 
 // One request to the bot -> { r, data: its JSON }. No answer, or one that isn't the bot's JSON (Cloudflare's error page
-// while the tunnel is down: HTTP 530, error 1033): offline.
-async function ask(method, p, body, auth) {
+// while the tunnel is down: HTTP 530, error 1033): offline. post: the bot answers at the line's turn, about 15 seconds at most.
+async function ask(method, p, body, auth, post = false) {
   let r;
   try {
     r = await fetch(`${BOT}${p}`, {
       method,
-      headers: { ...(auth && { authorization: `Bearer ${auth}` }), ...(body && { 'content-type': 'application/json' }) },
+      headers: {
+        ...(auth && { authorization: `Bearer ${auth}` }),
+        ...(body && { 'content-type': 'application/json' }),
+        ...(post && { 'x-jarchi-post': 'bot' }),
+      },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(post ? 30000 : 8000),
     });
   } catch {
     throw failed(502, 'offline');
@@ -121,16 +128,78 @@ function eventOf(ev) {
   return null;
 }
 
+// ---------- The lines the bot hands over ----------
+// One event to the bot -> its answer ({ ok, skipped? }), once the line it handed over, if any, is posted. Jarchi says it can
+// post only while TheJarchi is on, the login may write in chat, and Kick took the last one (paused). The stream starting
+// or ending is still the bot's own to post.
+/** @typedef {{ type: string, text?: string, code?: string, reply_to?: string | null, [field: string]: any }} BotEvent */
+/** @param {BotEvent} e */
+async function event(e) {
+  const login = kickAccount.session(),
+    can = !!saved.on && !!login && !['live', 'offline'].includes(e.type) && Date.now() >= paused && kickAccount.can('chat:write');
+  const { post, ...r } = await call('POST', '/v1/events', e, can);
+  if (!can || !post) return r;
+  return (posting = posting.then(() => postLine(post, e, () => !!saved.on && kickAccount.session() === login)));
+}
+
+const LINE_GAP_MS = 1000,
+  LINES_MAX = 30, // a minute
+  PAUSE_MS = 10 * 60 * 1000; // after Kick didn't take one, the bot posts them all for this long
+/** @type {Promise<any>} */
+let posting = Promise.resolve(); // one at a time
+const posted = []; // when Kick was done with each of the last minute's lines
+let paused = 0; // until when
+
+// May Jarchi post this line? The bot checked it already; this holds even when something is wrong with the bot. One line,
+// within Kick's limits, never a chat command, and no link but the ones Jarchi sent in this very call (a battle: its page).
+const LINK = /https?:|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\d+\.\d+\.\d+\.\d+/iu; // the bot's (panel/js/bot.js BOT_LINK)
+const plain = (s) => s.normalize('NFKC').replace(/\p{DI}/gu, ''); // DI: characters nobody sees
+const linksIn = (s) =>
+  plain(s)
+    .split(/\s+/)
+    .filter((w) => LINK.test(w))
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}_-]+$/gu, '')); // without the brackets and dots around it
+function postable(text, e) {
+  if (typeof text !== 'string' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(text) || [...text].length > 500 || Buffer.byteLength(text) > 2048) return false;
+  if (!/^[^/!]/.test(plain(text).trim())) return false; // empty too
+  const own = linksIn(e.type === 'battle' ? `https://battle.jarchi.app/${e.code}` : (e.text ?? ''));
+  return linksIn(text).every((l) => own.includes(l));
+}
+
+// Posts one line for the event e. still: TheJarchi is still on, with the same Kick login; if not, the line is dropped.
+// One that surely isn't in chat goes back to the bot, which posts its own copy, once. One that may be there (Kick didn't
+// answer in time, or the bot when it got the line back) is never sent again by anyone: a lost line is better than two.
+async function postLine({ id, text, reply }, e, still) {
+  const back = () =>
+    still()
+      ? call('POST', '/v1/events', { type: 'unposted', id }).catch((err) => ({ ok: true, ...(err.code !== 'bot_offline' && { skipped: 'gone' }) }))
+      : { ok: true, skipped: 'off' };
+  if (Date.now() < paused || !postable(text, e)) return back();
+  while (posted.length && Date.now() - posted[0] >= 60_000) posted.shift();
+  if (posted.length >= LINES_MAX) return { ok: true, skipped: 'rate' };
+  const wait = posted.length ? posted.at(-1) + LINE_GAP_MS - Date.now() : 0;
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  // Which message it answers is Jarchi's own to say, never the bot's.
+  const { sent, status } = await kickAccount.sayAsBot(text, (reply && e.reply_to) || undefined, still);
+  if (sent === false && !status && !still()) return back(); // cancelled before Kick was asked: not counted
+  posted.push(Date.now());
+  if (sent) return { ok: true };
+  // A reply Kick refuses is most likely to a deleted message: nothing wrong with the next line.
+  if (!(reply && [400, 404].includes(status))) paused = Date.now() + PAUSE_MS;
+  console.warn(`Chat bot: a ${e.type} line wasn't posted with the BOT badge (Kick: ${status || 'no answer'})`);
+  return sent === false ? back() : { ok: true };
+}
+
 // An event for the bot while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
 // Only a command waits for the bot's answer ({ ok, skipped? }, undefined when there's none).
-/** @param {object} e @returns {Promise<any> | undefined} */
+/** @param {BotEvent} e @returns {Promise<any> | undefined} */
 function send(e) {
   if (!saved.on || error === 'blocked' || !BOT) return;
   if (!keyFor() && !registering) {
     if (Date.now() - tried < RETRY_MS) return;
     tried = Date.now();
   }
-  return noted(call('POST', '/v1/events', e)).catch(() => {});
+  return noted(event(e)).catch(() => {});
 }
 bus.on('event', (ev) => {
   const e = !ev.test && ev.platform === 'kick' && ev.user && eventOf(ev);
@@ -225,14 +294,14 @@ setInterval(checkStream, CHECK_MS).unref();
 checkStream();
 
 // Song Battle's "Post the link in chat" (server/routes/battle.js): TheJarchi posts it in the Kick chat. Only the
-// battle's code goes (its channel on Jarchi Battle): the bot makes the link itself. -> true when the bot took it; false
+// battle's code goes (its channel on Jarchi Battle): the bot makes the link itself. -> true when it's posted; false
 // when the main switch is off, the bot can't be reached or doesn't post it (its switch for it off, too many waiting,
 // its hourly limit), and then the streamer's own account posts it. Never throws.
 /** @param {string} code */
 async function battleLink(code) {
   if (!saved.on || error === 'blocked' || !BOT || !/^[a-z0-9_-]{1,30}$/.test(String(code))) return false;
   try {
-    const r = await noted(call('POST', '/v1/events', { type: 'battle', code }));
+    const r = await noted(event({ type: 'battle', code }));
     return r?.ok === true && !r.skipped;
   } catch {
     return false;
@@ -267,7 +336,7 @@ async function save(b) {
 const SAMPLE = { sub: { months: 1 }, gift_sub: { count: 1 }, kicks: { amount: 100 }, raid: { viewers: 10 } };
 async function test(type) {
   if (!TYPES.includes(type)) throw failed(400, 'failed');
-  return noted(call('POST', '/v1/events', { type, user: kickAccount.status().login, ...SAMPLE[type] }));
+  return noted(event({ type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
 module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, timed, quiet, live, ready, isOn };

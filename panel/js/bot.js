@@ -65,8 +65,8 @@ function renderBot() {
   $('#botError').hidden = !botSt.error;
   $('#botError').textContent = botSt.error ? (S.errors[`bot_${botSt.error}`] ?? S.errors.bot_failed) : '';
   $('#botMod').hidden = botSt.modded;
-  $('#botModCopy')?.remove();
-  $('#botModCmd').after(Object.assign(copyButton('/mod TheJarchi', $('#botModCmd')), { id: 'botModCopy' }));
+  $$('#botMod .copy-btn').forEach((b) => b.remove());
+  $$('#botMod code').forEach((c) => c.after(copyButton(c.textContent, c)));
   $('#botThanks').hidden = $('#botLinks').hidden = !b;
   $$('#botPage .bot-none').forEach((p) => (p.hidden = !!b));
   const [thanks, features] = b ? botCounts(b) : [];

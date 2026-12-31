@@ -21,7 +21,8 @@ let issued = 0,
   kickBlocked = false, // Jarchi can't reach the relay / Kick refuses this network
   scope = 'user:read events:subscribe',
   offline = false, // Kick's API says an offline channel's title and category are empty
-  noChat = false; // a login from before chat:write was asked for
+  noChat = false, // a login from before chat:write was asked for
+  usersWait = null; // Kick's answer to whose login it is, held until this is done, and then about another account
 const subs = [];
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
@@ -45,6 +46,12 @@ globalThis.fetch = async (url, init = {}) => {
         token_type: 'Bearer',
       });
     case 'GET api.kick.com/public/v1/users':
+      if (usersWait) {
+        const wait = usersWait;
+        usersWait = null;
+        await wait;
+        return json(200, { data: [{ user_id: 41, name: 'before' }] });
+      }
       if (u.searchParams.has('id')) return json(200, { data: u.searchParams.getAll('id').map((id) => ({ user_id: Number(id), name: `v${id}` })) });
       return json(200, {
         data: [{ user_id: 42, name: 'mamad', email: '', profile_picture: 'https://files.kick.com/images/user/42/profile_image/mamad.webp' }],
@@ -213,6 +220,11 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await assert.rejects(account.say('again'), { code: 'scope' });
   noChat = false;
 
+  // The chat bot's line: only ever type "bot", with no channel named. This login may not write in chat: Kick isn't asked.
+  const lines = calls.length;
+  assert.deepEqual(await account.sayAsBot('Thanks!'), { sent: false, status: 0 });
+  assert.equal(calls.length, lines);
+
   // The title and category: a login without the permission never asks Kick, and the panel hears it's old.
   const asked = calls.length;
   assert.equal(account.status().old, true);
@@ -236,6 +248,7 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await account.callback({ error: 'access_denied', state: again });
   assert.deepEqual([account.status().state, account.status().error], ['off', 'denied']);
   await assert.rejects(account.say('hi'), { code: 'off' }); // not connected
+  assert.deepEqual(await account.sayAsBot('hi'), { sent: false, status: 0 });
 
   // Canceled while Kick's page is open: coming back later changes nothing.
   const late = new URL((await account.login()).uri).searchParams.get('state');
@@ -455,7 +468,9 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   assert.deepEqual(events, ['Still here']);
 
   // Two tries: only the last page counts. Then the new login takes over, without a disconnect.
-  const first = await connect();
+  const first = await connect(),
+    session = account.session();
+  assert.ok(session, 'something to compare while a login works');
   scope += ' channel:read channel:write channel:rewards:read';
   state = await connect();
   assert.equal((await account.callback({ code: 'C', state: first })).error, 'stale');
@@ -463,18 +478,40 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   assert.equal(account.status().old, true, 'one permission is still missing');
   scope += ' channel:rewards:write';
   state = await connect();
+  const during = [];
+  const note = () => during.push(account.session());
+  account.events.on('status', note);
   assert.deepEqual(await account.callback({ code: 'C', state }), { ok: true });
+  account.events.off('status', note);
+  assert.equal(during[0], null, 'none before Kick says whose the new login is');
   assert.notEqual(file().refresh, before.refresh);
   assert.equal(account.status().old, false);
   assert.ok(socket.closed);
+  assert.ok(account.session() && account.session() !== session, 'another login than before');
+  const n = calls.length;
+  assert.deepEqual(await account.sayAsBot('hi', undefined, () => account.session() === session), { sent: false, status: 0 });
+  assert.equal(calls.length, n, 'a line for the old login never goes with the new one');
+  assert.deepEqual(await account.sayAsBot('hi', 'm0', () => account.session() !== session), { sent: true, status: 200 });
+  assert.deepEqual(calls.at(-1).body, { type: 'bot', content: 'hi', reply_to_message_id: 'm0' });
   assert.ok(!calls.slice(from).some((c) => c.path === '/oauth/revoke'));
   const now = account.status().state;
   assert.equal((await account.login()).uri, '', 'connected and new: Connect does nothing');
   assert.equal(account.status().state, now);
 
+  // An answer about the login before that comes late changes nothing: whose the login is, or that one goes on.
+  let late;
+  usersWait = new Promise((r) => (late = r));
+  const old = account.start();
+  await account.start();
+  const mine = account.session();
+  late();
+  assert.equal(await old, null);
+  assert.deepEqual([account.status().login, account.channelId(), account.session() === mine], ['mamad', 42, true]);
+
   // Disconnect while the page is open: coming back connects nothing.
   scope = 'user:read';
   await account.disconnect();
+  assert.equal(account.session(), null);
   const p = new URL((await account.login()).uri);
   challenge = p.searchParams.get('challenge');
   await account.callback({ code: 'C', state: p.searchParams.get('state') });
