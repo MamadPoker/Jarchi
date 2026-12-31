@@ -41,6 +41,7 @@ function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } =
 // down: no answer at all; tunnel: Cloudflare's own page (the tunnel isn't connected); hold: an answer that never comes.
 // live: what Kick says about the stream (null: no answer). skip: the bot takes events but doesn't post them (why).
 // refuse: the bot answers events with 400 bad_text. post: the line the bot hands to a Jarchi that can post (e => { text, reply? }).
+// token: the relay's answer for a new Kick token. lost: the bot's answer to a line given back never comes; gone: it no longer has it.
 // chat: what Kick was asked to post. kick: its answer to that (() => a Response, or it throws). back: the lines given back.
 const fake = {
   tickets: 0,
@@ -58,6 +59,9 @@ const fake = {
   kick: null,
   back: [],
   can: [],
+  token: null,
+  lost: false,
+  gone: false,
 };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url),
@@ -70,7 +74,7 @@ globalThis.fetch = async (url, init = {}) => {
     assert.equal(h['x-jarchi-install'], '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
     return json({ ticket: `jt1.${++fake.tickets}` });
   }
-  if (at === `POST ${RELAY}/token`) return json({}, 500); // a new Kick token can't be had now
+  if (at === `POST ${RELAY}/token`) return fake.token ? fake.token() : json({}, 500); // a new Kick token: can't be had, unless a test says so
   if (at === 'POST https://api.kick.com/public/v1/chat') {
     assert.equal(h.authorization, 'Bearer acc');
     fake.chat.push(JSON.parse(init.body));
@@ -92,7 +96,11 @@ globalThis.fetch = async (url, init = {}) => {
     return json({ links: text.includes('bad.example') ? [{ link: 'bad.example', status: 'unsafe' }] : [] });
   }
   if (at === `POST ${BOT}/v1/events` && fake.refuse) return json({ error: 'bad_text', why: 'link' }, 400);
-  if (at === `POST ${BOT}/v1/events` && JSON.parse(init.body).type === 'unposted') return (fake.back.push(JSON.parse(init.body).id), json({ ok: true }, 202));
+  if (at === `POST ${BOT}/v1/events` && JSON.parse(init.body).type === 'unposted') {
+    fake.back.push(JSON.parse(init.body).id);
+    if (fake.lost) throw new TypeError('fetch failed');
+    return json({ ok: true, ...(fake.gone && { skipped: 'gone' }) }, 202);
+  }
   if (at === `POST ${BOT}/v1/events` && fake.post) {
     const e = JSON.parse(init.body);
     fake.events.push(e);
@@ -462,7 +470,7 @@ async function fresh(t, post) {
   Object.assign(fake, { post, kick: null, chat: [], back: [], can: [] });
   t.mock.method(Date, 'now', () => clock.now);
   const warned = t.mock.method(console, 'warn', () => {});
-  t.after(() => Object.assign(fake, { post: null, kick: null }));
+  t.after(() => Object.assign(fake, { post: null, kick: null, token: null, lost: false, gone: false }));
   const use = (c) => ((clock.now += 1000), made.bot.command({ ...CMD, ...c }));
   return { ...made, clock, use, warned };
 }
@@ -587,6 +595,10 @@ test("Kick doesn't take a line: back to the bot when it surely isn't in chat, ne
   Object.assign(fake, { kick: null, chat: [], back: [] });
   await use({ text: 'hi' });
   assert.deepEqual([fake.chat.length, fake.back.length], [0, 1]);
+  clock.now += 11 * 60_000;
+  fake.token = () => new Response('<html>'); // or an answer nobody can read
+  await use({ text: 'hi' });
+  assert.deepEqual([fake.chat.length, fake.back.length], [0, 2]);
 });
 
 test('lines are posted one a second, 30 a minute; nothing after the switch goes off or another account connects', async (t) => {
@@ -604,13 +616,48 @@ test('lines are posted one a second, 30 a minute; nothing after the switch goes 
   assert.equal(fake.chat.length, 32);
 
   // While the bot was answering: the switch went off, or another Kick account connected.
-  const status = kick.status;
-  fake.post = () => ((kick.status = () => ({ ...status(), login: 'Other' })), { text: 'hi' });
+  const { session } = kick;
+  fake.post = () => ((kick.session = () => ({})), { text: 'hi' });
   assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
-  kick.status = status;
-  fake.post = () => (bot.setOn(false), { text: 'hi' });
-  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  kick.session = session;
+  for (const text of ['hi', '/a line that would go back']) {
+    await bot.setOn(true);
+    fake.post = () => (bot.setOn(false), { text });
+    assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  }
   assert.deepEqual([fake.chat.length, fake.back.length], [32, 0]);
+  // While the login got a new token, too: Kick isn't asked, nothing goes back, and it's no reason to pause.
+  await bot.setOn(true);
+  fake.post = () => ({ text: 'hi' });
+  clock.now += 24 * 3600e3;
+  fake.token = () => (bot.setOn(false), Response.json({ access_token: 'acc', refresh_token: 'ref2', expires_in: 7200 }));
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  await bot.setOn(true);
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true });
+  assert.deepEqual([fake.chat.length, fake.back.length], [33, 0]);
+});
+
+test("the one-second gap counts from when Kick was done with the line before, and the battle's link is never posted twice", async (t) => {
+  const { bot, use, clock } = await fresh(t, () => ({ text: 'hi' }));
+  fake.kick = (json) => ((clock.now += 5000), json({ data: { is_sent: true } })); // Kick takes 5 seconds
+  await use({ text: 'hi', mode: 'tag' });
+  const from = process.hrtime.bigint();
+  await bot.command({ ...CMD, text: 'hi', mode: 'tag' });
+  assert.ok(Number(process.hrtime.bigint() - from) / 1e6 > 900);
+
+  // Kick refuses the battle's link, and the bot's answer to getting it back is lost: the bot may post it, so nobody else does.
+  clock.now += 1000;
+  fake.post = () => ({ text: 'Vote: https://battle.jarchi.app/mamadpoker' });
+  fake.kick = (json) => json({}, 403);
+  fake.lost = true;
+  assert.equal(await bot.battleLink('mamadpoker'), true);
+  assert.equal(fake.back.length, 1);
+  // It answers that it has nothing to post any more: the streamer's own account may.
+  clock.now += 11 * 60_000;
+  fake.lost = false;
+  fake.gone = true;
+  assert.equal(await bot.battleLink('mamadpoker'), false);
+  assert.equal(fake.back.length, 2);
 });
 
 test("the bot posts by itself, as before: a login that may not write in chat, the stream's start, and a line nobody asked for", async (t) => {

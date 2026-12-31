@@ -86,6 +86,10 @@ const keepTokens = (j) => keep({ ...tokens(j), scope: j.scope });
 /** @param {...string} scopes */
 const can = (...scopes) => !!saved.refresh && (!saved.scope || scopes.every((s) => String(saved.scope).split(' ').includes(s)));
 
+// The login in use, as something to compare: another object after another login, null while there's none or Kick hasn't
+// said yet whose the new one is (saved.login still names the account before it).
+let session = saved.refresh && saved.userId ? {} : null;
+
 // Every run (a login, a connection) carries the run number it started with; stop() moves on, so whatever is still
 // under way from before ends quietly.
 let run = 0,
@@ -142,8 +146,11 @@ async function callback({ code, state }) {
   try {
     const res = await post(`${RELAY}/token`, { code: String(code), code_verifier: p.verifier });
     if (p.my !== run) return { error: 'stale', why: '' };
-    if (res.ok) keepTokens(await res.json());
-    else r = { error: res.status >= 500 ? 'network' : 'denied', why: `${RELAY_HOST}: HTTP ${res.status}` };
+    if (res.ok) {
+      const j = await res.json();
+      session = null;
+      keepTokens(j);
+    } else r = { error: res.status >= 500 ? 'network' : 'denied', why: `${RELAY_HOST}: HTTP ${res.status}` };
   } catch (err) {
     r = reason(err, RELAY_HOST);
   }
@@ -164,6 +171,7 @@ async function again(p, code) {
     if (!res.ok) return { error: res.status >= 500 ? 'network' : 'denied', why: `${RELAY_HOST}: HTTP ${res.status}` };
     const j = await res.json();
     if (pending !== p) return { error: 'stale', why: '' };
+    session = null;
     keepTokens(j); // the old login isn't revoked: Kick could end the new one, the same app's, with it
   } catch (err) {
     return reason(err, RELAY_HOST);
@@ -176,6 +184,7 @@ async function again(p, code) {
 function forget(error = '') {
   stop();
   pending = null;
+  session = null;
   saved = {};
   store.save(FILE, saved, SECRET);
   setConnected('kick', false);
@@ -204,11 +213,12 @@ async function disconnect() {
 
 // ---------- Tokens: refreshed (through the relay) before they run out and when Kick says 401 ----------
 const refresh = single(async () => {
-  const mine = saved.refresh;
-  const res = await post(`${RELAY}/token`, { refresh_token: mine }).catch((err) => {
-    throw Object.assign(err, { host: RELAY_HOST });
-  });
-  const j = res.ok ? await res.json() : null;
+  const mine = saved.refresh,
+    relay = (err) => {
+      throw Object.assign(err, { host: RELAY_HOST });
+    };
+  const res = await post(`${RELAY}/token`, { refresh_token: mine }).catch(relay);
+  const j = res.ok ? await res.json().catch(relay) : null;
   if (!saved.refresh) throw fail('off'); // disconnected meanwhile
   if (saved.refresh !== mine) return; // connected again meanwhile: this answer is about the login before
   if (res.status === 400 || res.status === 401) {
@@ -230,8 +240,10 @@ function said(body) {
   }
 }
 
-async function authed(url, init = {}, again = true) {
+// still: asked right before each request goes (a new token can take a while): no longer true, and it doesn't ('off').
+async function authed(url, init = {}, again = true, still = () => true) {
   if (Date.now() > saved.expires - 60000) await refresh();
+  if (!still()) throw fail('off');
   const res = await fetch(url, {
     ...init,
     headers: { authorization: `Bearer ${saved.access}`, 'content-type': 'application/json', ...init.headers },
@@ -239,7 +251,7 @@ async function authed(url, init = {}, again = true) {
   });
   if (res.status === 401 && again) {
     await refresh();
-    return authed(url, init, false);
+    return authed(url, init, false, still);
   }
   const body = await res.text().catch(() => '');
   if (!res.ok)
@@ -280,6 +292,7 @@ async function start() {
     const me = (await authed(`${API}/users`)).data[0]; // whose channel this is
     // Another account than before (connected again as someone else): what's remembered of the channel goes.
     keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '', ...(me.user_id !== saved.userId && { info: undefined, last: undefined }) });
+    if (my === run) session ??= {};
     await subscribe();
   } catch (err) {
     if (err.code === 'expired') return { error: 'expired', why: '' };
@@ -397,15 +410,16 @@ async function say(text) {
 
 // A line from Jarchi's chat bot (core/bot.js) in the channel's chat, as @TheJarchi, the BOT account of Jarchi's Kick app,
 // never as the streamer: Kick puts a "bot" line in this login's own channel, whatever else is asked. replyTo: the id of
-// the chat message it answers. -> { sent, status }. sent: true, false (surely not in chat), or null when nobody knows (no
-// answer in time, an error on Kick's side), so it may be there. status: Kick's HTTP answer, 0 when there's none. Never throws.
+// the chat message it answers. still: whether it may go, asked at the very last moment. -> { sent, status }. sent: true,
+// false (surely not in chat), or null when nobody knows (no answer in time, an error on Kick's side), so it may be there.
+// status: Kick's HTTP answer, 0 when there's none. Never throws.
 const UNREACHED = ['off', 'expired', 'proxy_down', 'proxy_refused', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'];
-/** @param {string} text @param {string} [replyTo] @returns {Promise<{ sent: boolean | null, status: number }>} */
-async function sayAsBot(text, replyTo) {
+/** @param {string} text @param {string} [replyTo] @param {() => boolean} [still] @returns {Promise<{ sent: boolean | null, status: number }>} */
+async function sayAsBot(text, replyTo, still) {
   if (!can('chat:write')) return { sent: false, status: 0 };
   try {
     const body = JSON.stringify({ type: 'bot', content: text, ...(replyTo && { reply_to_message_id: replyTo }) });
-    const sent = (await authed(`${API}/chat`, { method: 'POST', body }))?.data?.is_sent;
+    const sent = (await authed(`${API}/chat`, { method: 'POST', body }, true, still))?.data?.is_sent;
     return { sent: typeof sent === 'boolean' ? sent : null, status: 200 };
   } catch (err) {
     const relay = err.host === RELAY_HOST, // a new token failed: the line never went
@@ -533,6 +547,7 @@ module.exports = {
   stream,
   say,
   sayAsBot,
+  session: () => session,
   can,
   channel,
   lastLive: () => saved.last,

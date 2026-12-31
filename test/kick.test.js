@@ -461,7 +461,9 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   assert.deepEqual(events, ['Still here']);
 
   // Two tries: only the last page counts. Then the new login takes over, without a disconnect.
-  const first = await connect();
+  const first = await connect(),
+    session = account.session();
+  assert.ok(session, 'something to compare while a login works');
   scope += ' channel:read channel:write channel:rewards:read';
   state = await connect();
   assert.equal((await account.callback({ code: 'C', state: first })).error, 'stale');
@@ -469,10 +471,21 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   assert.equal(account.status().old, true, 'one permission is still missing');
   scope += ' channel:rewards:write';
   state = await connect();
+  const during = [];
+  const note = () => during.push(account.session());
+  account.events.on('status', note);
   assert.deepEqual(await account.callback({ code: 'C', state }), { ok: true });
+  account.events.off('status', note);
+  assert.equal(during[0], null, 'none before Kick says whose the new login is');
   assert.notEqual(file().refresh, before.refresh);
   assert.equal(account.status().old, false);
   assert.ok(socket.closed);
+  assert.ok(account.session() && account.session() !== session, 'another login than before');
+  const n = calls.length;
+  assert.deepEqual(await account.sayAsBot('hi', undefined, () => account.session() === session), { sent: false, status: 0 });
+  assert.equal(calls.length, n, 'a line for the old login never goes with the new one');
+  assert.deepEqual(await account.sayAsBot('hi', 'm0', () => account.session() !== session), { sent: true, status: 200 });
+  assert.deepEqual(calls.at(-1).body, { type: 'bot', content: 'hi', reply_to_message_id: 'm0' });
   assert.ok(!calls.slice(from).some((c) => c.path === '/oauth/revoke'));
   const now = account.status().state;
   assert.equal((await account.login()).uri, '', 'connected and new: Connect does nothing');
@@ -481,6 +494,7 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   // Disconnect while the page is open: coming back connects nothing.
   scope = 'user:read';
   await account.disconnect();
+  assert.equal(account.session(), null);
   const p = new URL((await account.login()).uri);
   challenge = p.searchParams.get('challenge');
   await account.callback({ code: 'C', state: p.searchParams.get('state') });

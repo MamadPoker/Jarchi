@@ -135,11 +135,11 @@ function eventOf(ev) {
 /** @typedef {{ type: string, text?: string, code?: string, reply_to?: string | null, [field: string]: any }} BotEvent */
 /** @param {BotEvent} e */
 async function event(e) {
-  const who = me(),
-    can = !!saved.on && !['live', 'offline'].includes(e.type) && Date.now() >= paused && kickAccount.can('chat:write');
+  const login = kickAccount.session(),
+    can = !!saved.on && !!login && !['live', 'offline'].includes(e.type) && Date.now() >= paused && kickAccount.can('chat:write');
   const { post, ...r } = await call('POST', '/v1/events', e, can);
   if (!can || !post) return r;
-  return (posting = posting.then(() => postLine(post, e, who)));
+  return (posting = posting.then(() => postLine(post, e, () => !!saved.on && kickAccount.session() === login)));
 }
 
 const LINE_GAP_MS = 1000,
@@ -147,7 +147,7 @@ const LINE_GAP_MS = 1000,
   PAUSE_MS = 10 * 60 * 1000; // after Kick didn't take one, the bot posts them all for this long
 /** @type {Promise<any>} */
 let posting = Promise.resolve(); // one at a time
-const posted = []; // when the last minute's lines went to Kick
+const posted = []; // when Kick was done with each of the last minute's lines
 let paused = 0; // until when
 
 // May Jarchi post this line? The bot checked it already; this holds even when something is wrong with the bot. One line,
@@ -166,20 +166,24 @@ function postable(text, e) {
   return linksIn(text).every((l) => own.includes(l));
 }
 
-// Posts one line for the event e of the channel who. A line that surely isn't in chat goes back to the bot, which posts
-// its own copy, once. One that may be there (Kick didn't answer in time) never does: a lost line is better than two.
-async function postLine({ id, text, reply }, e, who) {
-  const back = () => call('POST', '/v1/events', { type: 'unposted', id }).catch(() => ({ ok: true, skipped: 'gone' }));
+// Posts one line for the event e. still: TheJarchi is still on, with the same Kick login; if not, the line is dropped.
+// One that surely isn't in chat goes back to the bot, which posts its own copy, once. One that may be there (Kick didn't
+// answer in time, or the bot when it got the line back) is never sent again by anyone: a lost line is better than two.
+async function postLine({ id, text, reply }, e, still) {
+  const back = () =>
+    still()
+      ? call('POST', '/v1/events', { type: 'unposted', id }).catch((err) => ({ ok: true, ...(err.code !== 'bot_offline' && { skipped: 'gone' }) }))
+      : { ok: true, skipped: 'off' };
   if (Date.now() < paused || !postable(text, e)) return back();
   while (posted.length && Date.now() - posted[0] >= 60_000) posted.shift();
   if (posted.length >= LINES_MAX) return { ok: true, skipped: 'rate' };
   const wait = posted.length ? posted.at(-1) + LINE_GAP_MS - Date.now() : 0;
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  if (!saved.on || me() !== who) return { ok: true, skipped: 'off' }; // switched off, or another Kick account, meanwhile
-  posted.push(Date.now());
   // Which message it answers is Jarchi's own to say, never the bot's.
-  const { sent, status } = await kickAccount.sayAsBot(text, (reply && e.reply_to) || undefined);
+  const { sent, status } = await kickAccount.sayAsBot(text, (reply && e.reply_to) || undefined, still);
+  posted.push(Date.now());
   if (sent) return { ok: true };
+  if (sent === false && !still()) return back();
   // A reply Kick refuses is most likely to a deleted message: nothing wrong with the next line.
   if (!(reply && [400, 404].includes(status))) paused = Date.now() + PAUSE_MS;
   console.warn(`Chat bot: a ${e.type} line wasn't posted with the BOT badge (Kick: ${status || 'no answer'})`);
