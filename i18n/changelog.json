@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.21",
     "types": ["improve", "improve", "fix"],
     "en": [
       "Chat bot: TheJarchi's messages now have Kick's BOT badge in your chat",
