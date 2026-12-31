@@ -51,6 +51,8 @@ test('giveaway: the entry word joins once per viewer, only while open; Subs only
   say('kick', 'ali', '!join'); // once
   say('twitch', 'ali', '!join please'); // the same name on Twitch is someone else
   say('kick', 'sara', 'hi !join'); // not at the start
+  say('kick', 'thejarchi', '!join to win'); // Jarchi's own bot, by either account
+  say('kick', '@thejarchi', '!join to win');
   say('twitch', 'mina', '!join', ['subscriber']);
   assert.deepEqual(
     luck.state().entrants.map((e) => [e.platform, e.login, e.sub]),

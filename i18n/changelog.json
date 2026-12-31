@@ -1,9 +1,15 @@
 [
   {
     "version": "unreleased",
-    "types": [],
-    "en": [],
-    "fa": []
+    "types": ["improve", "fix"],
+    "en": [
+      "Chat: Kick's bots now show their BOT badge, without the @ before their name",
+      "Giveaway and Song Battle: TheJarchi's own messages can no longer join or vote"
+    ],
+    "fa": [
+      "چت: ربات‌های کیک حالا با نشان BOT و بدون @ قبل از اسمشون نشون داده می‌شن",
+      "گیواوی و سانگ بتل: پیام‌های خود TheJarchi دیگه تو گیواوی شرکت نمی‌کنن و رأی نمی‌دن"
+    ]
   },
   {
     "version": "1.0.20",

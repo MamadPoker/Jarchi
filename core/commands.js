@@ -12,7 +12,7 @@ const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
 const store = require('./store');
-const { bus } = require('./events');
+const { bus, isTheJarchi } = require('./events');
 const bot = require('./bot');
 const clipq = require('./clipq');
 const songRequest = require('./songrequest');
@@ -44,7 +44,6 @@ const NAME = /^[\p{L}\p{N}]{1,20}$/u; // nameOf()'s
 const MODES = ['reply', 'tag', 'plain']; // how TheJarchi answers: a reply to their message, their @name in front, or just the text
 const WHO = ['everyone', 'sub', 'vip', 'mod']; // each one, and the ones after it
 const WAITS = [0, 10, 30, 60, 300]; // seconds between two uses
-const SELF = 'thejarchi'; // the bot's own Kick account
 
 /** @typedef {{ id: string, name: string, text: string, mode: string, who: string, wait: number, on: boolean, check: string, why?: string, count?: number, by?: string }} Command by: the mod who made or last changed it from chat; none: the streamer */
 
@@ -231,7 +230,7 @@ let listed = -Infinity; // when !commands was last answered
 // Each use counts ($(count)), kept with the command. One Kick has no answer for (INFO) isn't answered, and takes no turn.
 // The streamer's own command goes before Jarchi's of the same name.
 async function heard(m) {
-  if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || m.user.login === SELF || !bot.ours(m.channel)) return;
+  if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || isTheJarchi(m) || !bot.ours(m.channel)) return;
   const [, word = '', rest = ''] = /^!(\S+)\s*(.*)$/s.exec(m.text.trim()) ?? [],
     args = rest.split(/\s+/).filter(Boolean),
     target = args[0] ?? '',
@@ -388,6 +387,5 @@ module.exports = {
   infoFor,
   stuck,
   roll,
-  SELF,
   TEXT_MAX,
 };
