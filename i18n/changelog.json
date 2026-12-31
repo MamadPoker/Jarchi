@@ -3,12 +3,12 @@
     "version": "unreleased",
     "types": ["improve", "improve", "fix"],
     "en": [
-      "Chat bot: TheJarchi's messages now have Kick's BOT badge in your chat",
+      "Chat bot: most of TheJarchi's messages now have Kick's BOT badge in your chat",
       "Chat: Kick's bots now show their BOT badge, without the @ before their name",
       "Giveaway, Song Battle and ClipQ: TheJarchi's own messages can no longer join, vote or add clips"
     ],
     "fa": [
-      "ربات چت: پیام‌های TheJarchi حالا تو چت شما نشان BOT کیک رو دارن",
+      "ربات چت: بیشتر پیام‌های TheJarchi حالا تو چت شما نشان BOT کیک رو دارن",
       "چت: ربات‌های کیک حالا با نشان BOT و بدون @ قبل از اسمشون نشون داده می‌شن",
       "گیواوی، سانگ بتل و ClipQ: پیام‌های خود TheJarchi دیگه تو گیواوی شرکت نمی‌کنن، رأی نمی‌دن و کلیپ اضافه نمی‌کنن"
     ]

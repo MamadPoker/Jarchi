@@ -181,9 +181,9 @@ async function postLine({ id, text, reply }, e, still) {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   // Which message it answers is Jarchi's own to say, never the bot's.
   const { sent, status } = await kickAccount.sayAsBot(text, (reply && e.reply_to) || undefined, still);
+  if (sent === false && !still()) return back(); // cancelled: no line, so none counted
   posted.push(Date.now());
   if (sent) return { ok: true };
-  if (sent === false && !still()) return back();
   // A reply Kick refuses is most likely to a deleted message: nothing wrong with the next line.
   if (!(reply && [400, 404].includes(status))) paused = Date.now() + PAUSE_MS;
   console.warn(`Chat bot: a ${e.type} line wasn't posted with the BOT badge (Kick: ${status || 'no answer'})`);

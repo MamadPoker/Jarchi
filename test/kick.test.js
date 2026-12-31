@@ -21,7 +21,8 @@ let issued = 0,
   kickBlocked = false, // Jarchi can't reach the relay / Kick refuses this network
   scope = 'user:read events:subscribe',
   offline = false, // Kick's API says an offline channel's title and category are empty
-  noChat = false; // a login from before chat:write was asked for
+  noChat = false, // a login from before chat:write was asked for
+  usersWait = null; // Kick's answer to whose login it is, held until this is done, and then about another account
 const subs = [];
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
@@ -45,6 +46,12 @@ globalThis.fetch = async (url, init = {}) => {
         token_type: 'Bearer',
       });
     case 'GET api.kick.com/public/v1/users':
+      if (usersWait) {
+        const wait = usersWait;
+        usersWait = null;
+        await wait;
+        return json(200, { data: [{ user_id: 41, name: 'before' }] });
+      }
       if (u.searchParams.has('id')) return json(200, { data: u.searchParams.getAll('id').map((id) => ({ user_id: Number(id), name: `v${id}` })) });
       return json(200, {
         data: [{ user_id: 42, name: 'mamad', email: '', profile_picture: 'https://files.kick.com/images/user/42/profile_image/mamad.webp' }],
@@ -490,6 +497,16 @@ test('Kick account: connected again over an old login, which goes on until Kick 
   const now = account.status().state;
   assert.equal((await account.login()).uri, '', 'connected and new: Connect does nothing');
   assert.equal(account.status().state, now);
+
+  // An answer about the login before that comes late changes nothing: whose the login is, or that one goes on.
+  let late;
+  usersWait = new Promise((r) => (late = r));
+  const old = account.start();
+  await account.start();
+  const mine = account.session();
+  late();
+  assert.equal(await old, null);
+  assert.deepEqual([account.status().login, account.channelId(), account.session() === mine], ['mamad', 42, true]);
 
   // Disconnect while the page is open: coming back connects nothing.
   scope = 'user:read';

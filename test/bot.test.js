@@ -603,7 +603,14 @@ test("Kick doesn't take a line: back to the bot when it surely isn't in chat, ne
 
 test('lines are posted one a second, 30 a minute; nothing after the switch goes off or another account connects', async (t) => {
   const { bot, kick, use, clock } = await fresh(t, () => ({ text: 'hi' }));
-  for (let i = 0; i < 31; i++) await use({ text: 'hi', mode: 'tag' });
+  for (let i = 0; i < 29; i++) await use({ text: 'hi', mode: 'tag' });
+  const post = fake.post;
+  fake.post = () => (bot.setOn(false), { text: 'hi' }); // cancelled: not one of the 30
+  await use({ text: 'hi', mode: 'tag' });
+  fake.post = post;
+  await bot.setOn(true);
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true });
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'rate' });
   assert.equal(fake.chat.length, 30);
   assert.deepEqual(fake.back, [], 'one over that is dropped');
   clock.now += 60_000;

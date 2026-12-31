@@ -290,9 +290,10 @@ async function start() {
       await refresh();
     }
     const me = (await authed(`${API}/users`)).data[0]; // whose channel this is
+    if (my !== run) return null; // another login, or none, since: this answer is about the one before
     // Another account than before (connected again as someone else): what's remembered of the channel goes.
     keep({ userId: me.user_id, login: me.name, picture: me.profile_picture || '', ...(me.user_id !== saved.userId && { info: undefined, last: undefined }) });
-    if (my === run) session ??= {};
+    session ??= {};
     await subscribe();
   } catch (err) {
     if (err.code === 'expired') return { error: 'expired', why: '' };
