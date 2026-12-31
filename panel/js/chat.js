@@ -309,9 +309,9 @@ function renderConnWarn() {
 // it stays there until scrolled back down. Moderators' deletions go from it too.
 const LC_KEEP = 500; // messages kept on screen
 const lcRemote = (u) => (u?.startsWith('https://') ? `/remote?u=${encodeURIComponent(u)}` : u); // through Jarchi's proxy setting
-// The badges worth seeing at a glance: the roles, the sub badge with its months, Kick's OG and founder, and Kick's channel
+// The badges worth seeing at a glance: the roles, the sub badge with its months, Kick's OG, founder and BOT, and Kick's channel
 // badge for KICKs sent in the channel (kicks_gifter). Level, event, game and the like stay out.
-const LC_BADGES = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'subscriber', 'founder', 'og', 'kicks_gifter']);
+const LC_BADGES = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'subscriber', 'founder', 'og', 'bot', 'kicks_gifter']);
 let lcStick = true;
 function lcBadges(m) {
   return m.user.badges

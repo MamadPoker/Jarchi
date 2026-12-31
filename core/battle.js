@@ -19,7 +19,7 @@
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
-const { bus } = require('./events');
+const { bus, isTheJarchi } = require('./events');
 const store = require('./store');
 const settings = require('./settings');
 const stats = require('./stats');
@@ -353,7 +353,7 @@ function stopVote() {
 function ballot(m) {
   const x = match(),
     side = BALLOT[m.text?.trim()];
-  if (vote?.status !== 'open' || !x || side === undefined || m.test || m.kind !== 'message' || !m.user?.login) return;
+  if (vote?.status !== 'open' || !x || side === undefined || m.test || m.kind !== 'message' || !m.user?.login || isTheJarchi(m)) return;
   const who = `${m.platform}:${m.user.login.toLowerCase()}`,
     was = vote.voters.get(who);
   if (was === side) return;

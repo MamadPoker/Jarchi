@@ -190,7 +190,16 @@ test('a use: what goes to the bot, the first word after it as the target', async
 test('never: off, Twitch, a test message, a sub line, TheJarchi itself, another channel', async () => {
   fresh();
   const { id } = await save({});
-  for (const m of [{ platform: 'twitch' }, { test: true }, { kind: 'sub' }, { kind: 'event' }, { user: 'TheJarchi' }, { channel: 'other' }, { channel: '' }])
+  for (const m of [
+    { platform: 'twitch' },
+    { test: true },
+    { kind: 'sub' },
+    { kind: 'event' },
+    { user: 'TheJarchi' },
+    { user: '@TheJarchi' },
+    { channel: 'other' },
+    { channel: '' },
+  ])
     assert.deepEqual(await say('!hi', m), [], JSON.stringify(m));
   commands.setOn(id, false);
   assert.deepEqual(await say('!hi'), []);
@@ -490,7 +499,7 @@ test("SECURITY: only a mod or the streamer changes the title or category; a view
     chatMessage({ platform: 'kick', id: ID, channel: 'me', text: '!title Hacked', user: { login: 'moderator', name: 'Moderator', badges: [looks] } }),
   );
   // A mod of another channel, of Twitch, a test message, TheJarchi itself.
-  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }])
+  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }, { user: '@TheJarchi' }])
     assert.deepEqual(await say('!title Hacked', { ...mod, ...m }), [], JSON.stringify(m));
   assert.deepEqual(kick.changed, []);
 
@@ -607,7 +616,7 @@ test('SECURITY: only a mod or the streamer keeps the commands from chat; anyone 
   };
   for (const badges of [[], ['subscriber'], ['founder'], ['og'], ['vip'], ['staff'], ['sub_gifter'], ['Moderator'], ['mod']])
     await nothing({ badges }, badges.join());
-  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }])
+  for (const m of [{ channel: 'other' }, { platform: 'twitch' }, { test: true }, { kind: 'event' }, { user: 'TheJarchi' }, { user: '@TheJarchi' }])
     await nothing({ ...mod, ...m }, JSON.stringify(m));
   assert.equal(commands.setBuiltin('mods', false).mods, false);
   await nothing(mod, 'switched off');

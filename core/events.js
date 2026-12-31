@@ -90,6 +90,9 @@ const CHAT_EVENTS = ['kicks', 'sub', 'resub', 'gift_sub', 'bits', 'raid'];
 const https = (v) => typeof v === 'string' && v.startsWith('https://');
 const badgeImg = (v) => https(v) || /^\/assets\/kick-badges\/[\w-]+\.svg$/.test(v); // remote, or Kick's own icons shipped here
 const count0 = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+// Said by TheJarchi, Jarchi's own chat bot (core/bot.js)? It has two Kick accounts: its own, and the BOT account of
+// Jarchi's Kick app, whose name really starts with "@". Its lines are never a viewer's: no vote, no giveaway, no chat to wait for.
+const isTheJarchi = (m) => m.platform === 'kick' && ['thejarchi', '@thejarchi'].includes(m.user?.login);
 function emitChat(m) {
   const msg = chatMessage(m);
   if (!msg.test && msg.kind !== 'event') count('chat');
@@ -207,6 +210,7 @@ module.exports = {
   emitEvent,
   emitChat,
   chatMessage,
+  isTheJarchi,
   emitChatClear,
   setConnected,
   connectedPlatforms,

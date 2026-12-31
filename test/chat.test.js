@@ -4,12 +4,13 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 process.env.JARCHI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-chat-'));
 process.env.JARCHI_PORT = '3998';
 process.env.JARCHI_PAY_URL = 'http://127.0.0.1:9'; // nothing there: the server's crypto checks reach no real Jarchi Pay
 const { server, io } = require('../server');
-const { bus, chatMessage } = require('../core/events');
+const { bus, chatMessage, isTheJarchi } = require('../core/events');
 const twitch = require('../connectors/twitch-chat');
 const kick = require('../connectors/kick-chat');
 const seventv = require('../core/seventv');
@@ -291,6 +292,53 @@ test('Kick Pusher events -> messages, badges, removals', () => {
       { name: 'Ali', text: '' },
     ],
   );
+});
+
+// As Kick sent it on 2026-12-31: an app's BOT account, its name and slug with an @.
+const BOT_LINE = {
+  id: '01a2c9f2-9231-7365-8c01-1b593467aba7',
+  type: 'reply',
+  content: '📣 Jarchi test 4: a reply',
+  sender: {
+    id: 145824846,
+    slug: '@thejarchi',
+    username: '@TheJarchi',
+    identity: { color: '#E5FFAB', badges: [{ type: 'bot', text: 'Bot', sort_order: 4 }], badges_v2: [] },
+  },
+  metadata: { original_sender: { id: 73529152, username: 'MamadPoker' }, original_message: { content: 'reply test' } },
+};
+
+test("Kick's BOT accounts: the name without its @, the BOT badge in the chats, hidden by name; TheJarchi known by both its accounts", () => {
+  const got = [];
+  const send = (d) => kick.handle('App\\Events\\ChatMessageEvent', d, 'mamadpoker', { subBadges: [] }, { onMessage: (m) => got.push(chatMessage(m)) });
+  send(BOT_LINE);
+  send({ ...BOT_LINE, id: 'k-9', sender: { id: 1, username: 'Bo', slug: 'bo' }, metadata: { original_sender: { username: '@TheJarchi' } } });
+  const [line, answer] = got;
+  assert.deepEqual([line.user.name, line.user.login, line.reply.name], ['TheJarchi', '@thejarchi', 'MamadPoker']);
+  assert.deepEqual(line.user.badges, [{ type: 'other', name: 'bot', img: '/assets/kick-badges/bot.svg', title: 'Bot', months: 0 }]);
+  assert.equal(answer.reply.name, 'TheJarchi');
+
+  assert.equal(isTheJarchi(line), true);
+  assert.equal(isTheJarchi({ platform: 'kick', user: { login: 'thejarchi' } }), true);
+  assert.equal(isTheJarchi({ platform: 'twitch', user: { login: 'thejarchi' } }), false, 'someone else');
+  assert.equal(isTheJarchi(answer), false);
+
+  // The overlay's and the pop-out's own code, as it is: which badges show, and "Bots" / "Hidden users".
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replaceAll('\r\n', '\n');
+  const widget = read('widgets/chat/chat.js');
+  const badges = (src, name) => vm.runInNewContext(`[...${new RegExp(`const ${name} = (new Set\\(\\[[^;]+\\]\\));`).exec(src)[1]}]`);
+  assert.ok(badges(widget, 'IMPORTANT').includes('bot'));
+  assert.ok(badges(read('panel/js/chat.js'), 'LC_BADGES').includes('bot'));
+  const shown = (bots, hidden = [], hideBots = true) =>
+    vm.runInNewContext(`${/^function shown\(m\) \{\n[^]*?\n\}\n/m.exec(widget)[0]}; shown(m)`, {
+      m: line,
+      KEY: 'chat',
+      cfg: { source: 'both', hideBots },
+      f: { bots: new Set(bots), hidden: new Set(hidden) },
+      filtered: () => false,
+    });
+  assert.deepEqual([shown(['botrix']), shown(['thejarchi']), shown(['@thejarchi']), shown(['thejarchi'], [], false)], [true, false, false, true]);
+  assert.deepEqual([shown([], ['thejarchi']), shown([], ['@thejarchi'])], [false, false]);
 });
 
 test("Kick's Pusher key comes from Kick (it changes); anything odd falls back to the built-in one", async () => {

@@ -332,6 +332,8 @@ test('Song Battle screen: chat votes (one each, the last counts), the winners, a
   bus.emit('chat', { platform: 'twitch', kind: 'message', text: '1', user: { login: 'voter_a' } }); // someone else on Twitch
   say('voter_d', '12');
   say('voter_e', '1', { test: true });
+  say('thejarchi', '1'); // Jarchi's own bot, by either account
+  say('@thejarchi', '1');
   assert.deepEqual(match().slice(3), [3, 2]);
   st = battle.closeVote();
   assert.equal(st.battle.vote.status, 'done');

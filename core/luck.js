@@ -5,7 +5,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
 const store = require('./store');
-const { bus } = require('./events');
+const { bus, isTheJarchi } = require('./events');
 const { randInt } = require('./fair');
 
 const FILE = path.join(DATA_DIR, 'luck.json');
@@ -103,9 +103,10 @@ function close() {
   clearTimeout(timer);
   return live.status === 'open' ? setLive({ ...live, status: 'closed', endsAt: null }) : live;
 }
-// A chat message: its sender joins when it starts with the entry word (any case), once, if the giveaway lets them.
+// A chat message: its sender joins when it starts with the entry word (any case), once, if the giveaway lets them. Never
+// TheJarchi: a timed message can start with that word too.
 function entry(m) {
-  if (live.status !== 'open' || m.test || m.kind !== 'message' || !m.user.login) return;
+  if (live.status !== 'open' || m.test || m.kind !== 'message' || !m.user.login || isTheJarchi(m)) return;
   const g = get().gw,
     text = m.text.trim().toLowerCase(),
     word = g.keyword.trim().toLowerCase();

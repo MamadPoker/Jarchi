@@ -162,6 +162,7 @@ test('waits for enough chat messages since its last post: real ones, in its own 
   chat(9, { channel: 'other' });
   chat(9, { platform: 'twitch' });
   chat(9, { user: { login: 'thejarchi', name: 'TheJarchi' } });
+  chat(9, { user: { login: '@thejarchi', name: 'TheJarchi' } }); // its BOT account
   assert.deepEqual(await minutes(20), []);
   chat(1);
   assert.deepEqual(await minutes(1), ['Hello'], 'due already: at once');

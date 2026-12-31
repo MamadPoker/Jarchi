@@ -11,9 +11,9 @@ const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
 const store = require('./store');
-const { bus } = require('./events');
+const { bus, isTheJarchi } = require('./events');
 const bot = require('./bot');
-const { ask, askAgain, fill, infoFor, stuck, roll, SELF, TEXT_MAX } = require('./commands');
+const { ask, askAgain, fill, infoFor, stuck, roll, TEXT_MAX } = require('./commands');
 
 const FILE = path.join(DATA_DIR, 'timers.json');
 const MAX = 20;
@@ -127,7 +127,7 @@ function waitOf(t) {
 
 // Every message of the bot's own channel's chat counts, TheJarchi's not (one timer would wake the next).
 function heard(m) {
-  if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || m.user.login === SELF || !bot.ours(m.channel)) return;
+  if (m.platform !== 'kick' || m.test || m.kind !== 'message' || !m.user?.login || isTheJarchi(m) || !bot.ours(m.channel)) return;
   for (const t of list) if (t.on) waitOf(t).lines++;
 }
 bus.on('chat', heard);

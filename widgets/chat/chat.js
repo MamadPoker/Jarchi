@@ -41,7 +41,20 @@ const BADGE_KEY = { broadcaster: 'badgeBroadcaster', moderator: 'badgeMod', vip:
 // "Badges: Important only": roles and statuses (Twitch's "partner" is its verified check), Kick's sub gifter and its
 // channel badge for KICKs sent in the channel (kicks_gifter), whatever badges the viewer chose to show on Kick. Twitch's
 // gifter tiers, Prime, levels and the like only with "All".
-const IMPORTANT = new Set(['broadcaster', 'moderator', 'vip', 'og', 'founder', 'subscriber', 'verified', 'partner', 'staff', 'sub_gifter', 'kicks_gifter']);
+const IMPORTANT = new Set([
+  'broadcaster',
+  'moderator',
+  'vip',
+  'og',
+  'founder',
+  'subscriber',
+  'verified',
+  'partner',
+  'staff',
+  'bot',
+  'sub_gifter',
+  'kicks_gifter',
+]);
 // "Make names readable": what's behind a see-through chat is the stream, taken as dark (like the text shadow does).
 const STREAM = '#111111';
 // Per style: name colors for "Style colors", and colors that messages take turns with (null = the box color option).
@@ -372,9 +385,10 @@ function shown(m) {
   if (m.only && m.only !== KEY) return false; // the other chat's test message
   if (cfg.source !== 'both' && m.platform !== cfg.source) return false;
   if (m.kind === 'event' && !special(m)) return false; // Kicks or a raid while that line is off (or under its amount)
-  const login = m.user.login;
-  if (cfg.hideBots && f.bots.has(login)) return false;
-  if (f.hidden.has(login) || f.hidden.has(m.user.name.toLowerCase())) return false;
+  const { login } = m.user,
+    name = m.user.name.toLowerCase(); // a Kick BOT account's login has an @ its name doesn't
+  if (cfg.hideBots && (f.bots.has(login) || f.bots.has(name))) return false;
+  if (f.hidden.has(login) || f.hidden.has(name)) return false;
   if (m.kind === 'message') {
     const text = m.text.trim();
     if (cfg.hideCommands && text.startsWith('!')) return false;
@@ -623,7 +637,7 @@ function avatarEl(m) {
 
 // The badges that get a small dark tile ("Badge background", chat.css .tiled): the platforms' own role badges,
 // drawn for dark chats. Subscriber badges (the channel's own pictures) and the rest stay as they are.
-const TILED = new Set(['og', 'moderator', 'vip', 'verified', 'partner', 'founder', 'broadcaster', 'staff', 'sub_gifter', 'sub-gifter']);
+const TILED = new Set(['og', 'moderator', 'vip', 'verified', 'partner', 'founder', 'broadcaster', 'staff', 'bot', 'sub_gifter', 'sub-gifter']);
 // The badges to show. With the OG hat on the badges, the hat takes the OG badge's place (shown even with badges off).
 function badgesEl(m, hat) {
   const show = (b) => cfg.showBadges && cfg[BADGE_KEY[b.type] ?? 'badgeOther'] && (cfg.badgeMode === 'all' || IMPORTANT.has(b.name));

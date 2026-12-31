@@ -198,6 +198,9 @@ async function subMonths(slug, user) {
 }
 
 const login = (n) => String(n ?? '').toLowerCase();
+// Kick names an app's BOT account "@" + the app's name ("@TheJarchi"), and no other account can have an @: chat shows it
+// without. Its login keeps it, as that's another account than the one without.
+const bare = (n) => n?.replace(/^@/, '');
 // A sub or resub alert. Its key is the viewer (one sub a month at most), so the same sub told by the public socket
 // and by Kick's official events (official()) alerts once. None for a viewer a gift just named.
 function subAlert(cb, user, months, message = '', received = Date.now()) {
@@ -248,10 +251,10 @@ function handle(event, raw, channel, info, cb) {
         channel,
         time: Date.parse(d.created_at) || Date.now(),
         text: (d.content ?? '').replace(EMOTE, '$2'),
-        user: { id: s.id, login: s.slug, name: s.username, color: s.identity?.color, badges: kickBadges(s.identity, info.subBadges) },
+        user: { id: s.id, login: s.slug, name: bare(s.username), color: s.identity?.color, badges: kickBadges(s.identity, info.subBadges) },
         parts: kickParts(d.content ?? ''),
         ...(renewed && { event: { type: 'resub', months: renewed } }),
-        ...(to && { reply: { name: to, text: (d.metadata.original_message?.content ?? '').replace(EMOTE, '$2') } }),
+        ...(to && { reply: { name: bare(to), text: (d.metadata.original_message?.content ?? '').replace(EMOTE, '$2') } }),
       });
       if (renewed) sub(s.username, renewed, (d.content ?? '').replace(EMOTE, '$2'));
       return;
