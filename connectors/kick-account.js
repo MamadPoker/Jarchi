@@ -395,6 +395,26 @@ async function say(text) {
   }
 }
 
+// A line from Jarchi's chat bot (core/bot.js) in the channel's chat, as @TheJarchi, the BOT account of Jarchi's Kick app,
+// never as the streamer: Kick puts a "bot" line in this login's own channel, whatever else is asked. replyTo: the id of
+// the chat message it answers. -> { sent, status }. sent: true, false (surely not in chat), or null when nobody knows (no
+// answer in time, an error on Kick's side), so it may be there. status: Kick's HTTP answer, 0 when there's none. Never throws.
+const UNREACHED = ['off', 'expired', 'proxy_down', 'proxy_refused', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'];
+/** @param {string} text @param {string} [replyTo] @returns {Promise<{ sent: boolean | null, status: number }>} */
+async function sayAsBot(text, replyTo) {
+  if (!can('chat:write')) return { sent: false, status: 0 };
+  try {
+    const body = JSON.stringify({ type: 'bot', content: text, ...(replyTo && { reply_to_message_id: replyTo }) });
+    const sent = (await authed(`${API}/chat`, { method: 'POST', body }))?.data?.is_sent;
+    return { sent: typeof sent === 'boolean' ? sent : null, status: 200 };
+  } catch (err) {
+    const relay = err.host === RELAY_HOST, // a new token failed: the line never went
+      status = relay ? 0 : (err.status ?? 0),
+      refused = status >= 400 && status < 500 && status !== 408;
+    return { sent: relay || refused || UNREACHED.includes(err.code ?? err.cause?.code) ? false : null, status };
+  }
+}
+
 // While the channel is offline Kick's API says its title and category are empty, whatever they are (KickDevDocs issue 308),
 // so Jarchi remembers them, each with when it heard: from a change made here, Kick's own event, or an answer that has them.
 /** @param {{ title?: string, game?: string }} heard */
@@ -512,6 +532,7 @@ module.exports = {
   live,
   stream,
   say,
+  sayAsBot,
   can,
   channel,
   lastLive: () => saved.last,

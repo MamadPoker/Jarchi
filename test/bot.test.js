@@ -3,7 +3,8 @@
 // the bot stopped taking = register again; events mapped to the bot's, sent without the alert waiting, dropped when the
 // bot can't be reached; crypto tips; the stream starting and ending (Kick's event, or the checks when it doesn't come); Song Battle's
 // link posted by TheJarchi or else the streamer's own account; Song Request's replies, made safe for the bot; the
-// streamer's own chat commands (core/commands.js has its own tests). And the Bot
+// streamer's own chat commands (core/commands.js has its own tests); the lines the bot hands back, posted with Kick's BOT
+// badge, or given back to it. And the Bot
 // page's own text check (panel/js/bot.js botWhy), run here as it is.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -29,7 +30,7 @@ const SETTINGS = {
 function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } = {}) {
   for (const k of Object.keys(require.cache)) if (!k.includes('node_modules')) delete require.cache[k];
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 9, privacyAccepted: 3, installId: '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b' }));
-  fs.writeFileSync(path.join(dir, 'kick.json'), JSON.stringify({ access: 'acc', refresh: 'ref', expires: Date.now() + 3600e3, userId: 7, login }));
+  fs.writeFileSync(path.join(dir, 'kick.json'), JSON.stringify({ access: 'acc', refresh: 'ref', expires: Date.now() + 24 * 3600e3, userId: 7, login }));
   Object.assign(process.env, { JARCHI_DATA_DIR: dir, JARCHI_SECRET_KEY: key, KICK_RELAY_URL: RELAY, JARCHI_BOT_URL: bot, JARCHI_INSTALLED: installed });
   const kick = require('../connectors/kick-account');
   kick.live = async () => fake.live; // Kick, asked whether the channel is live
@@ -39,8 +40,25 @@ function start({ key = KEY, login = 'MamadPoker', installed = '1', bot = BOT } =
 // The relay hands out tickets, the bot a key for each (the newest one only works) and takes events.
 // down: no answer at all; tunnel: Cloudflare's own page (the tunnel isn't connected); hold: an answer that never comes.
 // live: what Kick says about the stream (null: no answer). skip: the bot takes events but doesn't post them (why).
-// refuse: the bot answers events with 400 bad_text.
-const fake = { tickets: 0, key: null, events: [], down: false, tunnel: false, hold: false, asked: [], live: null, skip: '', refuse: false };
+// refuse: the bot answers events with 400 bad_text. post: the line the bot hands to a Jarchi that can post (e => { text, reply? }).
+// chat: what Kick was asked to post. kick: its answer to that (() => a Response, or it throws). back: the lines given back.
+const fake = {
+  tickets: 0,
+  key: null,
+  events: [],
+  down: false,
+  tunnel: false,
+  hold: false,
+  asked: [],
+  live: null,
+  skip: '',
+  refuse: false,
+  post: null,
+  chat: [],
+  kick: null,
+  back: [],
+  can: [],
+};
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url),
     at = `${init.method ?? 'GET'} ${u.origin}${u.pathname}`,
@@ -51,6 +69,12 @@ globalThis.fetch = async (url, init = {}) => {
     assert.equal(h.authorization, 'Bearer acc');
     assert.equal(h['x-jarchi-install'], '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
     return json({ ticket: `jt1.${++fake.tickets}` });
+  }
+  if (at === `POST ${RELAY}/token`) return json({}, 500); // a new Kick token can't be had now
+  if (at === 'POST https://api.kick.com/public/v1/chat') {
+    assert.equal(h.authorization, 'Bearer acc');
+    fake.chat.push(JSON.parse(init.body));
+    return fake.kick ? fake.kick(json) : json({ data: { is_sent: true, message_id: 'm1' }, message: 'OK' });
   }
   assert.equal(u.origin, BOT);
   if (fake.down) throw new TypeError('fetch failed');
@@ -68,6 +92,13 @@ globalThis.fetch = async (url, init = {}) => {
     return json({ links: text.includes('bad.example') ? [{ link: 'bad.example', status: 'unsafe' }] : [] });
   }
   if (at === `POST ${BOT}/v1/events` && fake.refuse) return json({ error: 'bad_text', why: 'link' }, 400);
+  if (at === `POST ${BOT}/v1/events` && JSON.parse(init.body).type === 'unposted') return (fake.back.push(JSON.parse(init.body).id), json({ ok: true }, 202));
+  if (at === `POST ${BOT}/v1/events` && fake.post) {
+    const e = JSON.parse(init.body);
+    fake.events.push(e);
+    fake.can.push(h['x-jarchi-post'] === 'bot');
+    return json({ ok: true, ...(fake.can.at(-1) && { post: { id: `p${fake.events.length}`, ...fake.post(e) } }) }, 202);
+  }
   if (at === `POST ${BOT}/v1/events`) return (fake.events.push(JSON.parse(init.body)), json({ ok: true, ...(fake.skip && { skipped: fake.skip }) }, 202));
   return json({ error: 'not_found' }, 404);
 };
@@ -422,6 +453,178 @@ test('timed messages: posted as a command nobody asked for, only while the comma
   fake.live = null;
 });
 
+// The lines the bot hands back. fresh(): a Jarchi with TheJarchi on, and its own clock, so no line waits for the one before.
+const CMD = { user: 'Ali', target: null, mode: 'reply', reply_to: 'msg-1' };
+async function fresh(t, post) {
+  const made = start(),
+    clock = { now: Date.now() };
+  await made.bot.setOn(true);
+  Object.assign(fake, { post, kick: null, chat: [], back: [], can: [] });
+  t.mock.method(Date, 'now', () => clock.now);
+  const warned = t.mock.method(console, 'warn', () => {});
+  t.after(() => Object.assign(fake, { post: null, kick: null }));
+  const use = (c) => ((clock.now += 1000), made.bot.command({ ...CMD, ...c }));
+  return { ...made, clock, use, warned };
+}
+
+test("a line the bot hands back: Jarchi posts it as Kick's BOT account, answering its own message, and callers hear only ok", async (t) => {
+  let line = { text: 'Join discord.gg/abc, Ali', reply: true, reply_to: 'someone-else', type: 'user', broadcaster_user_id: 9 };
+  const { bot, events, use, clock } = await fresh(t, () => line);
+  assert.deepEqual(await use({ text: 'Join discord.gg/abc, {user}' }), { ok: true });
+  assert.deepEqual(fake.chat, [{ type: 'bot', content: 'Join discord.gg/abc, Ali', reply_to_message_id: 'msg-1' }], "only the text is the bot's");
+  line = { text: '@Ali hi' };
+  await use({ text: 'hi', mode: 'tag' });
+  assert.deepEqual(fake.chat.at(-1), { type: 'bot', content: '@Ali hi' });
+
+  // An alert's thank-you, the battle's link, and Send a test.
+  line = { text: '📣 Thanks, Bo!' };
+  clock.now += 1000;
+  events.emitEvent({ platform: 'kick', type: 'follow', user: 'Bo' });
+  await until(() => fake.chat.length === 3);
+  assert.deepEqual(fake.chat.at(-1), { type: 'bot', content: '📣 Thanks, Bo!' });
+  line = { text: 'Vote (https://battle.jarchi.app/mamadpoker)!' };
+  clock.now += 1000;
+  assert.equal(await bot.battleLink('mamadpoker'), true);
+  clock.now += 1000;
+  line = { text: 'Thanks for the follow, MamadPoker!' };
+  assert.deepEqual(await bot.test('follow'), { ok: true });
+  assert.equal(fake.chat.length, 5);
+  assert.deepEqual([fake.back, fake.can.every(Boolean)], [[], true]);
+});
+
+test('a line that breaks a rule is never posted: it goes back to the bot, once, and the next one is still posted', async (t) => {
+  let text;
+  const { bot, use, clock } = await fresh(t, () => ({ text }));
+  const bad = [
+    undefined,
+    42,
+    '',
+    ' \u200b ',
+    '/ban Ali',
+    '!sr song',
+    ' /clear',
+    '\u200b/clear',
+    '／ban Ali',
+    'one\ntwo',
+    'one\u2028two',
+    'x'.repeat(501),
+    '😀'.repeat(500) + 'سلام',
+    'ی'.repeat(499) + '😀'.repeat(400),
+    'see evil.example',
+    'see http://a.b',
+    'www.x',
+    'at 1.2.3.4',
+    'my.site.evil.example', // not the same word as the text's own link
+    'evil.example/my.site',
+    'https://battle.jarchi.app/mamadpoker', // only for the battle's own message
+    'evil．example',
+    'ev\u200bil.exa\u200bmple',
+  ];
+  for (const b of bad) {
+    text = b;
+    assert.deepEqual(await use({ text: 'go to my.site' }), { ok: true }, String(b).slice(0, 30));
+  }
+  assert.deepEqual(fake.chat, []);
+  assert.equal(fake.back.length, bad.length);
+  assert.equal(new Set(fake.back).size, bad.length);
+  text = 'Song: https://battle.jarchi.app/other';
+  clock.now += 1000;
+  await bot.battleLink('mamadpoker');
+  assert.deepEqual([fake.chat.length, fake.back.length], [0, bad.length + 1], "another battle's link");
+  text = 'go to my.site.';
+  await use({ text: 'go to my.site.' });
+  assert.deepEqual([fake.chat.length, fake.back.length], [1, bad.length + 1]);
+});
+
+test("Kick doesn't take a line: back to the bot when it surely isn't in chat, never when it may be, and the bot posts for 10 minutes", async (t) => {
+  const net = (code) => () => {
+    throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+  };
+  const late = () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  };
+  const cases = [
+    ['403', (json) => json({ message: 'Forbidden' }, 403), true],
+    ['429', (json) => json({}, 429), true],
+    ['400', (json) => json({}, 400), true],
+    ['not sent', (json) => json({ data: { is_sent: false } }), true],
+    ['no address', net('ENOTFOUND'), true],
+    ['the proxy is off', net('proxy_down'), true],
+    ['too late', late, false],
+    ['cut off', net('ECONNRESET'), false],
+    ['500', (json) => json({}, 500), false],
+    ['408', (json) => json({}, 408), false],
+    ['not JSON', () => new Response('<html>'), false],
+    ['no answer in it', (json) => json({ message: 'OK' }), false],
+  ];
+  const { use, clock, warned } = await fresh(t, () => ({ text: 'secret words' }));
+  for (const [name, kick, back] of cases) {
+    Object.assign(fake, { kick, chat: [], back: [], can: [] });
+    assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true }, name);
+    assert.deepEqual([fake.chat.length, fake.back.length], [1, back ? 1 : 0], name);
+    fake.kick = null;
+    await use({ text: 'hi', mode: 'tag' });
+    clock.now += 9 * 60_000;
+    await use({ text: 'hi', mode: 'tag' });
+    assert.deepEqual([fake.can, fake.chat.length], [[true, false, false], 1], `${name}: the bot posts meanwhile`);
+    clock.now += 60_000;
+    await use({ text: 'hi', mode: 'tag' });
+    assert.equal(fake.chat.length, 2, `${name}: and then Jarchi again`);
+  }
+  assert.equal(warned.mock.callCount(), cases.length);
+  const log = JSON.stringify(warned.mock.calls.map((c) => c.arguments));
+  assert.ok(!/secret|acc|jbk_|Bearer/.test(log), 'neither the line nor a key is logged');
+
+  // A reply to a message that's gone (Kick: 400): back to the bot, which tags the viewer instead, and no pause.
+  fake.post = () => ({ text: 'hi', reply: true });
+  Object.assign(fake, { kick: (json) => json({}, 400), chat: [], back: [], can: [] });
+  await use({ text: 'hi' });
+  await use({ text: 'hi' });
+  assert.deepEqual([fake.can, fake.chat.length, fake.back.length], [[true, true], 2, 2]);
+
+  // The login's token ran out and the relay gives no new one: Kick was never asked, so it goes back.
+  clock.now += 24 * 3600e3;
+  Object.assign(fake, { kick: null, chat: [], back: [] });
+  await use({ text: 'hi' });
+  assert.deepEqual([fake.chat.length, fake.back.length], [0, 1]);
+});
+
+test('lines are posted one a second, 30 a minute; nothing after the switch goes off or another account connects', async (t) => {
+  const { bot, kick, use, clock } = await fresh(t, () => ({ text: 'hi' }));
+  for (let i = 0; i < 31; i++) await use({ text: 'hi', mode: 'tag' });
+  assert.equal(fake.chat.length, 30);
+  assert.deepEqual(fake.back, [], 'one over that is dropped');
+  clock.now += 60_000;
+
+  // Two at once: the second waits for its second (a real timer, while the clock stands still).
+  await use({ text: 'hi', mode: 'tag' });
+  const from = process.hrtime.bigint();
+  await bot.command({ ...CMD, text: 'hi', mode: 'tag' });
+  assert.ok(Number(process.hrtime.bigint() - from) / 1e6 > 900);
+  assert.equal(fake.chat.length, 32);
+
+  // While the bot was answering: the switch went off, or another Kick account connected.
+  const status = kick.status;
+  fake.post = () => ((kick.status = () => ({ ...status(), login: 'Other' })), { text: 'hi' });
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  kick.status = status;
+  fake.post = () => (bot.setOn(false), { text: 'hi' });
+  assert.deepEqual(await use({ text: 'hi', mode: 'tag' }), { ok: true, skipped: 'off' });
+  assert.deepEqual([fake.chat.length, fake.back.length], [32, 0]);
+});
+
+test("the bot posts by itself, as before: a login that may not write in chat, the stream's start, and a line nobody asked for", async (t) => {
+  const { bot, kick, use } = await fresh(t, () => ({ text: 'hi' }));
+  kick.can = () => false;
+  assert.deepEqual(await use({ text: 'hi' }), { ok: true });
+  kick.can = () => true;
+  fake.live = null;
+  kick.events.emit('live', true);
+  await until(() => fake.events.at(-1).type === 'live');
+  assert.deepEqual([fake.can, fake.chat], [[false, false], []]);
+  await bot.setOn(false);
+});
+
 test("a test copy: no bot to reach, so the Bot page says it can't reach TheJarchi, without asking anyone", async () => {
   const { bot } = start({ bot: '' }); // the real bot's address, which a test copy never asks
   const asked = fake.asked.length;
@@ -481,6 +684,11 @@ test("the Bot page's tabs: the status card above them, each part in its own tab,
   }))
     for (const id of ids) assert.ok(pane(tab).includes(`id="${id}"`), `${id} in the ${tab} tab`);
   assert.equal([...page.matchAll(/role="tab" /g)].length, 4);
+  // The notice has both of TheJarchi's accounts: the normal one, and the one with the BOT badge.
+  assert.deepEqual(
+    [...tabs.matchAll(/<code dir="ltr">(\/mod [^<]+)</g)].map((m) => m[1]),
+    ['/mod TheJarchi', '/mod @TheJarchi'],
+  );
 
   // What's on: the thank-yous (the tip only once the bot has it), the Song Battle link and the two that are always on.
   const src = read('panel', 'js', 'bot.js');

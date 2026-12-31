@@ -97,6 +97,16 @@ test('the queue: only while open, the first clip waits in the player, per viewer
   assert.deepEqual(keys(), ['youtube:abcdefghij2', 'youtube:abcdefghij1']);
 });
 
+test("TheJarchi's own links are not clips: its normal account's and its BOT account's, on Kick only", () => {
+  fresh();
+  clipq.setOpen(true);
+  say(yt(1), 'thejarchi', [{ type: 'moderator' }]);
+  say(yt(2), '@thejarchi', [{ type: 'bot' }]);
+  assert.deepEqual(keys(), []);
+  say(yt(3));
+  assert.deepEqual(keys(), ['youtube:abcdefghij3']);
+});
+
 test('Previous and Played: a clip Next took out comes back, the one in the player goes back to the top of Up next', () => {
   fresh();
   say(`${yt(1)} ${yt(2)} ${yt(3)}`);

@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { DATA_DIR } = require('./config');
 const store = require('./store');
-const { bus } = require('./events');
+const { bus, isTheJarchi } = require('./events');
 const kick = require('../connectors/kick-chat');
 const twitchAccount = require('../connectors/twitch-account');
 
@@ -272,7 +272,7 @@ function command(m, text) {
   else if (cmd === '!clipq' && arg === 'close' && s.commands.close && open) setOpen(false);
 }
 function heard(m) {
-  if (m.test || m.kind !== 'message' || !m.user?.login) return;
+  if (m.test || m.kind !== 'message' || !m.user?.login || isTheJarchi(m)) return; // the bot's own links aren't a viewer's clips
   const text = m.text.trim();
   if (text.startsWith('!')) command(m, text);
   else if (open) take(m);

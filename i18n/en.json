@@ -126,6 +126,7 @@
     "botTestSent": "Sent. Watch your Kick chat.",
     "botTestSkipped": "Not sent this time. Try again in a moment.",
     "botModText": "Type this in your Kick chat once, so TheJarchi can post even in followers-only, subscribers-only or slow mode:",
+    "botModBadge": "Optional, but recommended: do the same for @TheJarchi, Kick's BOT account that posts most of TheJarchi's messages:",
     "botModDone": "I did it",
     "botThanks": "Thank-yous",
     "botThanksHint": "TheJarchi thanks your viewers in your Kick chat. Each message has its own switch.",

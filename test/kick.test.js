@@ -213,6 +213,11 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await assert.rejects(account.say('again'), { code: 'scope' });
   noChat = false;
 
+  // The chat bot's line: only ever type "bot", with no channel named. This login may not write in chat: Kick isn't asked.
+  const lines = calls.length;
+  assert.deepEqual(await account.sayAsBot('Thanks!'), { sent: false, status: 0 });
+  assert.equal(calls.length, lines);
+
   // The title and category: a login without the permission never asks Kick, and the panel hears it's old.
   const asked = calls.length;
   assert.equal(account.status().old, true);
@@ -236,6 +241,7 @@ test('Kick account: login through the relay, follows subscribed, follow alerts, 
   await account.callback({ error: 'access_denied', state: again });
   assert.deepEqual([account.status().state, account.status().error], ['off', 'denied']);
   await assert.rejects(account.say('hi'), { code: 'off' }); // not connected
+  assert.deepEqual(await account.sayAsBot('hi'), { sent: false, status: 0 });
 
   // Canceled while Kick's page is open: coming back later changes nothing.
   const late = new URL((await account.login()).uri).searchParams.get('state');
