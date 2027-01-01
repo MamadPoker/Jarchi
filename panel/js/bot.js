@@ -14,7 +14,8 @@ let botLines = []; // TheJarchi's lines in the chat Jarchi reads, the newest las
 const BOT_LINES = 3;
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
 const BOT_ALWAYS = ['sr', 'live']; // posted whenever TheJarchi is on, with the bot's own text
-const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25, currency: 'USDT' }; // what the page shows
+// What the page shows. No sample name is a channel on Kick (ViewerName, FriendName in js/commands.js, StreamerName in js/shoutouts.js).
+const BOT_SAMPLE = { user: 'ViewerName', months: 6, count: 5, amount: 100, viewers: 25, currency: 'USDT' };
 // What the bot checks a text with. The battle link is left out: the bot checks the text around it, the link being its own.
 const BOT_CHECK = { user: 'someone', name: 'someone', months: 12, count: 5, amount: 100, viewers: 20, currency: 'USDT', link: '' };
 const BOT_LINK = /https?:|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\d+\.\d+\.\d+\.\d+/iu;
@@ -153,7 +154,7 @@ function botDrawer(icon, title, fields, preview, other, save) {
 const botClose = (save) => save.isConnected && $('#botDrawer').close();
 
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
-// An insert button's word: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
+// What a message's {word} stands for: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
 const botPhText = (type, name) => (type.startsWith('tip') && S.panel.botPh[`tip_${name}`]) || S.panel.botPh[name];
 const botName = (type) => S.panel.botName[type] ?? S.panel.botWhen[type];
 // The Tip card's NEW tag stays while the panel is open, after the Bot page first shows it (settings.seenNew).
@@ -290,10 +291,10 @@ function botEditor(type) {
     put: (text, save) => botSave({ texts: { [type]: text } }, save),
   });
 }
-// A message's drawer: the text box, what's wrong with it, and insert buttons for the words it may use (words: { <name>: what
-// its button says }; hint: a line under them); Default puts the standard text back. line(text): it as it reads in chat;
-// put(text, save): keeps it, null for the standard one.
-function botTextEditor({ icon, title, label, text, standard, max, words, hint = '', line, put }) {
+// A message's drawer: the text box, what's wrong with it, and an insert button for each {word} it may use, with a line under
+// them saying what each one is (words: { <name>: what it stands for }); Default puts the standard text back. line(text): it
+// as it reads in chat; put(text, save): keeps it, null for the standard one.
+function botTextEditor({ icon, title, label, text, standard, max, words, line, put }) {
   const names = Object.keys(words),
     preview = el('div'),
     why = el('small', { className: 'bot-why', role: 'alert' }),
@@ -311,8 +312,10 @@ function botTextEditor({ icon, title, label, text, standard, max, words, hint = 
   const box = el('textarea', { className: 'bot-text', rows: 3, dir: 'auto', value: text, ariaLabel: label, oninput: check });
   const insert = (name) =>
     el('button', {
-      className: 'ghost bot-ins',
-      textContent: `+ ${words[name]}`,
+      className: 'bot-ins',
+      dir: 'ltr',
+      textContent: `{${name}}`,
+      title: words[name],
       onclick: () => {
         box.setRangeText(`{${name}}`, box.selectionStart, box.selectionEnd, 'end');
         box.focus();
@@ -329,7 +332,7 @@ function botTextEditor({ icon, title, label, text, standard, max, words, hint = 
     [
       el('div', {}, el('span', { className: 'lk-l', textContent: label }), box, el('div', { className: 'bot-check' }, why, count)),
       el('div', { className: 'bot-ins-row' }, el('span', { className: 'lk-mini', textContent: S.panel.botInsert }), ...names.map(insert)),
-      hint ? el('p', { className: 'lk-sub timer-hint', textContent: hint }) : '',
+      el('p', { className: 'lk-sub timer-hint', textContent: isolate(names.map((name) => `{${name}} = ${words[name]}`).join(FA ? '، ' : ', ')) }),
     ],
     preview,
     el('button', { className: 'ghost bot-other', textContent: S.panel.botDefault, onclick: reset }),

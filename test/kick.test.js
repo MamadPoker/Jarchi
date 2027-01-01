@@ -22,6 +22,8 @@ let issued = 0,
   scope = 'user:read events:subscribe',
   offline = false, // Kick's API says an offline channel's title and category are empty
   noChat = false, // a login from before chat:write was asked for
+  channels = [], // channels by name: { broadcaster_user_id, slug }, and their users' pictures
+  pictures = {},
   usersWait = null; // Kick's answer to whose login it is, held until this is done, and then about another account
 const subs = [];
 globalThis.fetch = async (url, init = {}) => {
@@ -52,7 +54,8 @@ globalThis.fetch = async (url, init = {}) => {
         await wait;
         return json(200, { data: [{ user_id: 41, name: 'before' }] });
       }
-      if (u.searchParams.has('id')) return json(200, { data: u.searchParams.getAll('id').map((id) => ({ user_id: Number(id), name: `v${id}` })) });
+      if (u.searchParams.has('id'))
+        return json(200, { data: u.searchParams.getAll('id').map((id) => ({ user_id: Number(id), name: `v${id}`, profile_picture: pictures[id] })) });
       return json(200, {
         data: [{ user_id: 42, name: 'mamad', email: '', profile_picture: 'https://files.kick.com/images/user/42/profile_image/mamad.webp' }],
         message: 'OK',
@@ -67,6 +70,7 @@ globalThis.fetch = async (url, init = {}) => {
     case 'POST api.kick.com/public/v1/chat':
       return noChat ? json(403, { message: 'Forbidden' }) : json(200, { data: { is_sent: true, message_id: 'm1' }, message: 'OK' });
     case 'GET api.kick.com/public/v1/channels':
+      if (u.searchParams.has('slug')) return json(200, { data: channels.filter((c) => u.searchParams.getAll('slug').includes(c.slug)) });
       return json(200, {
         data: [
           {
@@ -423,6 +427,37 @@ test('Kick account: channel points, only for a login that may', async () => {
   assert.deepEqual(await account.settle(['r1', 'r2'], false), ['r2']);
   await assert.rejects(account.addReward({ title: 'x', cost: 1 }), { status: 400, said: 'Maximum rewards reached' });
   assert.equal(calls.at(-1).body.should_redemptions_skip_request_queue, false, 'so a missed one can be refunded');
+  await account.disconnect();
+});
+
+test("Kick account: channels' profile pictures by name, only at Kick's own address, never the login's own", async () => {
+  await assert.rejects(account.pictures(['rko']), { code: 'off' });
+  const page = new URL((await account.login()).uri);
+  challenge = page.searchParams.get('challenge');
+  await account.callback({ code: 'C', state: page.searchParams.get('state') });
+  channels = ['rko', 'some-name', 'plain', 'odd', 'odder'].map((slug, i) => ({ broadcaster_user_id: 101 + i, slug }));
+  pictures = {
+    101: 'https://files.kick.com/images/user/101/a-fullsize.webp',
+    102: 'https://files.kick.com/images/user/102/b.webp',
+    103: 'https://kick.com/img/default-profile-pictures/default2.jpeg',
+    104: 'https://files.kick.com.evil.example/x.webp',
+    105: 'http://files.kick.com/x.webp',
+  };
+  calls.length = 0;
+  assert.deepEqual(
+    [...(await account.pictures(['rko', 'some-name', 'plain', 'odd', 'odder', 'gone']))],
+    [
+      ['rko', pictures[101]],
+      ['some-name', pictures[102]],
+    ],
+  );
+  assert.deepEqual(
+    calls.map((c) => c.path + c.query),
+    ['/public/v1/channels?slug=rko&slug=some-name&slug=plain&slug=odd&slug=odder&slug=gone', '/public/v1/users?id=101&id=102&id=103&id=104&id=105'],
+  );
+  calls.length = 0;
+  assert.equal((await account.pictures(['gone'])).size, 0);
+  assert.equal(calls.length, 1, 'without an id, /users is the login itself');
   await account.disconnect();
 });
 
