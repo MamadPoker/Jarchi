@@ -1,6 +1,7 @@
 // The Bot page's Shoutouts (panel/js/shoutouts.js), Kick only: TheJarchi tells the streamer's Kick chat to go follow another
-// Kick channel, with the streamer's own text. "!so <name>" from the streamer or a mod posts one; and the channels in the
-// streamer's list get one by themselves, when they chat (after their message number nth) or raid, at most once per stream.
+// Kick channel, with the streamer's own text. "!so <name>" from the streamer or a mod posts one. Others
+// come by themselves, at most once per stream for each channel: to the ones in the streamer's list when they chat (after
+// their message number nth), and to anyone who raids.
 // Jarchi keeps the settings and the list (data/shoutouts.json) and decides when; to the bot one is a command's answer
 // (core/bot.js shoutout), so it has the commands' checks and allowance, and Kick's BOT badge.
 // The text has no {game}: Kick's official API gives the category of a channel that's live, and an empty one otherwise.
@@ -230,11 +231,13 @@ async function heard(m) {
 }
 bus.on('chat', heard);
 
-// A raid. The chat shown in Jarchi can be another channel's, and its raids with it: no shoutout for those.
+// A raid, from anyone: a raider who isn't in the list has their name checked like a !so's. The chat shown in Jarchi can be
+// another channel's, and its raids with it: no shoutout for those.
 async function raided(ev) {
-  if (ev.platform !== 'kick' || ev.type !== 'raid' || ev.test || !st.raid || !bot.ours(settings.get().chat.kickChannel)) return;
-  const name = inList(ev.user);
-  if (name && live() && due(slug(name))) await post(name);
+  const may = (name) => st.raid && bot.ours(settings.get().chat.kickChannel) && live() && due(slug(name));
+  if (ev.platform !== 'kick' || ev.type !== 'raid' || ev.test || !NAME.test(ev.user) || !may(ev.user)) return;
+  const name = inList(ev.user) ?? (await find(ev.user).catch(() => null));
+  if (name && may(name)) await post(name); // again: all of it can have changed while Kick was asked
 }
 bus.on('event', raided);
 

@@ -261,9 +261,9 @@ test('a raid: right away, real ones only, of this channel, while live', async (t
   newStream(t);
   assert.deepEqual(await raid('Rko', { test: true }), []);
   assert.deepEqual(await raid('Rko', { platform: 'twitch' }), []);
-  assert.deepEqual(await raid('Dralder'), []);
   await so.save({ raid: false });
   assert.deepEqual(await raid('Rko'), []);
+  assert.deepEqual(await raid('Dralder'), []);
   await so.save({ raid: true });
   require('../core/settings').update({ chat: { kickChannel: 'other' } });
   assert.deepEqual(await raid('Rko'), [], "another channel's chat is shown");
@@ -271,6 +271,7 @@ test('a raid: right away, real ones only, of this channel, while live', async (t
   for (const live of [false, null]) {
     fake.live = live;
     assert.deepEqual(await raid('Rko'), []);
+    assert.deepEqual(await raid('Dralder'), []);
   }
   fake.live = true;
   fake.last = { start: Date.now() - 24 * HOUR, end: Date.now() - 20 * HOUR };
@@ -282,6 +283,50 @@ test('a raid: right away, real ones only, of this channel, while live', async (t
   ];
   await Promise.all(both);
   assert.equal(fake.sent.length, 1, 'two at once give one');
+  assert.deepEqual(fake.asked, [], "Kick isn't asked about one in the list, or for a raid that gives none");
+});
+
+test("a raid from someone who isn't in the list: a shoutout too, once per stream, their name checked like a !so's", async (t) => {
+  newStream(t);
+  for (const user of ['', 'two words', '../rko', 'سارا', 'x'.repeat(26)]) assert.deepEqual(await raid(user), [], user);
+  assert.deepEqual(fake.asked, []);
+  for (const user of ['nobody', 'banned']) assert.deepEqual(await raid(user), [], user);
+  fake.down = true;
+  assert.deepEqual(await raid('dralder'), [], 'Kick did not say');
+  fake.down = false;
+  const raids = () => so.raided({ platform: 'kick', type: 'raid', user: 'dralder', test: false });
+  fake.sent.length = 0;
+  let asking = raids();
+  await so.save({ raid: false });
+  await asking;
+  await so.save({ raid: true });
+  asking = raids();
+  fake.live = false;
+  await asking;
+  fake.live = true;
+  assert.deepEqual(fake.sent, [], 'switched off, or the stream ended, while Kick was asked');
+  await Promise.all([raids(), raids()]);
+  assert.deepEqual(
+    fake.sent,
+    [{ text: 'Go show some love to @{target}! https://kick.com/dralder', user: 'Me', target: 'Dralder', mode: 'plain', reply_to: null }],
+    'two at once give one',
+  );
+  assert.equal(of('Dralder'), undefined, 'the list stays as it is');
+  ({ so, commands, events } = start());
+  assert.deepEqual(await raid('Dralder'), [], 'Jarchi was opened again');
+  t.mock.timers.tick(30_000);
+  assert.equal((await say('!so dralder', 'Ali', 'moderator')).length, 1, 'a mod still can');
+
+  const next = () => {
+    t.mock.timers.tick(HOUR);
+    fake.last = { start: Date.now() };
+  };
+  next();
+  assert.equal((await say('!so dralder', 'Ali', 'moderator')).length, 1);
+  assert.deepEqual(await raid('Dralder'), [], "a mod's counts");
+  for (let i = 0; i < 3; i++) assert.deepEqual(await say('hi', 'Some_One'), [], 'chatting is for the list only');
+  next();
+  assert.equal((await raid('Dralder')).length, 1, 'the next stream');
 });
 
 test("two on their way at once: one that fails takes nothing back from the one that's posted", async (t) => {
