@@ -84,7 +84,7 @@ function newStream(t) {
 
 test('the settings: kept, what they can be, and a text the bot sees first', async () => {
   const { def, ...st } = so.state();
-  assert.deepEqual(st, { on: true, text: null, chat: true, raid: true, nth: 2, textMax: 200, max: 50, list: [] });
+  assert.deepEqual(st, { on: true, text: null, chat: true, raid: false, nth: 2, textMax: 200, max: 50, list: [] });
   await so.save({ on: false, nth: 5, text: ' Go follow\n@{name}:  {link} ' });
   assert.equal(fake.asked.at(-1), 'Go follow @{target}: https://kick.com/someone', 'the bot checks it as it is posted');
   assert.equal(JSON.parse(fs.readFileSync(path.join(DIR, 'shoutouts.json'), 'utf8')).text, 'Go follow @{name}: {link}');
@@ -101,14 +101,14 @@ test('the settings: kept, what they can be, and a text the bot sees first', asyn
   await assert.rejects(so.save({ on: true, text: 'a bad word, {name}' }), { field: 'blocked_word' });
   assert.deepEqual([so.state().on, so.state().text], [false, 'Go follow @{name}: {link}'], 'nothing of it is kept');
   fake.links = [];
-  await so.save({ on: true, nth: 2, text: def });
+  await so.save({ on: true, raid: true, nth: 2, text: def });
   assert.equal(so.state().text, null, 'the default is not kept as a text');
 
   // One kept without {name}, from before it was a must: the default.
   const file = path.join(DIR, 'shoutouts.json');
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), text: 'Go show some love to! {link}' }));
   ({ so, commands, events } = start());
-  assert.deepEqual([so.state().text, so.state().nth], [null, 2]);
+  assert.deepEqual([so.state().text, so.state().nth, so.state().raid], [null, 2, true], 'the raid switch, off at first, stays on once it is');
 });
 
 test('the list: only Kick channels that exist, as Kick writes them, once each, 50 at most', async () => {

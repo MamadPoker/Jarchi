@@ -37,7 +37,7 @@ const st = {
   /** @type {string | null} */
   text: named(saved.text ?? '') ? saved.text : null,
   chat: saved.chat !== false,
-  raid: saved.raid !== false,
+  raid: saved.raid === true, // off at first: it's for anyone, and the raid's thank-you may already be on
   nth: NTH.includes(saved.nth) ? saved.nth : 2,
   /** @type {string[]} */
   list: Array.isArray(saved.list) ? saved.list : [],
