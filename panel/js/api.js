@@ -23,9 +23,10 @@ async function api(method, url, body, headers = {}) {
 }
 
 let toastTimer;
+const toastBox = $('#toast'); // kept: a dialog made anew (replaceChildren) while the toast is in it takes it off the page
 // undoable: "Saved" with an Undo link after it (a little longer, to reach it). ms: how long, for a longer sentence.
 function toast(msg, isError, undoable, ms = undoable ? 4000 : 2000) {
-  const t = $('#toast');
+  const t = toastBox;
   ($('dialog[open]') ?? document.body).append(t); // over an open dialog's backdrop, not under it
   t.textContent = msg;
   if (undoable) t.append(' · ', el('button', { className: 'link', textContent: S.panel.undo, onclick: () => undoRedo('undo') }));

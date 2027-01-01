@@ -1,10 +1,11 @@
 // ---------- Chat commands (the Bot page; core/commands.js keeps them and finds them in chat) ----------
-// The streamer's own commands, newest first: the name, what TheJarchi says, who can use it, how it answers and the wait,
-// with a switch and Edit; "+ New command" and Edit open the editor (#cmdDialog). Shown also while the bot can't be
-// reached: they're kept here. A text is checked when it's saved: by the bot, its links by Google. While the switch on top is
-// on, mods keep the list from chat too (!addcom, !editcom, !delcom): each row says who made or last changed it.
-let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why, by }]
-let botCmdsNew = null; // the NEW tag stays while the panel is open, after the Bot page first shows the list (like the Tip row's)
+// The streamer's own commands, newest first, a card each: the name, what TheJarchi says, how it answers, who can use it, the
+// wait, how many times it was used and who made it, with a switch and Edit; "+ New command" and Edit open the editor in the side
+// drawer (js/bot.js botDrawer). Shown also while the bot can't be reached: they're kept here. A text is checked when it's saved:
+// by the bot, its links by Google. While the switch on top is on, mods keep the list from chat too (!addcom, !editcom,
+// !delcom): each card says who made or last changed it. Under them Jarchi's own commands, small cards with only a switch.
+let botCmds = null; // core/commands.js list: [{ id, name, text, mode, who, wait, on, check, why, count, by }]
+let botCmdsNew = null; // the NEW tag stays while the panel is open, after the Bot page first shows the list (like the Tip card's)
 let botBuiltins = null; // Jarchi's own commands' switches: { uptime, title, game, lastlive }, and mods: the one for mods from chat
 let cmdModsNew = null; // that switch's NEW tag stays while the panel is open, after the tab first shows it
 const CMD_MODES = ['reply', 'tag', 'plain'];
@@ -54,25 +55,15 @@ function renderBuiltins() {
   $('#cmdModsHint').textContent = S.panel[mods ? 'botCmdModsOn' : 'botCmdModsOff'];
   cmdModsSeen();
   $('#cmdBuiltins').replaceChildren(
-    ...Object.entries(own).map(([name, on]) => {
-      const sw = el('input', {
-        type: 'checkbox',
-        checked: on,
-        ariaLabel: `!${name}`,
-        onchange: () => setBuiltin(name, sw.checked),
-      });
-      return el(
-        'li',
-        { className: `bot-row cmd-row cmd-own${on ? '' : ' off'}` },
-        el(
-          'div',
-          { className: 'cmd-mid' },
-          el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${name}` }),
-          el('p', { className: 'cmd-text', textContent: S.panel.botCmdOwnIs[name] }),
-        ),
-        el('label', { className: 'switch' }, sw, el('span')),
-      );
-    }),
+    ...Object.entries(own).map(([name, on]) =>
+      botCard(
+        on,
+        svgIn('bot-tag-ic bot-always', botSvg('lock')),
+        el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${name}` }),
+        botSwitch(`!${name}`, on, (to) => setBuiltin(name, to)),
+        el('p', { className: 'bot-says', textContent: S.panel.botCmdOwnIs[name] }),
+      ),
+    ),
   );
 }
 // The switch's NEW tag: seen once the Commands tab is open.
@@ -102,18 +93,21 @@ const cmdUnsafe = () => [
 function renderCommands() {
   if (!botCmds) return;
   $('#cmdEmpty').hidden = botCmds.length > 0;
-  tabCount($('#cmdCount'), botCmds.length);
-  $('#cmdList').replaceChildren(...botCmds.map(cmdRow));
+  tabCount($('#cmdCount'), botCmds.length === 1 ? S.panel.botCmdsOne : tpl(S.panel.botCmdsN, { n: fd(botCmds.length) }));
+  $('#cmdList').replaceChildren(
+    ...botCmds.map(cmdCard),
+    botNew(S.panel.botCmdNew, () => cmdEditor()),
+  );
   if (view !== 'bot') return;
   botCmdsNew ??= !settings.seenNew.includes('botcmd');
   $('#cmdNew').hidden = !botCmdsNew;
   seen('botcmd');
 }
-// One added or changed from chat (its list came just before): its row lights up for a moment, if it's in sight.
+// One added or changed from chat (its list came just before): its card lights up for a moment, if it's in sight.
 function cmdFromChat(id) {
-  const row = $('#cmdList').children[(botCmds ?? []).findIndex((c) => c.id === id)],
+  const card = $('#cmdList').children[(botCmds ?? []).findIndex((c) => c.id === id)],
     lit = { borderColor: 'var(--gold)', boxShadow: '0 0 0 3px var(--gold-line)' };
-  row?.animate(
+  card?.animate(
     [
       { ...lit, offset: 0 },
       { ...lit, offset: 0.6 },
@@ -121,45 +115,41 @@ function cmdFromChat(id) {
     2500,
   );
 }
-function cmdRow(c) {
-  const sw = el('input', {
-    type: 'checkbox',
-    checked: c.on,
-    ariaLabel: `!${c.name}`,
-    onchange: () =>
-      api('POST', `/api/bot/commands/${c.id}/on`, { on: sw.checked }).then(gotCommands, (err) => {
-        toast(err.message, true);
-        renderCommands();
-      }),
-  });
-  const chip = (textContent, by = '') => el('span', { className: `cmd-chip${by}`, textContent });
-  return el(
-    'li',
-    { className: `bot-row cmd-row${c.on ? '' : ' off'}` },
+function cmdCard(c) {
+  const P = S.panel;
+  const save = (on) =>
+    api('POST', `/api/bot/commands/${c.id}/on`, { on }).then(gotCommands, (err) => {
+      toast(err.message, true);
+      renderCommands();
+    });
+  return botCard(
+    c.on,
+    botIcon(botSvg('cmd'), 'gold'),
+    el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${c.name}` }),
+    botSwitch(`!${c.name}`, c.on, save),
+    Object.assign(botLine(cmdSaid(c), cmdSample()), { title: isolate(c.text) }), // the whole text, as it was typed
+    c.check === 'unsafe' ? el('p', { className: 'bot-why' }, ...cmdUnsafe()) : '',
+    c.check === 'bad_text' ? el('p', { className: 'bot-why', textContent: cmdWhyText(c.why) }) : '',
     el(
       'div',
-      { className: 'cmd-mid' },
-      el('b', { className: 'cmd-name', dir: 'ltr', textContent: `!${c.name}` }),
-      el('p', { className: 'cmd-text', dir: 'auto', title: isolate(c.text) }, ...bdi(c.text)),
+      { className: 'bot-card-foot' },
       el(
         'div',
-        { className: 'cmd-chips' },
-        chip(S.panel.botCmdWhoIs[c.who]),
-        chip(S.panel.botCmdModeIs[c.mode]),
-        chip(c.wait ? S.panel.botCmdWaitIs[c.wait] : S.panel.botCmdNoWait),
-        c.by ? chip(tpl(S.panel.botCmdBy, { name: c.by }), ' by') : chip(S.panel.botCmdByYou),
+        { className: 'bot-tags' },
+        botTag(P.botCmdModeIs[c.mode], 'reply'),
+        botTag(P.botCmdWhoIs[c.who], 'users'),
+        botTag(c.wait ? P.botCmdWaitIs[c.wait] : P.botCmdNoWait, 'wait'),
+        botTag(tpl(P.botCmdUsed, { n: fd(c.count ?? 0) })),
+        c.by ? botTag(tpl(P.botCmdBy, { name: c.by }), '', 'by') : botTag(P.botCmdByYou),
       ),
-      c.check === 'unsafe' ? el('p', { className: 'bot-why' }, ...cmdUnsafe()) : '',
-      c.check === 'bad_text' ? el('p', { className: 'bot-why', textContent: cmdWhyText(c.why) }) : '',
+      botEdit(`!${c.name}`, () => cmdEditor(c)),
     ),
-    el('button', { className: 'ghost', textContent: S.panel.botEdit, ariaLabel: `${S.panel.botEdit} !${c.name}`, onclick: () => cmdEditor(c) }),
-    el('label', { className: 'switch' }, sw, el('span')),
   );
 }
 
 // A text with its variables filled in the way core/commands.js fill() does (the same rules), for the preview: the words
-// after the command are the sample target's; {user}, {target} and {channel} stay for botLine.
-const cmdFill = (text) =>
+// after the command are the sample target's (word; a timed message has none); {user}, {target} and {channel} stay for botLine.
+const cmdFill = (text, word = '{target}') =>
   text.replace(CMD_VAR, (typed, a, b) => {
     const s = (a ?? b).trim(),
       name = s.toLowerCase(),
@@ -174,7 +164,7 @@ const cmdFill = (text) =>
         items = (quoted.length ? quoted : m[1].split(',')).map((x) => x.trim()).filter(Boolean);
       return items.length ? items[randInt(items.length)] : typed;
     }
-    if (/^1:?$/.test(d) || name === 'query') return '{target}';
+    if (/^1:?$/.test(d) || name === 'query') return word;
     if (/^[2-9]:?$/.test(d)) return '';
     if (name === 'count') return '42';
     if (Object.hasOwn(CMD_INFO, name)) return CMD_INFO[name];
@@ -183,21 +173,21 @@ const cmdFill = (text) =>
 const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdChannel });
 
 // The answer as it will read in chat, the way the bot puts it together (its thanks.js command()): a reply to the viewer's
-// message, their @name in front unless {user} is in the text already, or just the text.
-function cmdPreview({ name, text, mode }) {
-  const user = BOT_SAMPLE.user,
-    filled = cmdFill(text),
-    said = mode === 'tag' && !filled.includes('{user}') ? `@{user} ${filled}` : filled;
-  return [
-    mode === 'reply' ? el('p', { className: 'cmd-reply', dir: 'ltr' }, `${user}: `, el('bdi', { textContent: `!${name || S.panel.botCmdSample}` })) : '',
-    botLine(said || ' ', cmdSample()),
-  ];
+// message (cmdPreview shows that one too), their @name in front unless {user} is in the text already, or just the text.
+function cmdSaid({ text, mode }) {
+  const filled = cmdFill(text);
+  return mode === 'tag' && !filled.includes('{user}') ? `@{user} ${filled}` : filled;
 }
+const cmdPreview = (cmd) => [
+  cmd.mode === 'reply'
+    ? el('p', { className: 'cmd-reply', dir: 'ltr' }, `${BOT_SAMPLE.user}: `, el('bdi', { textContent: `!${cmd.name || S.panel.botCmdSample}` }))
+    : '',
+  botLine(cmdSaid(cmd) || ' ', cmdSample()),
+];
 
 // The editor, made anew each time it opens: a command (Edit) or none (a new one).
 function cmdEditor(c) {
-  const d = $('#cmdDialog'),
-    cmd = c ? { ...c } : { name: '', text: '', mode: 'reply', who: 'everyone', wait: 30 };
+  const cmd = c ? { ...c } : { name: '', text: '', mode: 'reply', who: 'everyone', wait: 30 };
   const nameErr = el('small', { className: 'bot-why', role: 'alert' }),
     textErr = el('small', { className: 'bot-why', role: 'alert' }),
     count = el('small', { className: 'bot-count' }),
@@ -292,7 +282,7 @@ function cmdEditor(c) {
     save.disabled = true;
     try {
       const r = await api(c ? 'PUT' : 'POST', `/api/bot/commands${c ? `/${c.id}` : ''}`, { name: cmd.name, text: cmd.text, mode, who, wait });
-      d.close();
+      botClose(save);
       gotCommands(r.commands);
       const later = r.saved.check === 'unknown' && BOT_LINK.test(r.saved.text);
       toast(later ? S.panel.botCmdLater : S.panel.saved, false, false, later ? 5000 : 2000);
@@ -307,35 +297,32 @@ function cmdEditor(c) {
   const del = el('button', { className: 'danger', textContent: S.panel.botCmdDelete });
   twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/commands/${c.id}`).then(
-      (list) => (d.close(), gotCommands(list)),
+      (list) => (botClose(save), gotCommands(list)),
       (err) => toast(err.message, true),
     ),
   );
-  d.replaceChildren(
-    el('h2', { id: 'cmdTitle', textContent: S.panel[c ? 'botCmdEdit' : 'botCmdNew'] }),
-    el('div', {}, el('span', { className: 'lk-l', textContent: S.panel.botCmdName }), name, nameErr),
-    el(
-      'div',
-      { className: 'bot-editor' },
-      el('span', { className: 'lk-l', textContent: S.panel.botCmdText }),
-      text,
-      el('div', { className: 'bot-check' }, textErr, count),
-      vars,
-    ),
-    choice('mode', S.panel.botCmdHow, CMD_MODES, S.panel.botCmdMode),
-    el('div', {}, el('span', { className: 'lk-l', textContent: S.panel.botPreview }), preview),
-    choice('who', S.panel.botCmdWho, CMD_WHO, S.panel.botCmdWhoIs),
-    choice('wait', S.panel.botCmdWait, CMD_WAITS, S.panel.botCmdWaitIs),
-    el(
-      'div',
-      { className: 'profile-actions' },
-      c ? del : '',
-      el('button', { className: 'ghost', textContent: S.panel.botCancel, onclick: () => d.close() }),
-      save,
-    ),
+  botDrawer(
+    botIcon(botSvg('cmd'), 'gold'),
+    c ? `!${c.name}` : S.panel.botCmdNew,
+    [
+      el('div', {}, el('span', { className: 'lk-l', textContent: S.panel.botCmdName }), name, nameErr),
+      el(
+        'div',
+        { className: 'bot-editor' },
+        el('span', { className: 'lk-l', textContent: S.panel.botCmdText }),
+        text,
+        el('div', { className: 'bot-check' }, textErr, count),
+        vars,
+      ),
+      choice('mode', S.panel.botCmdHow, CMD_MODES, S.panel.botCmdMode),
+      choice('who', S.panel.botCmdWho, CMD_WHO, S.panel.botCmdWhoIs),
+      choice('wait', S.panel.botCmdWait, CMD_WAITS, S.panel.botCmdWaitIs),
+    ],
+    preview,
+    c ? del : '',
+    save,
   );
   draw();
-  if (!d.open) d.showModal();
   (c ? text : name).focus();
 }
 

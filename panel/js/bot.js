@@ -1,16 +1,17 @@
 // ---------- Bot (core/bot.js talks to TheJarchi, bot.jarchi.app) ----------
 // "Connecting to TheJarchi…" until Jarchi answers (it waits on the bot, up to its timeout; a test copy has no bot, so
 // "Can't reach TheJarchi" at once). Then: TheJarchi on / off (Jarchi sends it this channel's Kick events only while on)
-// and Send a test; the /mod notice until "I did it"; the thank-you messages and, under Jarchi features, the Song Battle
-// link, each with its own switch and its message as it will read in chat, sample names filled in. A crypto tip has one
-// switch and two messages: with the donor's name, and without (hidden, or one the bot won't post). Edit: a text box with
-// insert buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot
-// checks it again. Four tabs (the commands, js/commands.js; the thank-yous; the timed messages,
-// js/timers.js; Jarchi features), one open at a time.
+// and Send a test, with its latest lines in the Kick chat beside them when Jarchi has any; the /mod notice until "I did it";
+// and four big tiles, one open at a time, each with its cards: the commands (js/commands.js), the thank-yous, the timed
+// messages (js/timers.js) and Jarchi features (the Song Battle link). A card has its switch and its message as it will read
+// in chat, sample names filled in. A crypto tip has one switch and two messages: with the donor's name, and without (hidden,
+// or one the bot won't post). Edit and "+ New" open the side drawer (botDrawer): for these messages a text box with insert
+// buttons, a live preview and the bot's own checks (botWhy), so a text the bot would refuse isn't sent; the bot checks it again.
 // Song Request's replies and the stream-start message have no switch or text here: always on while TheJarchi is
 // (core/songrequest.js say, core/bot.js checkStream), so Jarchi features lists them as such (BOT_ALWAYS).
 let botSt = null; // core/bot.js state(): { on, modded, channel, bot: { on, texts, defaults, placeholders, textMax } | null, error }
-let botEdit = null; // the message open in Edit: { type, text } (what's typed so far)
+let botLines = []; // TheJarchi's lines in the chat Jarchi reads, the newest last (socket 'chat'); the page shows the last BOT_LINES
+const BOT_LINES = 3;
 const BOT_TYPES = ['follow', 'sub', 'gift_sub', 'kicks', 'raid']; // the thank-yous (Send a test sends one of them)
 const BOT_ALWAYS = ['sr', 'live']; // posted whenever TheJarchi is on, with the bot's own text
 const BOT_SAMPLE = { user: 'Sara_Plays', months: 6, count: 5, amount: 100, viewers: 25, currency: 'USDT' }; // what the page shows
@@ -43,24 +44,125 @@ function botWhy(text, names, max) {
 }
 const botWhyText = (why) => (S.panel.botWhy[why] ?? S.errors.bot_failed).replace('{max}', String(botSt?.bot?.textMax ?? 200));
 
-// One chat line, as Kick shows it: TheJarchi's name, then the message (with the sample names, and this channel's
-// battle page for the link; a chat command's own, js/commands.js).
+// The page's icons (24 x 24 lines); the follow, sub, gift, tip and Kicks ones are the alerts' and goals' (js/queue.js).
+const BOT_ICONS = {
+  bot: '<path d="M12 2v3M6 5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 4v-4H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
+  cmd: '<path d="m7 8-4 4 4 4M17 8l4 4-4 4M14 4l-4 16"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  raid: '<path d="M3 12h13M12 6l6 6-6 6M20 4v16"/>',
+  battle: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5 14 2h3v3l-4.5 4.5"/>',
+  sr: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  live: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  wait: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-12 7l-5 1 1-4a8 8 0 1 1 16-4z"/>',
+};
+const botSvg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${BOT_ICONS[name]}</svg>`;
+// A card's icon on its tinted tile. color: panel.css .bot-ic.
+const botIcon = (markup, color) => svgIn(`bot-ic ${color}`, markup);
+const BOT_TYPE_ICON = {
+  follow: () => botIcon(GOAL_ICON.followers, 'pink'),
+  sub: () => botIcon(GOAL_ICON.subs, 'gold'),
+  gift_sub: () => botIcon(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TYPE_ICON.gift_sub}"/></svg>`, 'gift'),
+  kicks: () => botIcon(KICK_K, 'kick'),
+  raid: () => botIcon(botSvg('raid'), 'teal'),
+  tip: () => botIcon(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TYPE_ICON.crypto}"/></svg>`, 'gold'),
+  battle: () => botIcon(botSvg('battle'), 'teal'),
+  sr: () => botIcon(botSvg('sr'), 'teal'),
+  live: () => botIcon(botSvg('live'), 'teal'),
+};
+const botIs = () => el('b', { className: 'bot-is' }, 'TheJarchi', svgIn('bot-badge', `${botSvg('bot')}BOT`)); // its name, as Kick shows it
+
+// A message's text with its sample values filled in and in gold, its English words isolated as everywhere (bidi.js bdi: for
+// the whole line at once, so the values go in first and are found again in what it gives back).
+function botFilled(text, values) {
+  const lit = []; // for each character: is it a value's?
+  const said = plain(text)
+    .split(/\{(\w+)\}/)
+    .map((t, i) => {
+      const value = i % 2 ? values[t] : undefined,
+        out = String(value ?? (i % 2 ? `{${t}}` : t));
+      lit.push(...Array(out.length).fill(value !== undefined));
+      return out;
+    })
+    .join('');
+  let at = 0;
+  const inGold = (s) => {
+    const out = [];
+    for (let i = 0, j; i < s.length; i = j) {
+      for (j = i + 1; j < s.length && lit[at + j] === lit[at + i];) j++;
+      out.push(lit[at + i] ? el('b', { className: 'bot-ph', textContent: s.slice(i, j) }) : s.slice(i, j));
+    }
+    at += s.length;
+    return out;
+  };
+  return bdi(said).flatMap((n) => (typeof n === 'string' ? inGold(n) : (n.replaceChildren(...inGold(n.textContent)), n)));
+}
+// A message as TheJarchi's line in chat (with the sample names, and this channel's battle page for the link; a chat
+// command's own, js/commands.js).
 const botLine = (text, values = { ...BOT_SAMPLE, link: `https://battle.jarchi.app/${botSt.channel}` }) =>
-  el('p', { className: 'bot-line', dir: 'ltr' }, el('b', { textContent: 'TheJarchi' }), ': ', el('span', { dir: 'auto' }, ...bdi(tpl(text, values))));
+  el('div', { className: 'bot-bub' }, botIs(), el('p', { dir: 'auto' }, ...botFilled(text, values)));
+
+// ---------- What the cards are made of (js/commands.js and js/timers.js too) ----------
+// A switch. save(on): keeps it, and draws the card again.
+const botSwitch = (ariaLabel, checked, save) => {
+  const sw = el('input', { type: 'checkbox', checked, ariaLabel, onchange: () => save(sw.checked) });
+  return el('label', { className: 'switch' }, sw, el('span'));
+};
+// A card: its icon and name, its switch (or what it has instead), then its message and the rest.
+const botCard = (on, icon, name, control, ...rest) =>
+  el('li', { className: `bot-card${on ? '' : ' off'}` }, el('div', { className: 'bot-card-head' }, icon, name, control), ...rest);
+const botTag = (text, icon, cls = '') => el('span', { className: `cmd-chip ${cls}` }, icon ? svgIn('bot-tag-ic', botSvg(icon)) : '', text);
+// The pencil on a card. of: what it edits, for a screen reader.
+const botEdit = (of, onclick) =>
+  el('button', { className: 'ghost icon-btn bot-edit', title: S.panel.botEdit, ariaLabel: `${S.panel.botEdit} ${of}`, innerHTML: botSvg('edit'), onclick });
+// The dashed card after the others: a new one.
+const botNew = (text, onclick) => el('li', {}, el('button', { className: 'bot-new', onclick }, svgIn('bot-ic', botSvg('plus')), text));
+
+// The side drawer (#botDrawer), made anew each time it opens: the card's icon and a title, the fields, the message as it will
+// read in chat (preview: drawn by who opens it, always in sight under the fields), and the buttons: other (Delete, Default),
+// Cancel and Save. A click beside it closes it, like Escape.
+function botDrawer(icon, title, fields, preview, other, save) {
+  const d = $('#botDrawer');
+  d.replaceChildren(
+    el(
+      'div',
+      { className: 'bot-dr-head' },
+      icon,
+      el('h2', { id: 'botDrawerTitle' }, el('bdi', { textContent: title })),
+      el('button', { className: 'timer-x', textContent: '×', ariaLabel: S.panel.botTimerClose, onclick: () => d.close() }),
+    ),
+    el('div', { className: 'bot-dr-body' }, ...fields),
+    el('div', { className: 'bot-dr-say' }, el('span', { className: 'lk-l', textContent: S.panel.botPreview }), preview),
+    el('div', { className: 'bot-dr-foot' }, other, el('button', { className: 'ghost', textContent: S.panel.botCancel, onclick: () => d.close() }), save),
+  );
+  if (!d.open) d.showModal();
+}
+// Saved or deleted: closes the drawer, unless another editor is open in it by now (Cancel works while this one's answer is on
+// its way, and what's typed in the next one would be lost). save: that editor's own Save, on the page only while it's shown.
+const botClose = (save) => save.isConnected && $('#botDrawer').close();
+
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
 // An insert button's word: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
 const botPhText = (type, name) => (type.startsWith('tip') && S.panel.botPh[`tip_${name}`]) || S.panel.botPh[name];
-// The Tip row is new: a NEW tag on it while the panel stays open, after the Bot page first shows it (settings.seenNew).
+const botName = (type) => S.panel.botName[type] ?? S.panel.botWhen[type];
+// The Tip card's NEW tag stays while the panel is open, after the Bot page first shows it (settings.seenNew).
 let botTipNew = null;
 
 function renderBot() {
   if (!botSt) return;
   $('#botLoading').hidden = true;
   $('#botPage').hidden = false;
-  const b = botSt.bot;
-  $('#botDot').classList.toggle('on', botSt.on);
-  $('#botState').textContent = S.panel[botSt.on ? 'botIsOn' : 'botIsOff'];
+  const b = botSt.bot,
+    answers = botSt.on && !botSt.error;
+  $('#botMe').classList.toggle('off', !answers); // the robot sleeps
+  $('#botState').replaceChildren(...rich(S.panel[answers ? 'botIsOn' : botSt.on ? 'botIsAway' : 'botIsOff']));
   $('#botOn').checked = botSt.on;
+  $('#botOnText').textContent = S.panel[botSt.on ? 'botSwitchOn' : 'off'];
   $('#botTest').disabled = !botSt.on || !b || !BOT_TYPES.some((t) => b.on[t]);
   $('#botError').hidden = !botSt.error;
   $('#botError').textContent = botSt.error ? (S.errors[`bot_${botSt.error}`] ?? S.errors.bot_failed) : '';
@@ -69,21 +171,52 @@ function renderBot() {
   $$('#botMod code').forEach((c) => c.after(copyButton(c.textContent, c)));
   $('#botThanks').hidden = $('#botLinks').hidden = !b;
   $$('#botPage .bot-none').forEach((p) => (p.hidden = !!b));
-  const [thanks, features] = b ? botCounts(b) : [];
+  const [thanks, features] = (b ? botCounts(b) : []).map(([n, of]) => tpl(S.panel.botOnOf, { n: fd(n), of: fd(of) }));
   tabCount($('#botThanksCount'), thanks);
   tabCount($('#botFeaturesCount'), features);
+  renderBotChat();
   if (b) botList();
 }
-// A tab's count, none while it isn't known.
-function tabCount(span, n) {
-  span.hidden = n === undefined;
-  span.textContent = n === undefined ? '' : fd(n);
+// TheJarchi's latest lines in this channel's Kick chat, each with what it answers; no box while Jarchi has none.
+function renderBotChat() {
+  const ours = botLines.filter((m) => botSt?.channel && m.channel.replace(/_/g, '-') === botSt.channel).slice(-BOT_LINES), // Kick's names: _ is - there
+    box = $('#botChatLines'),
+    ids = ours.map((m) => m.id).join();
+  $('#botChat').hidden = !ours.length;
+  if (box.dataset.ids === ids) return; // the same ones: they don't come in again
+  box.dataset.ids = ids;
+  box.replaceChildren(
+    ...ours.map((m) =>
+      el(
+        'li',
+        { className: 'bot-bub' },
+        m.reply
+          ? el(
+              'small',
+              { className: 'bot-re' },
+              svgIn('bot-tag-ic', botSvg('reply')),
+              el('bdi', {}, m.reply.name, m.reply.text ? ': ' : '', ...bdi(m.reply.text)),
+            )
+          : '',
+        botIs(),
+        el('p', { dir: 'auto' }, ...lcSaid(m)),
+      ),
+    ),
+  );
 }
-// The messages that are on: [thank-yous (the tip once the bot has it), Jarchi features (the Song Battle link once the
-// bot has it, and BOT_ALWAYS)].
+// A tile's count ("4 of 7 on"), none while it isn't known.
+function tabCount(span, text) {
+  span.hidden = text === undefined;
+  span.textContent = text ?? '';
+}
+// The messages that are on, and how many there are: [thank-yous (the tip once the bot has it), Jarchi features (the Song
+// Battle link once the bot has it, and BOT_ALWAYS)], each [on, of].
 function botCounts(b) {
-  const on = (types) => types.filter((t) => b.defaults[t] && b.on[t]).length;
-  return [on([...BOT_TYPES, 'tip']), on(['battle']) + BOT_ALWAYS.length];
+  const count = (types) => {
+    const there = types.filter((t) => b.defaults[t]);
+    return [there.filter((t) => b.on[t]).length, there.length];
+  };
+  return [count([...BOT_TYPES, 'tip']), count(['battle']).map((n) => n + BOT_ALWAYS.length)];
 }
 
 // The thank-yous and the tip (once the bot has it), and under Jarchi features the Song Battle link (once the bot has that
@@ -91,67 +224,67 @@ function botCounts(b) {
 function botList() {
   if (botSt.bot.defaults.tip) botTipNew ??= !settings.seenNew.includes('bottip');
   botTipSeen();
-  $('#botList').replaceChildren(...BOT_TYPES.map((t) => botRow(t)), ...(botSt.bot.defaults.tip ? [botRow('tip', ['tip', 'tip_anonymous'])] : []));
-  $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botRow('battle')] : []), ...BOT_ALWAYS.map(botAlways));
+  $('#botList').replaceChildren(...BOT_TYPES.map((t) => botMessage(t)), ...(botSt.bot.defaults.tip ? [botMessage('tip', ['tip', 'tip_anonymous'])] : []));
+  $('#botLinkList').replaceChildren(...(botSt.bot.defaults.battle ? [botMessage('battle')] : []), ...BOT_ALWAYS.map(botAlways));
 }
-// The Tip row's NEW tag is seen once the Thank-yous tab shows it (opened now, or open when the page comes).
+// The Tip card's NEW tag is seen once the Thank-yous tab shows it (opened now, or open when the page comes).
 function botTipSeen() {
   if (view === 'bot' && botSt?.bot?.defaults.tip && !$('#pane-bot-thanks').hidden) seen('bottip');
 }
-// One that's always on: its name, an Always on tag and what it does, no switch or Edit.
+// One that's always on: its name, Always on and what it does, no switch or Edit.
 const botAlways = (type) =>
-  el(
-    'li',
-    { className: 'bot-row' },
-    el(
-      'div',
-      { className: 'bot-row-head' },
-      el('b', { textContent: S.panel.botWhen[type] }),
-      el('span', { className: 'lk-pill', textContent: S.panel.botAlways }),
-    ),
-    el('p', { className: 'bot-always', textContent: S.panel.botAlwaysHint[type] }),
+  botCard(
+    true,
+    BOT_TYPE_ICON[type](),
+    el('b', { textContent: botName(type) }),
+    el('span', { className: 'bot-always' }, svgIn('bot-tag-ic', botSvg('lock')), S.panel.botAlways),
+    el('p', { className: 'bot-says', textContent: S.panel.botAlwaysHint[type] }),
   );
 // One switch (type) and its messages (texts), each labelled when there are two.
-function botRow(type, texts = [type]) {
-  const b = botSt.bot;
-  const sw = el('input', { type: 'checkbox', checked: b.on[type], onchange: () => botSave({ on: { [type]: sw.checked } }) });
-  sw.setAttribute('aria-label', S.panel.botWhen[type]);
-  const tag = type === 'tip' && botTipNew ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '';
-  const li = el(
-    'li',
-    { className: `bot-row${b.on[type] ? '' : ' off'}` },
-    el('div', { className: 'bot-row-head' }, el('b', { textContent: S.panel.botWhen[type] }, tag), el('span', { className: 'switch' }, sw, el('span'))),
-  );
-  for (const t of texts) {
-    const edit = () => {
-      botEdit = { type: t, text: botText(t) };
-      botList();
-      $('#botPage textarea').focus();
-    };
-    if (texts.length > 1) li.append(el('span', { className: 'lk-mini', textContent: S.panel.botTipLine[t] }));
-    li.append(
-      botEdit?.type === t
-        ? botEditor(t)
-        : el('div', { className: 'bot-row-line' }, botLine(botText(t)), el('button', { className: 'ghost', textContent: S.panel.botEdit, onclick: edit })),
+function botMessage(type, texts = [type]) {
+  const b = botSt.bot,
+    two = texts.length > 1;
+  const edit = (t) =>
+    el(
+      'button',
+      { className: 'ghost bot-edit', ariaLabel: `${S.panel.botEdit}: ${S.panel.botWhen[t]}`, onclick: () => botEditor(t) },
+      svgIn('bot-tag-ic', botSvg('edit')),
+      S.panel.botEdit,
     );
-  }
-  return li;
+  return botCard(
+    b.on[type],
+    BOT_TYPE_ICON[type](),
+    el(
+      'b',
+      { title: S.panel.botWhen[type] },
+      botName(type),
+      type === 'tip' && botTipNew ? el('span', { className: 'nav-new', textContent: S.panel.navNew }) : '',
+    ),
+    botSwitch(S.panel.botWhen[type], b.on[type], (on) =>
+      botSave({ on: { [type]: on } }).catch((err) => {
+        toast(botRefused(err), true);
+        renderBot();
+      }),
+    ),
+    ...texts.flatMap((t) => [
+      two ? el('div', { className: 'bot-card-foot' }, el('span', { className: 'lk-mini', textContent: S.panel.botTipLine[t] }), edit(t)) : '',
+      botLine(botText(t)),
+    ]),
+    two ? '' : el('div', { className: 'bot-card-foot' }, edit(type)),
+  );
 }
 
-// Edit: the text box, insert buttons for what this message may use, the preview and what's wrong, Save / Cancel / Default.
+// Edit: the text box, what's wrong with it, and insert buttons for what this message may use; Default puts the bot's own back.
 function botEditor(type) {
   const b = botSt.bot,
     names = b.placeholders[type];
   const preview = el('div'),
-    why = el('small', { className: 'bot-why' }),
+    why = el('small', { className: 'bot-why', role: 'alert' }),
     count = el('small', { className: 'bot-count' });
-  const save = el('button', {
-    className: 'lk-btn g bt-sm',
-    textContent: S.panel.botSave,
-    onclick: () => botSave({ texts: { [type]: box.value.trim() === b.defaults[type] ? null : box.value.trim() } }, true),
-  });
+  const save = el('button', { className: 'primary', textContent: S.panel.botSave });
+  save.onclick = () =>
+    botSave({ texts: { [type]: box.value.trim() === b.defaults[type] ? null : box.value.trim() } }, save).catch((err) => (why.textContent = botRefused(err)));
   const check = () => {
-    botEdit.text = box.value;
     const w = botWhy(box.value, names, b.textMax);
     preview.replaceChildren(botLine(box.value.trim() || ' '));
     why.textContent = w ? botWhyText(w) : '';
@@ -159,8 +292,7 @@ function botEditor(type) {
     count.classList.toggle('over', w === 'too_long');
     save.disabled = !!w;
   };
-  const box = el('textarea', { className: 'bot-text', rows: 2, dir: 'auto', value: botEdit.text, oninput: check });
-  box.setAttribute('aria-label', S.panel.botWhen[type]);
+  const box = el('textarea', { className: 'bot-text', rows: 3, dir: 'auto', value: botText(type), ariaLabel: S.panel.botWhen[type], oninput: check });
   const insert = (name) =>
     el('button', {
       className: 'ghost bot-ins',
@@ -175,43 +307,31 @@ function botEditor(type) {
     box.value = b.defaults[type];
     check();
   };
-  const cancel = () => {
-    botEdit = null;
-    botList();
-  };
-  check();
-  return el(
-    'div',
-    { className: 'bot-editor' },
-    box,
-    el('div', { className: 'bot-ins-row' }, el('span', { className: 'lk-mini', textContent: S.panel.botInsert }), ...names.map(insert)),
-    el('div', { className: 'lk-l', textContent: S.panel.botPreview }),
+  botDrawer(
+    BOT_TYPE_ICON[type === 'tip_anonymous' ? 'tip' : type](),
+    botName(type === 'tip_anonymous' ? 'tip' : type),
+    [
+      el('div', {}, el('span', { className: 'lk-l', textContent: S.panel.botWhen[type] }), box, el('div', { className: 'bot-check' }, why, count)),
+      el('div', { className: 'bot-ins-row' }, el('span', { className: 'lk-mini', textContent: S.panel.botInsert }), ...names.map(insert)),
+    ],
     preview,
-    el('div', { className: 'bot-check' }, why, count),
-    el(
-      'div',
-      { className: 'bot-actions' },
-      save,
-      el('button', { className: 'ghost', textContent: S.panel.botCancel, onclick: cancel }),
-      el('button', { className: 'ghost', textContent: S.panel.botDefault, onclick: reset }),
-    ),
+    el('button', { className: 'ghost bot-other', textContent: S.panel.botDefault, onclick: reset }),
+    save,
   );
+  check();
+  box.focus();
 }
 
-// A switch or a text, kept by the bot. closing: the editor closes once it's saved. Refused: the page as it was.
-async function botSave(body, closing) {
-  try {
-    const st = await api('PUT', '/api/bot/settings', body);
-    if (closing) botEdit = null;
+// A switch or a text, kept by the bot; a text's drawer (save: its Save) closes once it's saved. Refused: why, for who asked.
+const botRefused = (err) => (err.field ? botWhyText(err.field) : err.message);
+const botSave = (body, save) =>
+  api('PUT', '/api/bot/settings', body).then((st) => {
+    if (save) botClose(save); // before the toast, which goes into an open dialog
     gotBot(st);
     toast(S.panel.saved);
-  } catch (err) {
-    toast(err.field ? botWhyText(err.field) : err.message, true);
-    renderBot();
-  }
-}
+  });
 
-function wireBot() {
+function wireBot(socket) {
   // "Connecting to TheJarchi" without its "…": the dots after it blink in turn (panel.css .bot-dots).
   inLang(() => ($('#botLoadText').textContent = S.panel.botLoading.replace(/…$/, '')));
   wireTabs($('#botPage'), 'jarchi.botTab', () => (botTipSeen(), timersSeen(), cmdModsSeen()));
@@ -223,9 +343,27 @@ function wireBot() {
   // Send a test: the first message that's on, from the streamer's own name, in the real chat.
   $('#botTest').onclick = () =>
     api('POST', '/api/bot/test', { type: BOT_TYPES.find((t) => botSt.bot.on[t]) }).then(
-      (r) => toast(S.panel[r.skipped ? 'botTestSkipped' : 'botTestSent'], !!r.skipped),
+      (r) => {
+        if (!r.skipped && !calm()) $('#botMe .robo').animate([{}, { transform: 'translateY(-6px)' }, {}], 350); // a little jump
+        toast(S.panel[r.skipped ? 'botTestSkipped' : 'botTestSent'], !!r.skipped);
+      },
       (err) => (toast(err.message, true), loadBot()),
     );
   $('#botModDone').onclick = () => api('POST', '/api/bot/modded').then(gotBot, (err) => toast(err.message, true));
+  $('#botDrawer').onpointerdown = (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.close(); // beside it: its own parts fill it
+  };
+  // Its two Kick accounts (core/events.js isTheJarchi): what either says in the chat Jarchi reads, as it comes and goes.
+  const its = (m) => m.platform === 'kick' && !m.test && ['thejarchi', '@thejarchi'].includes(m.user.login);
+  const say = (msgs) => {
+    botLines = msgs.filter(its).slice(-100); // another channel's are in it too, so more than the page shows
+    renderBotChat();
+  };
+  socket.on('chatHistory', say); // (again after a reconnect)
+  socket.on('chat', (m) => its(m) && say([...botLines, m]));
+  socket.on('chatClear', (c) => {
+    botLines = botLines.filter((m) => c.platform !== 'kick' || (c.messageId ? m.id !== c.messageId : c.userId && m.user.id !== c.userId));
+    renderBotChat();
+  });
   inLang(renderBot);
 }

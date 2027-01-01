@@ -2866,9 +2866,10 @@ main {
 .soon h2 {
   font-size: 20px;
 }
-/* ---------- Bot (js/bot.js): the status card, the /mod notice, the tabs (commands, thank-yous, Jarchi features) ---------- */
+/* ---------- Bot (js/bot.js): the status card and the chat's latest lines, the /mod notice, the tabs as big tiles, their cards,
+   the side drawer ---------- */
 .view.bot {
-  max-width: 820px;
+  max-width: 1000px;
 }
 /* Until Jarchi answers: in the middle, TheJarchi (the sidebar's icon) in a turning teal ring, blinking, and the dots
    after "Connecting to TheJarchi" lighting up in turn (js/bot.js wireBot). Then the page fades in. Reduce animations
@@ -2948,72 +2949,242 @@ main {
 }
 .bot-page {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr); /* a long word wraps, it doesn't widen the page */
+  gap: 16px;
   animation: lk-fi 0.35s ease;
 }
 :root[data-still] .bot-ring::before,
-:root[data-still] :is(.bot-eyes, .bot-dots i, .bot-page) {
+:root[data-still] :is(.bot-eyes, .bot-dots i, .bot-page, .robo *, .bot-drawer) {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .bot-ring::before,
   .bot-eyes,
   .bot-dots i,
-  .bot-page {
-    animation: none;
+  .bot-page,
+  .robo :is(.ant, .eye),
+  .profile-dialog.bot-drawer {
+    animation: none !important; /* the robot's and the drawer's own come later in this file */
   }
 }
-/* The status card stays in sight under the top bar while a tab's list scrolls. */
-.bot-bar {
-  position: sticky;
-  top: calc(60px + var(--tb));
-  z-index: 5;
+/* The status card; beside it, when there are any, TheJarchi's latest lines (one over the other on a narrow page) */
+.bot-hero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+}
+.bot-me,
+.bot-chat {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+.bot-me {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  overflow: hidden;
+}
+.bot-me::before {
+  content: '';
+  position: absolute;
+  inset-block-end: -80px;
+  inset-inline-end: -60px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(var(--main-soft), transparent 70%);
+}
+.bot-me > div {
+  position: relative; /* over the glow */
+  flex: 1;
+  min-width: 0;
+}
+.bot-me p {
+  margin: 4px 0 14px;
+  color: var(--muted);
+}
+.bot-me p b {
+  color: var(--ok);
+}
+.bot-me.off p b {
+  color: var(--text);
+}
+.bot-me-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-/* The tabs: each with its count (gold on the open one) and the commands' NEW tag; a tab's cards one under another. */
-.bot-page .tabs button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-.bot-page .tabs .nav-new {
-  margin: 0;
-}
-.bot-page .tabs [aria-selected='true'] .q-count {
-  background: var(--gold);
-  color: var(--on-gold);
-}
-.bot-page .pane {
-  grid-template-columns: none;
-  margin-top: 0;
-}
-.bot-always {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.bot-bar b {
-  flex: 1;
-  font-size: 16px;
-}
-.bot-dot {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.bot-dot.on {
-  background: var(--ok);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent);
+  gap: 10px;
 }
 .bot-main {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card2);
+  font-weight: 600;
   cursor: pointer;
+}
+[dir='rtl'] .bot-main {
+  padding: 7px 10px 7px 14px;
+}
+/* Its robot (jarchi.app's own): on a dark tile in both modes, its antenna pulsing and its eyes blinking while it answers */
+.bot-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--gold-line);
+  border-radius: 22px;
+  background: linear-gradient(160deg, var(--checker-a), var(--checker-b));
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.robo {
+  width: 50px;
+  height: 50px;
+  stroke: none; /* each part has its own colors */
+}
+.robo :is(.ant, .eye) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.robo .ant {
+  animation: robo-ant 2.6s ease-in-out infinite;
+}
+.robo .eye {
+  animation: robo-eye 4.5s infinite;
+}
+@keyframes robo-ant {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.6);
+  }
+}
+@keyframes robo-eye {
+  0%,
+  92%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+.bot-me.off .robo {
+  filter: grayscale(1) brightness(0.7);
+}
+.bot-me.off .robo * {
+  animation: none;
+}
+.bot-dot {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  background: var(--ok);
+}
+.bot-me.off .bot-dot {
+  background: var(--muted);
+}
+/* TheJarchi with its BOT badge: the card's title, and over each of its lines */
+.bot-is {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--teal) 75%, var(--text)); /* 4.5:1 on a light bubble too */
+  font-size: 12px;
+  font-weight: 800;
+}
+h2.bot-is {
+  gap: 8px;
+  color: var(--text);
+  font-size: 20px;
+}
+.bot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--label) 18%, transparent);
+  color: var(--label);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+}
+.bot-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.bot-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.bot-chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.bot-chat-head img {
+  width: 16px;
+  height: 16px;
+}
+.bot-chat-head small {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.bot-chat ul {
+  display: grid;
+  flex: 1;
+  align-content: end;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bot-chat .bot-bub {
+  border-color: color-mix(in srgb, var(--main) 40%, transparent);
+}
+.bot-chat .bot-bub p {
+  -webkit-line-clamp: 2;
+}
+.bot-chat .lc-emote {
+  height: 20px;
+  margin: 0 1px;
+  vertical-align: middle;
+}
+.bot-re {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--label);
+}
+.bot-re bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-tag-ic {
+  display: inline-flex;
+  flex: none;
+}
+.bot-tag-ic svg {
+  width: 12px;
+  height: 12px;
 }
 .bot-error {
   margin: 0;
@@ -3023,78 +3194,480 @@ main {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
   color: var(--danger-text);
 }
-/* The /mod notice: yellow until "I did it" */
+/* The /mod notice, in gold until "I did it": each command to copy, and what it's for */
 .bot-mod {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--warn-line);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--gold-line);
   border-radius: 14px;
-  background: var(--warn-soft);
-}
-.bot-mod p {
-  margin: 0;
-  color: var(--warn);
-  font-weight: 600;
+  background: var(--gold-soft);
 }
 .bot-mod-row {
   display: flex;
   flex-wrap: wrap;
+  grid-column: 2 / -1;
   align-items: center;
-  gap: 8px;
+  gap: 6px 14px;
+}
+.bot-mod-row > div {
+  display: flex;
+  flex: 0 1 245px; /* both as wide, so their words line up */
+  align-items: center;
+  gap: 6px;
+}
+.bot-mod-row p {
+  flex: 1 1 260px;
+  margin: 0;
+  font-size: 13px;
 }
 .bot-mod code {
-  padding: 7px 12px;
-  border: 1px solid var(--warn-line);
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid var(--border-hi);
   border-radius: 8px;
   background: var(--bg);
-  font-size: 14px;
+  font-size: 13px;
 }
-.bot-list {
+.bot-mod .copy-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.bot-mod > button {
+  grid-area: 1 / 3;
+}
+/* An icon on a tinted tile, each kind in its own color */
+.bot-ic {
+  --c: var(--teal);
   display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+  color: var(--c);
+}
+.bot-ic.gold {
+  --c: var(--gold-text);
+}
+.bot-ic.pink {
+  --c: var(--pink);
+}
+.bot-ic.info {
+  --c: var(--info);
+}
+.bot-ic.gift {
+  --c: var(--gift);
+}
+.bot-ic.kick {
+  --c: var(--kick-mark);
+}
+.bot-ic svg {
+  width: 18px;
+  height: 18px;
+}
+/* The tabs as tiles: an icon, the name, what's in it and its count; a bar under the open one */
+.bot-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+}
+.bot-tiles [role='tab'] {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: start;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  text-align: start;
+}
+.bot-tiles [role='tab']:hover {
+  border-color: var(--border-hi);
+  background: var(--hover);
+}
+.bot-tiles [role='tab'][aria-selected='true'] {
+  border-color: var(--main);
+  background: linear-gradient(var(--main-soft), transparent 75%) var(--card);
+}
+.bot-tiles [role='tab'][aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 22px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--main-fill);
+}
+.bot-tiles .bot-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.bot-tiles [role='tab'] .bot-ic svg {
+  width: 21px;
+  height: 21px;
+  color: inherit;
+}
+.bot-tiles b {
+  font-size: 15px;
+}
+.bot-tiles small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.bot-tile-n {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 700;
+}
+.bot-tile-n::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.bot-page .nav-new {
+  display: inline-block;
+  margin-inline-start: 8px;
+}
+@container (max-width: 820px) {
+  .bot-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 430px) {
+  .bot-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bot-me {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+/* The open tab: its name, what it's for and its buttons, then its cards */
+.bot-page .pane {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 4px;
+}
+.bot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.bot-head.sub {
+  margin-top: 10px;
+}
+.bot-head h2 {
+  flex: 1;
+  font-size: 18px;
+}
+.bot-head.sub h2 {
+  font-size: 15px;
+}
+.bot-head p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bot-chip {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--card);
+  font-size: 13px;
+  cursor: pointer;
+}
+.bot-chip b {
+  font-weight: 600;
+}
+.bot-note {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.bot-note svg {
+  margin-top: 2px;
+}
+.bot-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.bot-row {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card2);
+.bot-cards.small .bot-card {
+  gap: 4px;
+  padding: 11px 13px;
 }
-.bot-row-head,
-.bot-row-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.bot-cards.small {
+  grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
   gap: 10px;
 }
-.bot-row-head .nav-new {
-  margin-inline-start: 8px;
+.bot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
 }
-.bot-row-line .bot-line {
+.bot-card:hover {
+  border-color: var(--border-hi);
+}
+/* Off: what's in it fades, not its switch */
+.bot-card.off:not(:hover, :focus-within) :is(.bot-card-head > :not(.switch), .bot-card-head ~ *) {
+  opacity: 0.5;
+}
+.bot-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bot-card-head > b {
   flex: 1;
-}
-.bot-row.off .bot-line {
-  opacity: 0.45;
-}
-/* A message as Kick's chat shows it: dark in both themes */
-.bot-line {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--preview-dark);
-  color: #efeff1;
-  font-size: 14px;
-  line-height: 1.45;
-  text-align: left;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.bot-line b {
-  color: var(--kick-mark);
+.bot-card .cmd-name {
+  color: var(--gold-text);
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 15px;
+}
+[dir='rtl'] .bot-card .cmd-name {
+  text-align: right; /* beside its icon */
+}
+.bot-card .bot-why {
+  margin: 0;
+  font-size: 13px;
+}
+.bot-says {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+/* Jarchi's own: a lock and, when it can't be switched, Always on */
+.bot-always {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+}
+/* A message as its line in chat, its sample values in gold */
+.bot-bub {
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.bot-bub p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+:is(.bot-cards, .bot-chat) .bot-bub p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4; /* the rest is in its tooltip, and in Edit */
+}
+.bot-ph {
+  color: color-mix(in srgb, var(--gold-text) 88%, var(--text));
+}
+.bot-tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bot-card > .bot-tags {
+  flex: none; /* in a column, flex: 1 is its height */
+}
+.bot-tags .cmd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--card2);
+}
+.bot-tags .cmd-chip.by {
+  background: var(--gold-soft);
+}
+.bot-card-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.bot-card-foot:last-child {
+  margin-top: auto;
+}
+.bot-edit {
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.bot-edit.icon-btn {
+  padding: 6px;
+  color: var(--muted);
+}
+.bot-edit.icon-btn:hover {
+  color: var(--text);
+}
+/* A timer's messages, one on another, the one on show by its dot (js/timers.js timerTurns) */
+.bot-turns {
+  display: grid;
+}
+.bot-turns > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
+}
+.bot-turns > .on {
+  visibility: visible;
+  opacity: 1;
+}
+.bot-dots-in {
+  display: flex;
+  align-self: center;
+  gap: 4px;
+}
+.bot-dots-in i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-hi);
+}
+.bot-dots-in .on {
+  background: var(--info);
+}
+.bot-card-foot .lk-mini {
+  align-self: center;
+}
+button.bot-new {
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 130px;
+  border: 1.5px dashed var(--border-hi);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+}
+button.bot-new:hover {
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+  color: var(--gold-text);
+}
+.bot-new .bot-ic {
+  --c: currentColor;
+}
+/* The side drawer, on the page's far side and under the window's own buttons (--tb): its head, the fields, which scroll, the
+   message in chat and the buttons, always in sight. Its parts fill it, so a click on the dialog itself is one beside it. */
+.profile-dialog.bot-drawer {
+  --from: 100%;
+  inset-block: var(--tb) 0;
+  inset-inline: auto 0;
+  width: min(460px, 100vw);
+  max-width: none;
+  height: calc(100vh - var(--tb));
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-width: 0;
+  border-inline-start-width: 1px;
+  border-radius: 0;
+  animation: bot-drawer 0.25s ease;
+}
+[dir='rtl'] .profile-dialog.bot-drawer {
+  --from: -100%;
+}
+@keyframes bot-drawer {
+  from {
+    transform: translateX(var(--from));
+  }
+}
+.profile-dialog.bot-drawer[open] {
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  gap: 0;
+}
+.bot-dr-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.bot-dr-head h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-dr-body {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+.bot-dr-say {
+  max-height: 34vh;
+  padding: 12px 20px 14px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.bot-dr-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+.bot-other {
+  margin-inline-end: auto;
 }
 .bot-editor {
   display: grid;
@@ -3103,8 +3676,7 @@ main {
 .bot-editor .lk-l {
   margin: 4px 0 0;
 }
-.bot-ins-row,
-.bot-actions {
+.bot-ins-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3129,25 +3701,7 @@ main {
 .bot-count.over {
   color: var(--danger);
 }
-/* Chat commands (js/commands.js): a row each, and the editor */
-.cmd-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.cmd-head .lk-sub {
-  margin: 0;
-}
-.cmd-head .cmd-list-hint {
-  margin-top: 4px;
-}
-.cmd-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-}
+/* What the Channel points cards (js/rewards.js) share with the Bot page's: a name over a line, small chips, an empty list */
 .cmd-mid {
   display: grid;
   justify-items: start;
@@ -3157,24 +3711,6 @@ main {
   max-width: 100%;
   margin: 0;
   font-size: 13px;
-}
-.cmd-row.off :is(.cmd-name, .cmd-text, .cmd-chips) {
-  opacity: 0.45;
-}
-.cmd-name {
-  color: var(--teal);
-  font-size: 15px;
-}
-.cmd-text {
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cmd-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .cmd-chip {
   padding: 1px 7px;
@@ -3195,9 +3731,7 @@ main {
   color: var(--muted);
   text-align: center;
 }
-.bot-page .cmd-note {
-  margin: 12px 0 0;
-}
+/* The editors (the Bot page's drawer, a reward's window) */
 .cmd-dialog {
   width: min(540px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
@@ -3217,20 +3751,6 @@ main {
 }
 .cmd-checking {
   color: var(--muted);
-}
-/* Jarchi's own commands: no Edit */
-.cmd-own {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.cmd-own .cmd-text {
-  white-space: normal;
-}
-/* Mods can manage commands from chat: the switch above the list */
-.cmd-mods {
-  margin-bottom: 12px;
-}
-.cmd-mods .nav-new {
-  margin-inline-start: 8px;
 }
 /* Connect Kick again (js/connections.js): the popup, once, and the gold bar on a page that needs it (Twitch's too) */
 .kick-tile {
@@ -3399,16 +3919,9 @@ main {
 .cmd-reply::before {
   content: '↱ ';
 }
-/* Timed messages (js/timers.js): the rows are the commands'; the editor, one setting under another */
+/* Timed messages' editor (js/timers.js), one setting under another; a reward's has its parts too */
 .timer-name {
   font-size: 14px;
-}
-.timer-name small {
-  color: var(--muted);
-  font-weight: 500;
-}
-.cmd-row.off .timer-name {
-  opacity: 0.45;
 }
 .timer-dialog {
   width: min(480px, calc(100vw - 32px));
@@ -3416,14 +3929,12 @@ main {
 .timer-dialog[open] {
   gap: 18px;
 }
-.timer-top,
 .timer-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.timer-top h2,
 .timer-line .lk-l {
   margin: 0;
 }

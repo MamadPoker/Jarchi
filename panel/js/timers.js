@@ -1,12 +1,14 @@
 // ---------- Timed messages (the Bot page; core/timers.js keeps them and decides when TheJarchi posts one) ----------
-// A row each, the oldest first: the name, the first message, when it's posted, with a switch and Edit; "+ New message" and
-// Edit open the editor (#timerDialog). The variables, the link check and its words are the chat commands' (js/commands.js).
+// A card each, the oldest first: the name, its messages taking turns as TheJarchi posts them, when it's posted, with a switch and
+// Edit; "+ New message" and Edit open the editor in the side drawer (js/bot.js botDrawer). The variables, the link check and its
+// words are the chat commands' (js/commands.js).
 let timers = null; // core/timers.js list: [{ id, name, messages: [{ text, check, why }], every, lines, offline, offEvery, on }]
 let timersNew = null; // the NEW tag stays while the panel is open, after the tab was first opened (like the commands')
 const TIMER_LIVE = [5, 10, 15, 30, 60]; // minutes
 const TIMER_OFFLINE = [15, 30, 60];
 const TIMER_LINES = [0, 5, 10, 20, 50]; // chat messages; 0: Always
 const TIMER_MESSAGES = 10; // the most in one timer
+const TIMER_TURN_MS = 3500; // how long a card shows each message
 
 const loadTimers = () => api('GET', '/api/bot/timers').then(gotTimers, (err) => toast(err.message, true));
 function gotTimers(list) {
@@ -16,8 +18,11 @@ function gotTimers(list) {
 function renderTimers() {
   if (!timers) return;
   $('#timerEmpty').hidden = timers.length > 0;
-  tabCount($('#timerCount'), timers.filter((t) => t.on).length);
-  $('#timerList').replaceChildren(...timers.map(timerRow));
+  tabCount($('#timerCount'), tpl(S.panel.botTimersN, { n: fd(timers.filter((t) => t.on).length) }));
+  $('#timerList').replaceChildren(
+    ...timers.map(timerCard),
+    botNew(S.panel.botTimerNew, () => timerEditor()),
+  );
   timersSeen();
 }
 // The tab's NEW tag and the sidebar's: seen once the tab is open.
@@ -29,46 +34,55 @@ function timersSeen() {
   seen('bottimers');
 }
 
-function timerRow(t) {
+// A message as it will read in chat. Nobody asked for it, so to the bot the viewer is the streamer, with no words after a command.
+function timerLine(text) {
+  const { channel } = cmdSample();
+  return botLine(cmdFill(text, '') || ' ', { user: channel, target: channel, channel });
+}
+function timerCard(t) {
   const P = S.panel,
-    n = t.messages.length;
-  const sw = el('input', {
-    type: 'checkbox',
-    checked: t.on,
-    ariaLabel: t.name,
-    onchange: () =>
-      api('POST', `/api/bot/timers/${t.id}/on`, { on: sw.checked }).then(gotTimers, (err) => {
-        toast(err.message, true);
-        renderTimers();
-      }),
-  });
-  const chip = (text, v) => el('span', { className: 'cmd-chip', textContent: tpl(text, { n: fd(v) }) });
-  const bad = t.messages.find((m) => m.check === 'unsafe') ?? t.messages.find((m) => m.check === 'bad_text');
-  return el(
-    'li',
-    { className: `bot-row cmd-row${t.on ? '' : ' off'}` },
+    n = t.messages.length,
+    bad = t.messages.find((m) => m.check === 'unsafe') ?? t.messages.find((m) => m.check === 'bad_text'),
+    tag = (text, v, icon) => botTag(tpl(text, { n: fd(v) }), icon);
+  const save = (on) =>
+    api('POST', `/api/bot/timers/${t.id}/on`, { on }).then(gotTimers, (err) => {
+      toast(err.message, true);
+      renderTimers();
+    });
+  const card = botCard(
+    t.on,
+    botIcon(botSvg('clock'), 'info'),
+    el('b', {}, el('bdi', { textContent: t.name })),
+    botSwitch(t.name, t.on, save),
+    el('div', { className: 'bot-turns', title: isolate(t.messages.map((m) => m.text).join('\n')) }, ...t.messages.map((m) => timerLine(m.text))),
+    bad ? el('p', { className: 'bot-why' }, ...(bad.check === 'unsafe' ? cmdUnsafe() : [cmdWhyText(bad.why)])) : '',
     el(
       'div',
-      { className: 'cmd-mid' },
-      el(
-        'b',
-        { className: 'timer-name' },
-        el('bdi', { textContent: t.name }),
-        el('small', { textContent: ` · ${n === 1 ? P.botTimerOne : tpl(P.botTimerCount, { n: fd(n) })}` }),
-      ),
-      el('p', { className: 'cmd-text', dir: 'auto', title: isolate(t.messages.map((m) => m.text).join('\n')) }, ...bdi(t.messages[0].text)),
-      el(
-        'div',
-        { className: 'cmd-chips' },
-        chip(P.botTimerLive, t.every),
-        t.offline ? chip(P.botTimerOff, t.offEvery) : '',
-        t.lines ? chip(P.botTimerLines, t.lines) : '',
-      ),
-      bad ? el('p', { className: 'bot-why' }, ...(bad.check === 'unsafe' ? cmdUnsafe() : [cmdWhyText(bad.why)])) : '',
+      { className: 'bot-tags' },
+      tag(P.botTimerLive, t.every, 'wait'),
+      t.offline ? tag(P.botTimerOff, t.offEvery) : '',
+      t.lines ? tag(P.botTimerLines, t.lines, 'chat') : '',
     ),
-    el('button', { className: 'ghost', textContent: P.botEdit, ariaLabel: `${P.botEdit} ${t.name}`, onclick: () => timerEditor(t) }),
-    el('label', { className: 'switch' }, sw, el('span')),
+    el(
+      'div',
+      { className: 'bot-card-foot' },
+      n > 1 ? el('span', { className: 'bot-dots-in' }, ...t.messages.map(() => el('i'))) : '',
+      el('small', { className: 'lk-mini', textContent: n === 1 ? P.botTimerOne : tpl(P.botTimerCount, { n: fd(n) }) }),
+      botEdit(t.name, () => timerEditor(t)),
+    ),
   );
+  timerTurn(card, 0);
+  return card;
+}
+// A card's message on show, and its dot. They're all there, one on another, so the card is as high whichever it is.
+const timerTurn = (card, at) => $$('.bot-turns, .bot-dots-in', card).forEach((box) => [...box.children].forEach((e, i) => e.classList.toggle('on', i === at)));
+// The next one of each, every TIMER_TURN_MS. Not under the mouse or the keyboard (someone reads it), nor with Reduce animations.
+function timerTurns() {
+  if (view !== 'bot' || document.hidden || calm() || $('#botDrawer').open) return;
+  for (const card of $$('#timerList .bot-card:not(:hover, :focus-within)')) {
+    const said = [...$('.bot-turns', card).children];
+    timerTurn(card, (said.findIndex((e) => e.classList.contains('on')) + 1) % said.length);
+  }
 }
 
 // Round chips for a number, and a box for any other one: `timer[key]`, null while the box is empty.
@@ -110,7 +124,6 @@ function timerChips(timer, key, values, [min, max], label, name) {
 // The editor, made anew each time it opens: a timer (Edit) or none (a new one).
 function timerEditor(t) {
   const P = S.panel,
-    d = $('#timerDialog'),
     timer = t ? { ...t } : { every: 15, lines: 5, offline: false, offEvery: 30 },
     minutes = (n) => tpl(P.botTimerMin, { n: fd(n) });
   const nameErr = el('small', { className: 'bot-why', role: 'alert' }),
@@ -125,8 +138,10 @@ function timerEditor(t) {
     oninput: () => nameErr.replaceChildren(),
   });
 
-  // The messages: a box each, what's wrong with it, and a note on a variable that doesn't work yet; × while there's another.
+  // The messages: a box each and what's wrong with it; × while there's another. The preview is the one being written.
   let rows = [];
+  const preview = el('div');
+  const draw = ({ box }) => preview.replaceChildren(timerLine(box.value.replace(/\s+/g, ' ').trim()));
   const list = el('div'),
     more = el('button', { className: 'link', textContent: P.botTimerMore, onclick: () => (addRow(''), rows.at(-1).box.focus()) });
   const number = () => {
@@ -145,7 +160,11 @@ function timerEditor(t) {
       dir: 'auto',
       value: text,
       placeholder: P.botTimerPh,
-      oninput: () => err.replaceChildren(),
+      onfocus: () => draw(row),
+      oninput: () => {
+        err.replaceChildren();
+        draw(row);
+      },
     });
     const x = el('button', {
       className: 'timer-x',
@@ -185,7 +204,7 @@ function timerEditor(t) {
     try {
       const messages = sent.map((r) => r.box.value);
       const r = await api(t ? 'PUT' : 'POST', `/api/bot/timers${t ? `/${t.id}` : ''}`, { name: name.value, messages, every, lines, offline, offEvery });
-      d.close();
+      botClose(save);
       gotTimers(r.timers);
       const later = r.saved.messages.some((m) => m.check === 'unknown' && BOT_LINK.test(m.text));
       toast(later ? P.botCmdLater : P.saved, false, false, later ? 5000 : 2000);
@@ -204,45 +223,46 @@ function timerEditor(t) {
   const del = el('button', { className: 'danger', textContent: P.botCmdDelete });
   twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/timers/${t.id}`).then(
-      (l) => (d.close(), gotTimers(l)),
+      (l) => (botClose(save), gotTimers(l)),
       (err) => toast(err.message, true),
     ),
   );
   const title = (text) => el('span', { className: 'lk-l', textContent: text }),
     hint = (text) => el('p', { className: 'lk-sub timer-hint', textContent: text });
-  d.replaceChildren(
-    el(
-      'div',
-      { className: 'timer-top' },
-      el('h2', { id: 'timerTitle', dir: 'auto', textContent: t?.name ?? P.botTimerTitle }),
-      el('button', { className: 'timer-x', textContent: '×', ariaLabel: P.botTimerClose, onclick: () => d.close() }),
-    ),
-    el('div', {}, title(P.botTimerName), name, nameErr),
-    el('div', {}, title(P.botTimerMessages), list, more),
-    el('div', {}, title(P.botTimerEvery), timerChips(timer, 'every', TIMER_LIVE, [2, 240], P.botTimerEvery, minutes)),
-    el(
-      'div',
-      {},
-      title(P.botTimerActive),
-      hint(P.botTimerActiveHint),
-      timerChips(timer, 'lines', TIMER_LINES, [1, 500], P.botTimerActive, (n) => (n ? fd(n) : P.botTimerAlways)),
-    ),
-    el(
-      'div',
-      {},
-      el('div', { className: 'timer-line' }, title(P.botTimerOffline), el('label', { className: 'switch' }, off, el('span'))),
-      hint(P.botTimerOfflineHint),
-      offChips,
-    ),
-    saveErr,
-    el('div', { className: 'profile-actions' }, t ? del : '', el('button', { className: 'ghost', textContent: P.botCancel, onclick: () => d.close() }), save),
+  botDrawer(
+    botIcon(botSvg('clock'), 'info'),
+    t?.name ?? P.botTimerNew,
+    [
+      el('div', {}, title(P.botTimerName), name, nameErr),
+      el('div', {}, title(P.botTimerMessages), list, more),
+      el('div', {}, title(P.botTimerEvery), timerChips(timer, 'every', TIMER_LIVE, [2, 240], P.botTimerEvery, minutes)),
+      el(
+        'div',
+        {},
+        title(P.botTimerActive),
+        hint(P.botTimerActiveHint),
+        timerChips(timer, 'lines', TIMER_LINES, [1, 500], P.botTimerActive, (n) => (n ? fd(n) : P.botTimerAlways)),
+      ),
+      el(
+        'div',
+        {},
+        el('div', { className: 'timer-line' }, title(P.botTimerOffline), el('label', { className: 'switch' }, off, el('span'))),
+        hint(P.botTimerOfflineHint),
+        offChips,
+      ),
+      saveErr,
+    ],
+    preview,
+    t ? del : '',
+    save,
   );
-  if (!d.open) d.showModal();
+  draw(rows[0]);
   (t ? rows[0].box : name).focus();
 }
 
 function wireTimers(socket) {
   $('#timerAdd').onclick = () => timerEditor();
   socket.on('botTimers', gotTimers);
+  setInterval(timerTurns, TIMER_TURN_MS);
   inLang(renderTimers);
 }

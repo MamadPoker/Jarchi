@@ -783,13 +783,59 @@ test("the Bot page's tabs: the status card above them, each part in its own tab,
   const consts = src.slice(src.indexOf('const BOT_TYPES'), src.indexOf('const BOT_SAMPLE'));
   const fn = src.slice(src.indexOf('function botCounts'), src.indexOf('// The thank-yous and the tip'));
   const { botCounts: inVm } = vm.runInNewContext(`${consts}; ${fn}; ({ botCounts })`);
-  const botCounts = (b) => [...inVm(b)]; // an array of this realm, for deepEqual
+  const botCounts = (b) => [...inVm(b)].map((n) => [...n]); // arrays of this realm, for deepEqual; [on, of all]
   const defaults = { follow: 'a', sub: 'a', gift_sub: 'a', kicks: 'a', raid: 'a' };
   assert.deepEqual(
     botCounts({ defaults, on: { follow: true, sub: true, raid: false, tip: true, battle: true } }),
-    [2, 2],
+    [
+      [2, 5],
+      [2, 2],
+    ],
     'the bot without a tip or battle message yet',
   );
-  assert.deepEqual(botCounts({ defaults: { ...defaults, tip: 'a', battle: 'a' }, on: { follow: true, sub: true, tip: true, battle: true } }), [3, 3]);
-  assert.deepEqual(botCounts({ defaults: { ...defaults, battle: 'a' }, on: {} }), [0, 2]);
+  assert.deepEqual(botCounts({ defaults: { ...defaults, tip: 'a', battle: 'a' }, on: { follow: true, sub: true, tip: true, battle: true } }), [
+    [3, 6],
+    [3, 3],
+  ]);
+  assert.deepEqual(botCounts({ defaults: { ...defaults, battle: 'a' }, on: {} }), [
+    [0, 5],
+    [2, 3],
+  ]);
+});
+
+test("the Bot page's messages as in chat: sample values in gold, in a Persian line too, and what isn't a value as typed", () => {
+  const read = (...f) => fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', ...f), 'utf8');
+  const src = read('bot.js');
+  // The page's el(), just enough of it: an element is its tag and what's in it.
+  const el = (tag, { textContent, className = '' } = {}) => ({
+    tag: className || tag,
+    kids: [textContent],
+    get textContent() {
+      return this.kids.join('');
+    },
+    replaceChildren(...kids) {
+      this.kids = kids;
+    },
+  });
+  const fn = src.slice(src.indexOf('function botFilled'), src.indexOf("// A message as TheJarchi's line in chat"));
+  const { botFilled } = vm.runInNewContext(`${read('bidi.js')}; ${fn}; ({ botFilled })`, { el, addEventListener() {} });
+  const show = (n) => (typeof n === 'string' ? n : `<${n.tag}>${n.kids.map(show).join('')}</>`);
+  const said = (text, values) => botFilled(text, values).map(show).join('');
+  assert.equal(said('Thanks @{user}! Months: {months}', { user: 'Sara', months: 6 }), 'Thanks @<bot-ph>Sara</>! Months: <bot-ph>6</>');
+  assert.equal(said('Hi {nobody}', { user: 'Sara' }), 'Hi {nobody}');
+  assert.equal(said('مرسی @{user} بابت فالو', { user: 'Sara' }), 'مرسی <bdi>@<bot-ph>Sara</></> بابت فالو');
+  assert.equal(said('', {}), '');
+});
+
+test("the Bot page's drawer: an answer that comes late closes only its own editor, not the one opened since", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', f), 'utf8');
+  const [line] = read('bot.js').match(/^const botClose = .*$/m);
+  let closed = 0;
+  const { botClose } = vm.runInNewContext(`${line}; ({ botClose })`, { $: () => ({ close: () => closed++ }) });
+  botClose({ isConnected: false }); // its Save is gone: another editor is in the drawer
+  assert.equal(closed, 0);
+  botClose({ isConnected: true });
+  assert.equal(closed, 1);
+  // A command's and a timer's editor close it through botClose only.
+  for (const f of ['commands.js', 'timers.js']) assert.ok(!read(f).includes("$('#botDrawer').close()"), f);
 });
