@@ -1,6 +1,12 @@
 [
   {
     "version": "unreleased",
+    "types": [],
+    "en": [],
+    "fa": []
+  },
+  {
+    "version": "1.0.22",
     "types": ["feature", "feature", "improve"],
     "en": [
       "Chat bot: new Shoutouts, you or a mod type !so and a name, and TheJarchi tells your Kick chat to go follow them, with a link to click",
