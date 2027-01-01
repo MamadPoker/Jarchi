@@ -1,7 +1,7 @@
 // ---------- Shoutouts (the Bot page; core/shoutouts.js keeps them and decides when TheJarchi posts one) ----------
 // Two cards: !so, for the streamer and mods, with its message (edited in the side drawer like a thank-you, js/bot.js
-// botTextEditor); and when a channel in the list gets one by itself. Then the list: a box to add a channel, and a card for
-// each one, saying whether it got its shoutout this stream.
+// botTextEditor); and when one is given by itself: to a channel in the list that chats, and to anyone who raids. Then the
+// list: a box to add a channel, and a card for each one, saying whether it got its shoutout this stream.
 let shouts = null; // core/shoutouts.js state(): { on, text, def, textMax, max, chat, raid, nth, list: [{ name, done, said, picture }] }
 let shoutsNew = null; // the NEW tag stays while the panel is open, after the tab was first opened (like the timers')
 const SO_NTH = [1, 2, 3, 5];
@@ -79,7 +79,7 @@ const soEditor = () =>
     },
   });
 
-// When a channel in the list gets one by itself: a row with a switch for each, and after which of their messages.
+// When one is given by itself: a row with a switch for each, and after which message of a channel in the list.
 function soAuto() {
   const P = S.panel;
   const row = (icon, name, hint, key, ...rest) =>
