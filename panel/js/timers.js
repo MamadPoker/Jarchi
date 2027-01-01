@@ -204,7 +204,7 @@ function timerEditor(t) {
     try {
       const messages = sent.map((r) => r.box.value);
       const r = await api(t ? 'PUT' : 'POST', `/api/bot/timers${t ? `/${t.id}` : ''}`, { name: name.value, messages, every, lines, offline, offEvery });
-      $('#botDrawer').close();
+      botClose(save);
       gotTimers(r.timers);
       const later = r.saved.messages.some((m) => m.check === 'unknown' && BOT_LINK.test(m.text));
       toast(later ? P.botCmdLater : P.saved, false, false, later ? 5000 : 2000);
@@ -223,7 +223,7 @@ function timerEditor(t) {
   const del = el('button', { className: 'danger', textContent: P.botCmdDelete });
   twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/timers/${t.id}`).then(
-      (l) => ($('#botDrawer').close(), gotTimers(l)),
+      (l) => (botClose(save), gotTimers(l)),
       (err) => toast(err.message, true),
     ),
   );

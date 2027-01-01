@@ -826,3 +826,16 @@ test("the Bot page's messages as in chat: sample values in gold, in a Persian li
   assert.equal(said('مرسی @{user} بابت فالو', { user: 'Sara' }), 'مرسی <bdi>@<bot-ph>Sara</></> بابت فالو');
   assert.equal(said('', {}), '');
 });
+
+test("the Bot page's drawer: an answer that comes late closes only its own editor, not the one opened since", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', f), 'utf8');
+  const [line] = read('bot.js').match(/^const botClose = .*$/m);
+  let closed = 0;
+  const { botClose } = vm.runInNewContext(`${line}; ({ botClose })`, { $: () => ({ close: () => closed++ }) });
+  botClose({ isConnected: false }); // its Save is gone: another editor is in the drawer
+  assert.equal(closed, 0);
+  botClose({ isConnected: true });
+  assert.equal(closed, 1);
+  // A command's and a timer's editor close it through botClose only.
+  for (const f of ['commands.js', 'timers.js']) assert.ok(!read(f).includes("$('#botDrawer').close()"), f);
+});

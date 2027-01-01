@@ -141,8 +141,10 @@ function botDrawer(icon, title, fields, preview, other, save) {
     el('div', { className: 'bot-dr-foot' }, other, el('button', { className: 'ghost', textContent: S.panel.botCancel, onclick: () => d.close() }), save),
   );
   if (!d.open) d.showModal();
-  return d;
 }
+// Saved or deleted: closes the drawer, unless another editor is open in it by now (Cancel works while this one's answer is on
+// its way, and what's typed in the next one would be lost). save: that editor's own Save, on the page only while it's shown.
+const botClose = (save) => save.isConnected && $('#botDrawer').close();
 
 const botText = (type) => botSt.bot.texts[type] ?? botSt.bot.defaults[type];
 // An insert button's word: a tip's own where it has one (the donor's name; an amount in crypto, not Kicks).
@@ -281,7 +283,7 @@ function botEditor(type) {
     count = el('small', { className: 'bot-count' });
   const save = el('button', { className: 'primary', textContent: S.panel.botSave });
   save.onclick = () =>
-    botSave({ texts: { [type]: box.value.trim() === b.defaults[type] ? null : box.value.trim() } }).catch((err) => (why.textContent = botRefused(err)));
+    botSave({ texts: { [type]: box.value.trim() === b.defaults[type] ? null : box.value.trim() } }, save).catch((err) => (why.textContent = botRefused(err)));
   const check = () => {
     const w = botWhy(box.value, names, b.textMax);
     preview.replaceChildren(botLine(box.value.trim() || ' '));
@@ -320,11 +322,11 @@ function botEditor(type) {
   box.focus();
 }
 
-// A switch or a text, kept by the bot; a text's drawer closes once it's saved. Refused: why, for who asked.
+// A switch or a text, kept by the bot; a text's drawer (save: its Save) closes once it's saved. Refused: why, for who asked.
 const botRefused = (err) => (err.field ? botWhyText(err.field) : err.message);
-const botSave = (body) =>
+const botSave = (body, save) =>
   api('PUT', '/api/bot/settings', body).then((st) => {
-    $('#botDrawer').close();
+    if (save) botClose(save); // before the toast, which goes into an open dialog
     gotBot(st);
     toast(S.panel.saved);
   });

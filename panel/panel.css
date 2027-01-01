@@ -2962,9 +2962,9 @@ main {
   .bot-eyes,
   .bot-dots i,
   .bot-page,
-  .robo *,
-  .bot-drawer {
-    animation: none;
+  .robo :is(.ant, .eye),
+  .profile-dialog.bot-drawer {
+    animation: none !important; /* the robot's and the drawer's own come later in this file */
   }
 }
 /* The status card; beside it, when there are any, TheJarchi's latest lines (one over the other on a narrow page) */
@@ -3214,7 +3214,7 @@ h2.bot-is {
 }
 .bot-mod-row > div {
   display: flex;
-  flex: 0 0 245px; /* both as wide, so their words line up */
+  flex: 0 1 245px; /* both as wide, so their words line up */
   align-items: center;
   gap: 6px;
 }

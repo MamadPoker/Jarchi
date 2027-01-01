@@ -282,7 +282,7 @@ function cmdEditor(c) {
     save.disabled = true;
     try {
       const r = await api(c ? 'PUT' : 'POST', `/api/bot/commands${c ? `/${c.id}` : ''}`, { name: cmd.name, text: cmd.text, mode, who, wait });
-      $('#botDrawer').close();
+      botClose(save);
       gotCommands(r.commands);
       const later = r.saved.check === 'unknown' && BOT_LINK.test(r.saved.text);
       toast(later ? S.panel.botCmdLater : S.panel.saved, false, false, later ? 5000 : 2000);
@@ -297,7 +297,7 @@ function cmdEditor(c) {
   const del = el('button', { className: 'danger', textContent: S.panel.botCmdDelete });
   twoClick(del, del, 'botCmdDelete', 'botCmdSure', () =>
     api('DELETE', `/api/bot/commands/${c.id}`).then(
-      (list) => ($('#botDrawer').close(), gotCommands(list)),
+      (list) => (botClose(save), gotCommands(list)),
       (err) => toast(err.message, true),
     ),
   );
