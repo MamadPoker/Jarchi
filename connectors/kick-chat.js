@@ -124,6 +124,15 @@ async function avatar(slug) {
   return status === 200 ? (json?.user?.profile_pic ?? null) : null;
 }
 
+// Is there a channel by this name? -> its name as its owner writes it, null when there's none or Kick banned it. Throws
+// when Kick doesn't say.
+async function channelName(slug) {
+  const { status, json } = await module.exports.kickGet(`/api/v2/channels/${encodeURIComponent(slug)}`);
+  if (status === 404 || json?.is_banned) return null;
+  if (status !== 200 || !json?.user?.username) throw new Error(`Kick channel ${status}`);
+  return String(json.user.username);
+}
+
 // "hi [emote:37226:KEKW]" -> text and emote parts.
 function kickParts(content) {
   const parts = [];
@@ -598,4 +607,19 @@ function connect(slug, cb) {
   };
 }
 
-module.exports = { connect, handle, official, kickParts, kickBadges, biggest, avatar, kickGet, subMonths, pusherUrl, PUSHER, SETTLE_MS, GIFT_WAIT_MS };
+module.exports = {
+  connect,
+  handle,
+  official,
+  kickParts,
+  kickBadges,
+  biggest,
+  avatar,
+  channelName,
+  kickGet,
+  subMonths,
+  pusherUrl,
+  PUSHER,
+  SETTLE_MS,
+  GIFT_WAIT_MS,
+};

@@ -4,9 +4,11 @@
 // Jarchi's own commands (!uptime, !title, !game, !lastlive): only their switches ('botBuiltins'), with the one for mods managing commands
 // from chat (mods).
 // The timed messages (core/timers.js): the same routes ('botTimers').
+// The shoutouts (core/shoutouts.js): their settings, and the list's channels by name ('botShoutouts').
 const bot = require('../../core/bot');
 const commands = require('../../core/commands');
 const timers = require('../../core/timers');
+const shoutouts = require('../../core/shoutouts');
 
 module.exports = function register(app) {
   app.get('/api/bot', async (req, res) => res.json(await bot.state()));
@@ -36,4 +38,8 @@ module.exports = function register(app) {
   app.put('/api/bot/timers/:id', saveTimer);
   app.post('/api/bot/timers/:id/on', (req, res) => res.json(timers.setOn(req.params.id, req.body?.on)));
   app.delete('/api/bot/timers/:id', (req, res) => res.json(timers.remove(req.params.id)));
+  app.get('/api/bot/shoutouts', (req, res) => res.json(shoutouts.state()));
+  app.put('/api/bot/shoutouts', async (req, res) => res.json(await shoutouts.save(req.body)));
+  app.post('/api/bot/shoutouts/channels', async (req, res) => res.json(await shoutouts.add(req.body?.name)));
+  app.delete('/api/bot/shoutouts/channels/:name', (req, res) => res.json(shoutouts.remove(req.params.name)));
 };

@@ -60,7 +60,7 @@ const { chatMessage } = require('../core/events');
 const { kickBadges } = require('../connectors/kick-chat');
 
 const save = (fields, id) => commands.save(id, { name: '!hi', text: 'Hello', mode: 'reply', who: 'everyone', wait: 0, ...fields });
-const LATER = ['uptime', 'title', 'game', 'category', 'lastlive', 'addcom', 'EditCom', 'delcom']; // Jarchi's own since 1.0.20
+const LATER = ['uptime', 'title', 'game', 'category', 'lastlive', 'addcom', 'EditCom', 'delcom', 'so']; // Jarchi's own since 1.0.20, and !so (core/shoutouts.js)
 const named = (name) => commands.list().find((c) => c.name === name);
 const ID = '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 // A Kick chat message, its badges as Kick sends them.

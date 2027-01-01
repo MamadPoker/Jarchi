@@ -1,9 +1,19 @@
 [
   {
     "version": "unreleased",
-    "types": ["improve"],
-    "en": ["Chat bot: the page has a fresh look, with big tiles, your messages shown as in chat, and Edit in a side drawer with a live preview"],
-    "fa": ["ربات چت: صفحه‌ش ظاهر تازه‌ای داره، با کاشی‌های بزرگ، پیام‌ها همون‌جوری که توی چت دیده میشن و ویرایش توی پنجره‌ی کناری با پیش‌نمایش زنده"]
+    "types": ["feature", "feature", "improve", "improve"],
+    "en": [
+      "Chat bot: new Shoutouts, you or a mod type !so and a name, and TheJarchi tells your Kick chat to go follow them",
+      "Chat bot: streamers you add to your Shoutouts list get one by themselves when they chat or raid you, once per stream",
+      "Chat bot: the page has a fresh look, with big tiles, your messages shown as in chat, and Edit in a side drawer with a live preview",
+      "Kick: a raid is now called a raid everywhere in Jarchi"
+    ],
+    "fa": [
+      "ربات چت: شات‌اوت اومد، خودت یا یه مود ⁦!so⁩ و یه اسم می‌زنید و TheJarchi به چت کیکت میگه برن فالوش کنن",
+      "ربات چت: استریمرهایی که به لیست شات‌اوت اضافه می‌کنی، وقتی توی چت پیام میدن یا رید می‌کنن خودشون شات‌اوت می‌گیرن، توی هر استریم یه بار",
+      "ربات چت: صفحه‌ش ظاهر تازه‌ای داره، با کاشی‌های بزرگ، پیام‌ها همون‌جوری که توی چت دیده میشن و ویرایش توی پنجره‌ی کناری با پیش‌نمایش زنده",
+      "کیک: حالا همه‌جای جارچی به رید می‌گیم «رید»"
+    ]
   },
   {
     "version": "1.0.21",

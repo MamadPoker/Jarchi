@@ -360,7 +360,7 @@
 
           <!-- ===== Bot (js/bot.js; core/bot.js talks to TheJarchi, bot.jarchi.app). "Connecting to TheJarchi…" until Jarchi
            answers; then the status card (the main switch and Send a test) with TheJarchi's latest lines in the Kick chat beside
-           it (when Jarchi has any), why it can't reach the bot (if so), the /mod notice until "I did it", and four tabs as big
+           it (when Jarchi has any), why it can't reach the bot (if so), the /mod notice until "I did it", and five tabs as big
            tiles, one open at a time (remembered): the streamer's own chat commands, the thank-you messages, the timed messages,
            and Jarchi features (the Song Battle link, what TheJarchi always posts). Each tile has a count (the commands; the
            messages or timers that are on). A tab's messages are cards, and Edit opens the side drawer (#botDrawer). ===== -->
@@ -477,6 +477,16 @@
                   <small data-i18n="botFeaturesIs"></small>
                   <span id="botFeaturesCount" class="bot-tile-n" hidden></span>
                 </button>
+                <button role="tab" id="tab-bot-shoutouts" aria-controls="pane-bot-shoutouts" data-tab="shoutouts">
+                  <span class="bot-ic gift"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z" />
+                      <path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11" /></svg
+                  ></span>
+                  <b><span data-i18n="botSo"></span><span id="soNew" class="nav-new" data-i18n="navNew" hidden></span></b>
+                  <small data-i18n="botSoIs"></small>
+                  <span id="soCount" class="bot-tile-n" hidden></span>
+                </button>
               </div>
               <!-- The streamer's own commands (js/commands.js; core/commands.js): shown also while the bot can't be reached. -->
               <div class="pane" role="tabpanel" id="pane-bot-cmds" aria-labelledby="tab-bot-cmds" data-tab="cmds">
@@ -548,6 +558,36 @@
                 </div>
                 <div id="botLinks"><ol id="botLinkList" class="bot-cards"></ol></div>
                 <p class="cmd-empty bot-none" data-i18n="botNone"></p>
+              </div>
+              <!-- !so and the channels with automatic shoutouts (js/shoutouts.js; core/shoutouts.js): shown also while the bot can't
+               be reached. -->
+              <div class="pane" role="tabpanel" id="pane-bot-shoutouts" aria-labelledby="tab-bot-shoutouts" data-tab="shoutouts" hidden>
+                <div class="bot-head">
+                  <h2 data-i18n="botSo"></h2>
+                  <p data-i18n="botSoIs"></p>
+                </div>
+                <ul id="soCards" class="bot-cards so-cards"></ul>
+                <div class="bot-head sub">
+                  <h2 data-i18n="botSoAdd"></h2>
+                  <p id="soAddHint"></p>
+                </div>
+                <form id="soAdd" class="so-add">
+                  <input
+                    id="soName"
+                    type="text"
+                    dir="ltr"
+                    maxlength="26"
+                    autocomplete="off"
+                    spellcheck="false"
+                    data-placeholder="botSoPh"
+                    data-aria="botSoPh"
+                    aria-describedby="soErr"
+                  />
+                  <button class="lk-btn g bt-sm" data-i18n="botSoAddBtn"></button>
+                  <small id="soErr" class="bot-why" role="alert"></small>
+                </form>
+                <p id="soEmpty" class="cmd-empty" data-i18n="botSoEmpty" hidden></p>
+                <ul id="soList" class="bot-cards small"></ul>
               </div>
             </div>
           </section>
@@ -2683,7 +2723,7 @@
     </dialog>
 
     <!-- The Bot page's side drawer: a command, a timed message or one of the bot's own messages, new or changed (js/bot.js
-       botDrawer fills it, for js/commands.js cmdEditor and js/timers.js timerEditor too). -->
+       botDrawer fills it, for js/commands.js cmdEditor, js/timers.js timerEditor and js/shoutouts.js too). -->
     <dialog id="botDrawer" class="profile-dialog cmd-dialog timer-dialog bot-drawer" aria-labelledby="botDrawerTitle"></dialog>
     <!-- A channel points reward, new or changed (js/rewards.js rewardEditor fills it). -->
     <dialog id="rewardDialog" class="profile-dialog cmd-dialog timer-dialog rw-dialog" aria-labelledby="rewardTitle"></dialog>
@@ -3005,6 +3045,7 @@
     <script src="js/bot.js"></script>
     <script src="js/commands.js"></script>
     <script src="js/timers.js"></script>
+    <script src="js/shoutouts.js"></script>
     <script src="js/rewards.js"></script>
     <script src="js/art.js"></script>
     <script src="js/start.js"></script>

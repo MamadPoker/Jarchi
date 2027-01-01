@@ -571,6 +571,7 @@ function build() {
   wireBot(socket);
   wireCommands(socket);
   wireTimers(socket);
+  wireShoutouts(socket);
   wireRewards(socket);
   wireChatPop(socket);
 

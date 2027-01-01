@@ -432,6 +432,38 @@ test('chat commands: the text to /v1/links (why it is refused), a use as { type:
   fake.down = false;
 });
 
+test('a shoutout: the bot gets a command, and the answer is whether it is in chat; yes too when the bot took too long', async () => {
+  const { bot } = start();
+  await bot.setOn(true);
+  const use = { text: 'Go follow @{target}: kick.com/rko', user: 'Ali', target: 'Rko', mode: 'plain', reply_to: null };
+  assert.equal(await bot.shoutout(use), true);
+  assert.deepEqual(fake.events.at(-1), { type: 'cmd', ...use });
+  fake.skip = 'busy';
+  assert.equal(await bot.shoutout(use), false);
+  fake.skip = '';
+  fake.down = true;
+  assert.equal(await bot.shoutout(use), false);
+  fake.down = false;
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  };
+  assert.equal(await bot.shoutout(use), true, 'the bot posts it itself by then: never a second one');
+  globalThis.fetch = fetch;
+  await bot.setOn(false);
+  assert.equal(await bot.shoutout(use), false);
+
+  // Too long to answer before it ever got the shoutout (no key yet): not in chat.
+  const other = start({ login: 'New_Here' }).bot;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/v1/register')) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    return fetch(url, init);
+  };
+  await other.setOn(true);
+  assert.equal(await other.shoutout(use), false);
+  globalThis.fetch = fetch;
+});
+
 test('timed messages: posted as a command nobody asked for, only while the commands are quiet; live only while TheJarchi is on', async (t) => {
   const { bot } = start({ login: 'Mamad_Poker' });
   fake.live = true;
@@ -743,7 +775,15 @@ test("the Bot page's text check: what the bot would refuse", () => {
   assert.equal(why('Thanks {link}'), 'placeholder'); // only the battle link's message has {link}
 
   // The Song Battle link's message: {link} once, and the text around it is checked without the link.
-  const battle = (t) => botWhy(t, ['link'], 200);
+  const battle = (t) => botWhy(t, ['link'], 200),
+    shoutout = (t) => botWhy(t, ['name', 'link'], 200); // its link isn't a must, and its name may have an @
+  assert.deepEqual(['Go {name}!', 'Go @{name}: {link} {link}', 'Go {user}', '@rko', 'see x.com {link}'].map(shoutout), [
+    '',
+    '',
+    'placeholder',
+    'mention',
+    'link',
+  ]);
   assert.equal(battle('🎶 Vote for the next song: {link}'), '');
   assert.equal(battle('Vote for the next song!'), 'nolink');
   assert.equal(battle('{link} {link}'), 'placeholder');
@@ -762,16 +802,30 @@ test("the Bot page's tabs: the status card above them, each part in its own tab,
     return page.slice(from, to < 0 ? undefined : to);
   };
   const tabs = page.slice(0, page.indexOf('<div class="pane"'));
-  for (const id of ['botOn', 'botTest', 'botError', 'botMod', 'cmdCount', 'cmdNew', 'timerCount', 'timerNew', 'botThanksCount', 'botFeaturesCount'])
+  for (const id of [
+    'botOn',
+    'botTest',
+    'botError',
+    'botMod',
+    'cmdCount',
+    'cmdNew',
+    'timerCount',
+    'timerNew',
+    'botThanksCount',
+    'botFeaturesCount',
+    'soCount',
+    'soNew',
+  ])
     assert.ok(tabs.includes(`id="${id}"`), `${id} above the tabs' panes`);
   for (const [tab, ids] of Object.entries({
     cmds: ['cmdAdd', 'cmdMods', 'cmdList'],
     thanks: ['botList'],
     timers: ['timerAdd', 'timerList'],
     features: ['botLinkList'],
+    shoutouts: ['soCards', 'soAdd', 'soList'],
   }))
     for (const id of ids) assert.ok(pane(tab).includes(`id="${id}"`), `${id} in the ${tab} tab`);
-  assert.equal([...page.matchAll(/role="tab" /g)].length, 4);
+  assert.equal([...page.matchAll(/role="tab" /g)].length, 5);
   // The notice has both of TheJarchi's accounts: the normal one, and the one with the BOT badge.
   assert.deepEqual(
     [...tabs.matchAll(/<code dir="ltr">(\/mod [^<]+)</g)].map((m) => m[1]),

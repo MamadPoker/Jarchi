@@ -74,8 +74,10 @@ function cmdModsSeen() {
   if (!$('#pane-bot-cmds').hidden) seen('cmdmods');
 }
 function gotCommands(list) {
+  const own = soOwn();
   botCmds = list;
   renderCommands();
+  if (soOwn() !== own) renderShoutouts(); // its !so card says which one answers
 }
 
 // Why TheJarchi doesn't post a text, '' when it does. An unsafe link: Google's terms want who says so, and their page.

@@ -39,6 +39,7 @@ const RESERVED = [
   'addcom',
   'editcom',
   'delcom',
+  'so', // core/shoutouts.js
 ];
 const NAME = /^[\p{L}\p{N}]{1,20}$/u; // nameOf()'s
 const MODES = ['reply', 'tag', 'plain']; // how TheJarchi answers: a reply to their message, their @name in front, or just the text
