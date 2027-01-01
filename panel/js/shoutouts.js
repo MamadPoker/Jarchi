@@ -2,16 +2,22 @@
 // Two cards: !so, for the streamer and mods, with its message (edited in the side drawer like a thank-you, js/bot.js
 // botTextEditor); and when a channel in the list gets one by itself. Then the list: a box to add a channel, and a card for
 // each one, saying whether it got its shoutout this stream.
-let shouts = null; // core/shoutouts.js state(): { on, text, def, textMax, max, chat, raid, nth, list: [{ name, done, said }] }
+let shouts = null; // core/shoutouts.js state(): { on, text, def, textMax, max, chat, raid, nth, list: [{ name, done, said, picture }] }
 let shoutsNew = null; // the NEW tag stays while the panel is open, after the tab was first opened (like the timers')
 const SO_NTH = [1, 2, 3, 5];
-const SO_SAMPLE = { name: '@Rko', link: 'kick.com/rko' };
+// Who the previews shout out: the streamer's own channel, never someone else's.
+const soSample = () => {
+  const name = kick?.login || 'StreamerName';
+  return { name: `@${name}`, link: `kick.com/${name.toLowerCase().replace(/_/g, '-')}` };
+};
+let soSampled = ''; // the name the cards were drawn with
 
 const loadShoutouts = () => api('GET', '/api/bot/shoutouts').then(gotShoutouts, (err) => toast(err.message, true));
 function gotShoutouts(st) {
   const { list: _a, ...now } = st,
     { list: _b, ...old } = shouts ?? {};
-  const same = JSON.stringify(now) === JSON.stringify(old); // only the list changed (a message counted): the cards stay, with what has the focus
+  // Only the list changed (a message counted): the cards stay, with what has the focus.
+  const same = JSON.stringify(now) === JSON.stringify(old) && soSampled === soSample().name;
   shouts = st;
   if (same) renderShoutList();
   else renderShoutouts();
@@ -19,6 +25,7 @@ function gotShoutouts(st) {
 function renderShoutouts() {
   if (!shouts) return;
   $('#soAddHint').textContent = tpl(S.panel.botSoAddHint, { max: fd(shouts.max) });
+  soSampled = soSample().name;
   $('#soCards').replaceChildren(soCommand(), soAuto());
   renderShoutList();
   if (view !== 'bot') return;
@@ -33,7 +40,7 @@ const soSave = (body) =>
   });
 
 // The message as it reads in chat: {name} always comes with its @ (typed with one or not).
-const soLine = (text) => botLine(text.replace(/@\{name\}/g, '{name}'), SO_SAMPLE);
+const soLine = (text) => botLine(text.replace(/@\{name\}/g, '{name}'), soSample());
 // The streamer's own !so, from before Jarchi had one: while it's on, that one answers (core/commands.js).
 const soOwn = () => !!botCmds?.some((c) => c.on && c.name === 'so');
 function soCommand() {
@@ -63,7 +70,6 @@ const soEditor = () =>
     standard: shouts.def,
     max: shouts.textMax,
     words: S.panel.botSoWord,
-    hint: S.panel.botSoWords,
     line: soLine,
     put: async (text, save) => {
       const st = await api('PUT', '/api/bot/shoutouts', { text });
@@ -114,17 +120,26 @@ function soAuto() {
   );
 }
 
+// A channel's picture over its letter, once it's loaded; the letter stays when there's none or it fails. Kept by address, as
+// the list is drawn again with every message of theirs.
+const soPics = new Map();
+function soPicture(url) {
+  if (!url) return '';
+  if (!soPics.has(url))
+    soPics.set(url, el('img', { hidden: true, alt: '', onload: (e) => (e.target.hidden = false), src: `/remote?u=${encodeURIComponent(url)}` }));
+  return soPics.get(url);
+}
 function renderShoutList() {
   const P = S.panel,
     { list, chat, nth } = shouts;
   tabCount($('#soCount'), tpl(P.botSoN, { n: fd(list.length) }));
   $('#soEmpty').hidden = list.length > 0;
   $('#soList').replaceChildren(
-    ...list.map(({ name, done, said }) =>
+    ...list.map(({ name, done, said, picture }) =>
       el(
         'li',
         { className: 'bot-card so-chan' },
-        el('span', { className: 'so-pf', ariaHidden: 'true', textContent: name[0].toUpperCase() }),
+        el('span', { className: 'so-pf', ariaHidden: 'true' }, name[0].toUpperCase(), soPicture(picture)),
         el(
           'div',
           {},

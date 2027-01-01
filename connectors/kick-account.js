@@ -519,6 +519,21 @@ async function names(ids) {
   }
   return found;
 }
+// Channels' profile pictures, by slug (50 at most). Only a streamer's own, which is at files.kick.com: Kick's default one,
+// or any other address, is left out.
+/** @param {string[]} slugs @returns {Promise<Map<string, string>>} */
+async function pictures(slugs) {
+  if (!can('channel:read')) throw fail(saved.refresh ? 'scope' : 'off');
+  const { data: channels } = await authed(`${API}/channels?${new URLSearchParams(slugs.map((s) => ['slug', s]))}`);
+  const found = new Map();
+  if (!channels?.length) return found; // /users without an id is this login's own account
+  const { data: users } = await authed(`${API}/users?${new URLSearchParams(channels.map((c) => ['id', String(c.broadcaster_user_id)]))}`);
+  for (const c of channels) {
+    const url = users?.find((u) => u.user_id === c.broadcaster_user_id)?.profile_picture;
+    if (/^https:\/\/files\.kick\.com\//.test(url)) found.set(c.slug, url);
+  }
+  return found;
+}
 // Accept them, or reject them (Kick gives the points back): 25 at most. -> the ids Kick didn't settle.
 /** @param {string[]} ids */
 async function settle(ids, accept) {
@@ -561,6 +576,7 @@ module.exports = {
   deleteReward,
   redemptions,
   names,
+  pictures,
   settle,
   botTicket,
   slug,

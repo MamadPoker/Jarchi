@@ -172,7 +172,7 @@ const cmdFill = (text, word = '{target}') =>
     if (Object.hasOwn(CMD_INFO, name)) return CMD_INFO[name];
     return Object.hasOwn(CMD_BOT_VARS, name) ? CMD_BOT_VARS[name] : typed;
   });
-const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'Ali_Gamer', channel: botSt?.channel || S.panel.botCmdChannel });
+const cmdSample = () => ({ user: BOT_SAMPLE.user, target: 'FriendName', channel: botSt?.channel || S.panel.botCmdChannel });
 
 // The answer as it will read in chat, the way the bot puts it together (its thanks.js command()): a reply to the viewer's
 // message (cmdPreview shows that one too), their @name in front unless {user} is in the text already, or just the text.

@@ -792,6 +792,16 @@ test("the Bot page's text check: what the bot would refuse", () => {
   assert.equal(battle('!vote {link}'), 'command');
 });
 
+test("the previews' names: the streamer's own channel in a shoutout, else ones that aren't a channel on Kick", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'panel', 'js', f), 'utf8');
+  const src = read('shoutouts.js'),
+    from = src.indexOf('const soSample');
+  const sample = (kick) => new Function('kick', `${src.slice(from, src.indexOf('\n};', from) + 3)} return soSample();`)(kick);
+  assert.deepEqual(sample({ login: 'Mamad_Poker' }), { name: '@Mamad_Poker', link: 'kick.com/mamad-poker' });
+  for (const none of [undefined, { login: '' }]) assert.deepEqual(sample(none), { name: '@StreamerName', link: 'kick.com/streamername' });
+  for (const f of ['bot.js', 'commands.js', 'timers.js', 'shoutouts.js']) assert.ok(!/\b(?:Rko|Dralder|Blushid|Sara_Plays|Ali_Gamer)\b/i.test(read(f)), f);
+});
+
 test("the Bot page's tabs: the status card above them, each part in its own tab, and each label's count", () => {
   const read = (...f) => fs.readFileSync(path.join(__dirname, '..', ...f), 'utf8');
   const html = read('panel', 'index.html'),

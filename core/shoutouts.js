@@ -24,6 +24,7 @@ const TEXT_MAX = 200; // like the thank-yous
 const NTH = [1, 2, 3, 5];
 const WAIT_MS = 30_000; // between two !so, for everyone
 const SAME_MS = 15 * 60_000; // back live this soon, it's the same stream (a drop), as for the bot's stream start message
+const DAY_MS = 24 * 3600_000;
 const SEEN_MS = 5 * 60_000; // how often that it's live is kept, for a drop that took Jarchi with it (the PC crashed)
 
 const { slug } = kickAccount; // one channel, however its name is written
@@ -46,6 +47,9 @@ let start = Number(saved.start) || 0,
   seen = Number(saved.seen) || 0, // when it was last known live
   kept = seen;
 const said = new Map();
+/** @type {Map<string, string>} */
+const pics = new Map(Object.entries(saved.pics ?? {})); // the list's profile pictures, by slug: only who has one
+let looked = 0; // when all of them were last asked for
 const going = []; // whose shoutout is on its way to the bot (slugs, one for each)
 
 const events = new EventEmitter(); // 'change': state()
@@ -54,7 +58,7 @@ const state = () => ({
   def: TEXT,
   textMax: TEXT_MAX,
   max: MAX,
-  list: st.list.map((name) => ({ name, done: done.has(slug(name)), said: said.get(slug(name)) ?? 0 })),
+  list: st.list.map((name) => ({ name, done: done.has(slug(name)), said: said.get(slug(name)) ?? 0, picture: pics.get(slug(name)) ?? '' })),
 });
 function changed() {
   const now = state();
@@ -63,7 +67,7 @@ function changed() {
 }
 function keep() {
   kept = seen;
-  store.save(FILE, { ...st, start, seen, done: [...done] });
+  store.save(FILE, { ...st, pics: Object.fromEntries(pics), start, seen, done: [...done] });
   return changed();
 }
 
@@ -121,12 +125,37 @@ async function add(typed) {
   if (!found) throw fail('so_missing');
   room(found); // again: another window may have added one meanwhile
   st.list.push(found);
+  look([found]); // not waited for: it's in the list with its letter until then
   return keep();
 }
 function remove(name) {
   st.list = st.list.filter((n) => slug(n) !== slug(name));
+  pics.delete(slug(name));
   return keep();
 }
+// Their profile pictures, from Kick's official API. No answer: what's known stays, and it's asked again with the next connection.
+async function look(names) {
+  const slugs = names.map(slug);
+  if (!slugs.length) return;
+  let found;
+  try {
+    found = await kickAccount.pictures(slugs);
+  } catch {
+    looked = 0;
+    return;
+  }
+  for (const s of slugs) {
+    if (found.has(s) && inList(s)) pics.set(s, found.get(s));
+    else pics.delete(s);
+  }
+  keep();
+}
+// All of them once Jarchi is connected to Kick, once a day at most: a new picture has a new address.
+kickAccount.events.on('status', ({ state }) => {
+  if (state !== 'connected' || Date.now() - looked < DAY_MS) return;
+  looked = Date.now();
+  look(st.list);
+});
 
 // ---------- When ----------
 // Is the channel live, in a stream we know the start of? A new one clears who got a shoutout.

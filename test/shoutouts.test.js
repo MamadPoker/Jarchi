@@ -11,7 +11,7 @@ const path = require('node:path');
 const DIR = (process.env.JARCHI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'jarchi-so-')));
 const HOUR = 3600e3;
 const ID = '7b0c6f9e-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
-const fake = { sent: [], took: true, live: true, on: true, links: [], asked: [], down: false, last: undefined };
+const fake = { sent: [], took: true, live: true, on: true, links: [], asked: [], down: false, last: undefined, pics: {}, noPics: false, looked: [] };
 const CHANNELS = { rko: 'Rko', dralder: 'Dralder', 'some-name': 'Some_Name' };
 
 // Jarchi started (again) on this data folder.
@@ -28,7 +28,15 @@ function start() {
     live: () => fake.live,
     isOn: () => fake.on,
   });
-  Object.assign(require('../connectors/kick-account'), { lastLive: () => fake.last, status: () => ({ login: 'Me' }) });
+  Object.assign(require('../connectors/kick-account'), {
+    lastLive: () => fake.last,
+    status: () => ({ login: 'Me' }),
+    pictures: async (slugs) => {
+      fake.looked.push(slugs);
+      if (fake.noPics) throw new Error('scope');
+      return new Map(slugs.filter((s) => fake.pics[s]).map((s) => [s, fake.pics[s]]));
+    },
+  });
   require('../connectors/kick-chat').kickGet = async (p) => {
     const slug = p.split('/').at(-1);
     fake.asked.push(slug);
@@ -109,14 +117,50 @@ test('the list: only Kick channels that exist, as Kick writes them, once each, 5
   await so.add('some_name');
   assert.deepEqual(fake.asked.at(-1), 'some-name');
   assert.deepEqual(so.state().list, [
-    { name: 'Rko', done: false, said: 0 },
-    { name: 'Some_Name', done: false, said: 0 },
+    { name: 'Rko', done: false, said: 0, picture: '' },
+    { name: 'Some_Name', done: false, said: 0, picture: '' },
   ]);
   await assert.rejects(so.add('RKO'), { code: 'so_taken' });
   for (let i = 2; i < 50; i++) await so.add(`many${i}`);
   await assert.rejects(so.add('dralder'), { code: 'so_max' });
   for (let i = 2; i < 50; i++) so.remove(`many${i}`);
   assert.equal(so.state().list.length, 2);
+});
+
+test("the list's pictures: asked for when a channel is added, and for all of them once Kick is connected", async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T20:00:00Z') });
+  const pic = (n) => `https://files.kick.com/images/user/1/${n}.webp`;
+  const connected = async () => {
+    require('../connectors/kick-account').events.emit('status', { state: 'connected' });
+    await new Promise(setImmediate);
+  };
+  fake.pics = { dralder: pic('d'), rko: pic('r') };
+  fake.looked.length = 0;
+  await so.add('dralder');
+  await new Promise(setImmediate);
+  assert.deepEqual([of('Dralder').picture, fake.looked], [pic('d'), [['dralder']]]);
+  await connected();
+  assert.deepEqual(fake.looked.at(-1), ['rko', 'some-name', 'dralder'], 'the ones from before too');
+  assert.deepEqual(
+    so.state().list.map((c) => c.picture),
+    [pic('r'), '', pic('d')],
+  );
+  await connected();
+  assert.equal(fake.looked.length, 2, 'once a day');
+  ({ so, commands, events } = start());
+  assert.equal(of('Dralder').picture, pic('d'), 'kept');
+  fake.noPics = true;
+  await connected();
+  assert.equal(of('Dralder').picture, pic('d'), 'Kick did not say');
+  fake.noPics = false;
+  fake.pics = { rko: pic('new') };
+  await connected();
+  assert.deepEqual([of('Rko').picture, of('Dralder').picture], [pic('new'), ''], 'asked again; changed, and taken off');
+  so.remove('dralder');
+  fake.pics = {};
+  t.mock.timers.tick(24 * HOUR);
+  await connected();
+  assert.equal(of('Rko').picture, '');
 });
 
 test('!so: the streamer and mods only, a real channel, 30 s between two', async (t) => {
@@ -166,7 +210,7 @@ test('when they chat: after their message number nth, once per stream; a link th
   newStream(t);
   await so.save({ text: 'بچه‌ها {name} رو ببینید 👉{link}، {link}!' });
   assert.deepEqual(await say('hi', 'Rko'), []);
-  assert.deepEqual(of('Rko'), { name: 'Rko', done: false, said: 1 });
+  assert.deepEqual(of('Rko'), { name: 'Rko', done: false, said: 1, picture: '' });
   assert.deepEqual(await say('hi', 'Dralder'), [], 'not in the list');
   assert.deepEqual(await say('hi again', 'Rko'), [
     { text: 'بچه‌ها @{target} رو ببینید 👉 kick.com/rko ، kick.com/rko!', user: 'Me', target: 'Rko', mode: 'plain', reply_to: null },

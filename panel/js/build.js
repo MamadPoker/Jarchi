@@ -382,6 +382,7 @@ function build() {
     renderProfile();
     renderKickAgain();
     if (view === 'viewers') renderViewers(); // its Kick link's hint
+    if (soSampled !== soSample().name) renderShoutouts(); // the preview has this account's name
   });
   // Home: new events (also from the test buttons), today's chat count, widget pages opening and closing.
   socket.on('event', (ev) => {
