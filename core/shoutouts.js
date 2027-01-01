@@ -24,6 +24,7 @@ const TEXT_MAX = 200; // like the thank-yous
 const NTH = [1, 2, 3, 5];
 const WAIT_MS = 30_000; // between two !so, for everyone
 const SAME_MS = 15 * 60_000; // back live this soon, it's the same stream (a drop), as for the bot's stream start message
+const SEEN_MS = 5 * 60_000; // how often that it's live is kept, for a drop that took Jarchi with it (the PC crashed)
 
 const { slug } = kickAccount; // one channel, however its name is written
 const saved = store.load(FILE);
@@ -42,8 +43,10 @@ const st = {
 // and how many messages each of the list said.
 let start = Number(saved.start) || 0,
   done = new Set(Array.isArray(saved.done) ? saved.done : []),
-  seen = 0; // when it was last known live
+  seen = Number(saved.seen) || 0, // when it was last known live
+  kept = seen;
 const said = new Map();
+const going = []; // whose shoutout is on its way to the bot (slugs, one for each)
 
 const events = new EventEmitter(); // 'change': state()
 const state = () => ({
@@ -59,7 +62,8 @@ function changed() {
   return now;
 }
 function keep() {
-  store.save(FILE, { ...st, start, done: [...done] });
+  kept = seen;
+  store.save(FILE, { ...st, start, seen, done: [...done] });
   return changed();
 }
 
@@ -139,18 +143,20 @@ function live() {
       said.clear();
     }
     keep();
-  }
+  } else if (seen - kept >= SEEN_MS) keep();
   return true;
 }
 setInterval(live, 15_000).unref(); // so a short drop is seen as one, also in a quiet chat
+// May this one (a slug) get an automatic one? Not while one is on its way: a raid and a message at once give one.
+const due = (who) => !done.has(who) && !going.includes(who);
 
 // One shoutout, as an answer to m when it's a mod's !so -> was it posted? Any kind counts as this stream's, so an automatic
-// one never follows a mod's. Noted before the bot answers: a raid and a message at once give one.
+// one never follows a mod's.
 async function post(name, m) {
   const now = live(), // first: a new stream starts a new list
     mine = done,
-    first = now && !mine.has(slug(name));
-  if (first) mine.add(slug(name));
+    who = slug(name);
+  going.push(who);
   const ok = await bot.shoutout({
     text: fill(st.text ?? TEXT, name),
     user: m?.user.name ?? kickAccount.status().login,
@@ -158,8 +164,9 @@ async function post(name, m) {
     mode: m ? 'reply' : 'plain',
     reply_to: m?.id ?? null,
   });
-  if (first && !ok) mine.delete(slug(name));
-  if (first) keep();
+  going.splice(going.indexOf(who), 1);
+  if (ok && now) mine.add(who);
+  keep();
   return ok;
 }
 
@@ -173,7 +180,7 @@ async function command(m, name) {
   const before = used;
   used = now;
   const found = await find(name).catch(() => null);
-  if (!found || !(await post(found, m))) used = before;
+  if ((!found || !(await post(found, m))) && used === now) used = before; // not a newer one's
 }
 
 // The Kick chat, only the bot's own channel's (as in core/commands.js).
@@ -186,7 +193,7 @@ async function heard(m) {
   const who = slug(name),
     n = (said.get(who) ?? 0) + 1;
   said.set(who, n);
-  if (st.chat && n >= st.nth && !done.has(who)) await post(name);
+  if (st.chat && n >= st.nth && due(who)) await post(name);
   else if (n <= st.nth) changed(); // the page counts along
 }
 bus.on('chat', heard);
@@ -195,7 +202,7 @@ bus.on('chat', heard);
 async function raided(ev) {
   if (ev.platform !== 'kick' || ev.type !== 'raid' || ev.test || !st.raid || !bot.ours(settings.get().chat.kickChannel)) return;
   const name = inList(ev.user);
-  if (name && live() && !done.has(slug(name))) await post(name);
+  if (name && live() && due(slug(name))) await post(name);
 }
 bus.on('event', raided);
 

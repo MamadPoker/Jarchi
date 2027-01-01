@@ -63,8 +63,9 @@ async function call(method, p, body, post = false, again = true) {
 }
 
 // One request to the bot -> { r, data: its JSON }. No answer, or one that isn't the bot's JSON (Cloudflare's error page
-// while the tunnel is down: HTTP 530, error 1033): offline; late when it took too long, so it may have got it.
-// post: the bot answers at the line's turn, about 15 seconds at most, or for the stream's start once Kick says it's live too: after 90 seconds the bot posts that itself.
+// while the tunnel is down: HTTP 530, error 1033): offline; late when an event took too long, so the bot may have got it.
+// post: the bot answers at the line's turn, about 15 seconds at most, or for the stream's start once Kick says it's live
+// too: after 90 seconds the bot posts that itself.
 async function ask(method, p, body, auth, post = false) {
   let r;
   try {
@@ -79,7 +80,7 @@ async function ask(method, p, body, auth, post = false) {
       signal: AbortSignal.timeout(!post ? 8000 : body.type === 'live' ? 100_000 : 30_000),
     });
   } catch (err) {
-    throw Object.assign(failed(502, 'offline'), { late: err.name === 'TimeoutError' });
+    throw Object.assign(failed(502, 'offline'), { late: p === '/v1/events' && err.name === 'TimeoutError' });
   }
   const data = await r.json().catch(() => null);
   if (!data || typeof data !== 'object') throw failed(502, 'offline');

@@ -34,16 +34,17 @@ const soSave = (body) =>
 
 // The message as it reads in chat: {name} always comes with its @ (typed with one or not).
 const soLine = (text) => botLine(text.replace(/@\{name\}/g, '{name}'), SO_SAMPLE);
+// The streamer's own !so, from before Jarchi had one: while it's on, that one answers (core/commands.js).
+const soOwn = () => !!botCmds?.some((c) => c.on && c.name === 'so');
 function soCommand() {
-  const P = S.panel,
-    own = botCmds?.some((c) => c.on && c.name === 'so'); // from before Jarchi had one: that one answers (core/commands.js)
+  const P = S.panel;
   return botCard(
     shouts.on,
     botIcon(botSvg('so'), 'gift'),
     el('b', { className: 'cmd-name', dir: 'ltr', textContent: '!so' }),
     botSwitch('!so', shouts.on, (on) => soSave({ on })),
     el('p', { className: 'bot-says', textContent: P.botSoHint }),
-    own ? el('p', { className: 'bot-why', textContent: P.botSoOwn }) : '',
+    soOwn() ? el('p', { className: 'bot-why', textContent: P.botSoOwn }) : '',
     soLine(shouts.text ?? shouts.def),
     el(
       'div',

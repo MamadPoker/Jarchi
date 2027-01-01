@@ -215,6 +215,35 @@ test('a raid: right away, real ones only, of this channel, while live', async (t
   assert.equal(fake.sent.length, 1, 'two at once give one');
 });
 
+test("two on their way at once: one that fails takes nothing back from the one that's posted", async (t) => {
+  newStream(t);
+  const slow = () => {
+    let fail;
+    fake.took = new Promise((r) => (fail = () => r(false)));
+    return fail;
+  };
+  let fail = slow();
+  const auto = raid('Rko');
+  fake.took = true;
+  assert.equal((await say('!so rko', 'Ali', 'moderator')).length, 1);
+  fail();
+  await auto;
+  assert.equal(of('Rko').done, true, "the mod's is in chat");
+  assert.deepEqual(await raid('Rko'), []);
+
+  t.mock.timers.tick(30_000);
+  fail = slow();
+  const first = say('!so dralder', 'Ali', 'moderator');
+  await new Promise(setImmediate); // Kick has said the name is real, and the bot is slow
+  t.mock.timers.tick(31_000);
+  fake.took = true;
+  assert.equal((await say('!so some_name', 'Ali', 'moderator')).length, 1);
+  fail();
+  await first;
+  t.mock.timers.tick(1000);
+  assert.deepEqual(await say('!so dralder', 'Ali', 'moderator'), [], "the newer one's wait goes on");
+});
+
 test("the same stream: after a short drop, a restart, and a mod's !so; a new one starts over", async (t) => {
   newStream(t);
   assert.equal((await say('!so rko', 'Ali', 'moderator')).length, 1);
@@ -229,6 +258,11 @@ test("the same stream: after a short drop, a restart, and a mod's !so; a new one
   fake.last = { start: fake.last.start + 1000 }; // Kick's website says it a second apart
   assert.equal(of('Rko').done, true);
   assert.deepEqual(await raid('Rko'), [], 'Jarchi was opened again');
+  for (let i = 0; i < 2 * 60; i++) so.live(t.mock.timers.tick(60_000));
+  ({ so, commands, events } = start());
+  t.mock.timers.tick(5 * 60_000);
+  fake.last = { start: Date.now() };
+  assert.deepEqual(await raid('Rko'), [], 'the PC crashed: Jarchi and the stream are back after 5 minutes');
   t.mock.timers.tick(16 * 60_000);
   fake.last = { start: Date.now() };
   so.live();

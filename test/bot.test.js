@@ -452,6 +452,16 @@ test('a shoutout: the bot gets a command, and the answer is whether it is in cha
   globalThis.fetch = fetch;
   await bot.setOn(false);
   assert.equal(await bot.shoutout(use), false);
+
+  // Too long to answer before it ever got the shoutout (no key yet): not in chat.
+  const other = start({ login: 'New_Here' }).bot;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/v1/register')) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    return fetch(url, init);
+  };
+  await other.setOn(true);
+  assert.equal(await other.shoutout(use), false);
+  globalThis.fetch = fetch;
 });
 
 test('timed messages: posted as a command nobody asked for, only while the commands are quiet; live only while TheJarchi is on', async (t) => {
