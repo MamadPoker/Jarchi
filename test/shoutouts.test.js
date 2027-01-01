@@ -296,6 +296,15 @@ test("a raid from someone who isn't in the list: a shoutout too, once per stream
   fake.down = false;
   const raids = () => so.raided({ platform: 'kick', type: 'raid', user: 'dralder', test: false });
   fake.sent.length = 0;
+  let asking = raids();
+  await so.save({ raid: false });
+  await asking;
+  await so.save({ raid: true });
+  asking = raids();
+  fake.live = false;
+  await asking;
+  fake.live = true;
+  assert.deepEqual(fake.sent, [], 'switched off, or the stream ended, while Kick was asked');
   await Promise.all([raids(), raids()]);
   assert.deepEqual(
     fake.sent,

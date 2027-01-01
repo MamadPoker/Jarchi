@@ -234,10 +234,10 @@ bus.on('chat', heard);
 // A raid, from anyone: a raider who isn't in the list has their name checked like a !so's. The chat shown in Jarchi can be
 // another channel's, and its raids with it: no shoutout for those.
 async function raided(ev) {
-  if (ev.platform !== 'kick' || ev.type !== 'raid' || ev.test || !st.raid || !bot.ours(settings.get().chat.kickChannel)) return;
-  if (!NAME.test(ev.user) || !live() || !due(slug(ev.user))) return;
+  const may = (name) => st.raid && bot.ours(settings.get().chat.kickChannel) && live() && due(slug(name));
+  if (ev.platform !== 'kick' || ev.type !== 'raid' || ev.test || !NAME.test(ev.user) || !may(ev.user)) return;
   const name = inList(ev.user) ?? (await find(ev.user).catch(() => null));
-  if (name && due(slug(name))) await post(name); // again: another may be on its way since Kick was asked
+  if (name && may(name)) await post(name); // again: all of it can have changed while Kick was asked
 }
 bus.on('event', raided);
 
