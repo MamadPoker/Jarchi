@@ -55,7 +55,7 @@ function panel({ seenNew = OLD, styleFx = true } = {}) {
 
 test('after an update, the pages with a new part get the tag again, and the new page has its own', () => {
   assert.deepEqual(panel().tagged(), ['bot', 'chat', 'points', 'requests']);
-  assert.deepEqual(panel({ seenNew: [...OLD, 'points', 'bottimers', 'voteskip', 'stylefx'] }).tagged(), []);
+  assert.deepEqual(panel({ seenNew: [...OLD, 'points', 'shoutouts', 'voteskip', 'stylefx'] }).tagged(), []);
 });
 
 test("a part's tag goes when it was on screen, at once and for good, not when its page opens", () => {

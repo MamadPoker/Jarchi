@@ -85,9 +85,9 @@ const NEW_PAGES = {
 };
 const newPages = () => Object.values(NEW_PAGES).flat();
 // A new part of a page that isn't new itself: the page gets the tag again, until the part shows it was seen (its own id
-// in settings.seenNew). After 1.0.19: the Bot page's Timed messages (js/timers.js), Song Request's Vote skip
+// in settings.seenNew). After 1.0.21: the Bot page's Shoutouts (js/shoutouts.js). After 1.0.19: Song Request's Vote skip
 // (js/songrequest.js) and the Chat page's Style effects (js/chat.js).
-const NEW_PARTS = { bot: 'bottimers', requests: 'voteskip', chat: 'stylefx' };
+const NEW_PARTS = { bot: 'shoutouts', requests: 'voteskip', chat: 'stylefx' };
 const partNew = (p) => p in NEW_PARTS && !settings.seenNew.includes(NEW_PARTS[p]) && (p !== 'chat' || hasStyleFx());
 function renderNew() {
   for (const p of new Set([...newPages(), ...Object.keys(NEW_PARTS)])) {

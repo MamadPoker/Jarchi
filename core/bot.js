@@ -1,9 +1,9 @@
 // TheJarchi, Jarchi's chat bot (bot.jarchi.app, its own private repo): it thanks viewers in the streamer's Kick chat.
-// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a host, a crypto tip, the stream starting or
-// ending, the Song Battle link to post; Song Request's replies and the streamer's own commands' texts (core/commands.js)
-// and timed messages (core/timers.js) come from Jarchi); the bot writes the message and hands it back in its answer, and
-// Jarchi posts it as @TheJarchi, with Kick's BOT badge, which takes the streamer's own Kick login: the bot never gets that.
-// When Jarchi can't post it, the bot does, as TheJarchi without the badge (postLine).
+// Jarchi only tells it what happened (a follow, a sub, gifted subs, Kicks, a raid, a crypto tip, the stream starting or
+// ending, the Song Battle link to post; Song Request's replies, the streamer's own commands' texts (core/commands.js),
+// timed messages (core/timers.js) and shoutouts (core/shoutouts.js) come from Jarchi); the bot writes the message and
+// hands it back in its answer, and Jarchi posts it as @TheJarchi, with Kick's BOT badge, which takes the streamer's own
+// Kick login: the bot never gets that. When Jarchi can't post it, the bot does, as TheJarchi without the badge (postLine).
 // Registering: the relay signs a ticket saying whose channel this Kick login is (kick-account botTicket), and the bot
 // trades it for the channel's key (POST /v1/register). The key is sealed in data/bot.json with the installed app's key
 // (core/secrets.js: Electron safeStorage), never written plain, logged or sent to the panel; a dev run keeps it in
@@ -63,8 +63,8 @@ async function call(method, p, body, post = false, again = true) {
 }
 
 // One request to the bot -> { r, data: its JSON }. No answer, or one that isn't the bot's JSON (Cloudflare's error page
-// while the tunnel is down: HTTP 530, error 1033): offline. post: the bot answers at the line's turn, about 15 seconds at
-// most, or for the stream's start once Kick says it's live too: after 90 seconds the bot posts that itself.
+// while the tunnel is down: HTTP 530, error 1033): offline; late when it took too long, so it may have got it.
+// post: the bot answers at the line's turn, about 15 seconds at most, or for the stream's start once Kick says it's live too: after 90 seconds the bot posts that itself.
 async function ask(method, p, body, auth, post = false) {
   let r;
   try {
@@ -78,8 +78,8 @@ async function ask(method, p, body, auth, post = false) {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(!post ? 8000 : body.type === 'live' ? 100_000 : 30_000),
     });
-  } catch {
-    throw failed(502, 'offline');
+  } catch (err) {
+    throw Object.assign(failed(502, 'offline'), { late: err.name === 'TimeoutError' });
   }
   const data = await r.json().catch(() => null);
   if (!data || typeof data !== 'object') throw failed(502, 'offline');
@@ -191,15 +191,15 @@ async function postLine({ id, text, reply }, e, still) {
 }
 
 // An event for the bot while the main switch is on: sent, never awaited (the alert goes on at once), dropped when it fails.
-// Only a command waits for the bot's answer ({ ok, skipped? }, undefined when there's none).
-/** @param {BotEvent} e @returns {Promise<any> | undefined} */
-function send(e) {
+// Only a command waits for the bot's answer ({ ok, skipped? }, undefined when there's none). lost: the answer after an error.
+/** @param {BotEvent} e @param {(err: any) => any} [lost] @returns {Promise<any> | undefined} */
+function send(e, lost = () => {}) {
   if (!saved.on || error === 'blocked' || !BOT) return;
   if (!keyFor() && !registering) {
     if (Date.now() - tried < RETRY_MS) return;
     tried = Date.now();
   }
-  return noted(event(e)).catch(() => {});
+  return noted(event(e)).catch(lost);
 }
 bus.on('event', (ev) => {
   const e = !ev.test && ev.platform === 'kick' && ev.user && eventOf(ev);
@@ -239,9 +239,15 @@ function songReply(text, channel) {
 // one a viewer used -> the bot's answer. ready: there's a key for this channel, so asking again later spends no ticket.
 const links = async (text) => (await noted(call('POST', '/v1/links', { text }))).links;
 const answered = []; // when the last minute's commands went to the bot
-function command(c) {
+function command(c, lost) {
   answered.push(Date.now());
-  return send({ type: 'cmd', ...c });
+  return send({ type: 'cmd', ...c }, lost);
+}
+// A shoutout (core/shoutouts.js), to the bot a command's answer -> is it in chat? Also true when nobody knows (the bot took
+// too long to answer, and posts it itself then): it's never sent again, a lost one is better than two.
+async function shoutout(c) {
+  const r = await command(c, (err) => err.late && { ok: true });
+  return !!r && !r.skipped;
 }
 // A timed message (core/timers.js), its variables filled in: to the bot a command's answer nobody asked for, so {user} is
 // the streamer. It shares the commands' allowance there (20 a minute, 3 waiting), so it only goes while they're quiet: none
@@ -340,4 +346,4 @@ async function test(type) {
   return noted(event({ type, user: kickAccount.status().login, ...SAMPLE[type] }));
 }
 
-module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, timed, quiet, live, ready, isOn };
+module.exports = { state, setOn, setModded, save, test, checkStream, battleLink, ours, songReply, links, command, shoutout, timed, quiet, live, ready, isOn };

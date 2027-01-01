@@ -34,7 +34,7 @@ The Kick channel you type in **Chat** also brings real alerts, read from Kick's 
 | Resub shared in chat ("celebration") | Resub, with the viewer's message | the shared message |
 | Gifted subs | **One** Gifted subs alert, amount = number of subs | Kick's gift event; a big gift sent in chunks is still one alert, and the viewers who got the subs get no Sub alert of their own |
 | Kicks | Kicks, with amount and message | Kick's Kicks event |
-| Host (Kick's raid) | Raid, amount = viewers | Kick's host event |
+| Raid | Raid, amount = viewers | Kick's raid event |
 | Follow | not available | Kick's public socket only sends the follower count, not who followed |
 
 Every Kick event has a key (Kick's own id where there is one), so an event that arrives twice (Kick sends some on several sockets) fires once. Sub and Kicks goals count these real events.
