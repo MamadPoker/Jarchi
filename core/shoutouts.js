@@ -29,11 +29,12 @@ const SEEN_MS = 5 * 60_000; // how often that it's live is kept, for a drop that
 
 const { slug } = kickAccount; // one channel, however its name is written
 const saved = store.load(FILE);
+const named = (text) => text.includes('{name}'); // a shoutout says whose it is
 // text: null is TEXT. list: names, the oldest first.
 const st = {
   on: saved.on !== false,
   /** @type {string | null} */
-  text: saved.text ?? null,
+  text: named(saved.text ?? '') ? saved.text : null,
   chat: saved.chat !== false,
   raid: saved.raid !== false,
   nth: NTH.includes(saved.nth) ? saved.nth : 2,
@@ -74,13 +75,13 @@ function keep() {
 const fail = (code, field) => Object.assign(new Error(code), { status: 400, code, ...(field && { field }) });
 
 // The text with its words filled in for a channel: {name} is the bot's own {target}, always with its @, and the link stands
-// on its own, as the bot wants it ("👉{link}" too).
+// on its own, as the bot wants it ("👉{link}" too). Kick's chat makes only a whole address clickable, with its https://.
 const fill = (text, name) =>
   text
     .replace(/@?\{name\}/g, '@{target}')
     .replace(/(?<=[^\s(])\{link\}/g, ' {link}')
     .replace(/\{link\}(?=[^\s).,!?])/g, '{link} ')
-    .replaceAll('{link}', `kick.com/${slug(name)}`);
+    .replaceAll('{link}', `https://kick.com/${slug(name)}`);
 
 // The settings ({ on?, chat?, raid?, nth?, text? }, text null: the default). The bot sees a new text first: one it refuses, or
 // can't be asked about, isn't saved.
@@ -96,6 +97,7 @@ async function save(b) {
     if (text !== null) {
       if (!text || [...text].length > TEXT_MAX) throw fail('bot_bad_text', text ? 'too_long' : 'empty');
       if ([...text.matchAll(/\{([^{}]*)\}/g)].some(([, n]) => n !== 'name' && n !== 'link')) throw fail('bot_bad_text', 'placeholder');
+      if (!named(text)) throw fail('bot_bad_text', 'noname');
       await bot.links(fill(text, 'someone'));
     }
     next.text = text === TEXT ? null : text;
@@ -199,12 +201,13 @@ async function post(name, m) {
   return ok;
 }
 
-let used = -Infinity; // when !so last posted
+let used = -Infinity; // when the last !so that posted was said
 // "!so <name>", or "!so @name", only for the streamer and mods: the badges on this very message decide. No answer at all to
 // anyone else, or for a name Kick has no channel for, and that one starts no wait. The streamer's own !so command, from
-// before Jarchi had one, is used instead (core/commands.js).
+// before Jarchi had one, is used instead (core/commands.js). The wait goes by Kick's times: when a message gets here
+// varies, and one said 30 s after the last could look sooner.
 async function command(m, name) {
-  const now = Date.now();
+  const now = m.time;
   if (!st.on || !clipq.isMod(m) || !bot.isOn() || now - used < WAIT_MS || commands.list().some((c) => c.on && c.name === 'so')) return;
   const before = used;
   used = now;

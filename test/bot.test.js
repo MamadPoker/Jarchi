@@ -435,7 +435,7 @@ test('chat commands: the text to /v1/links (why it is refused), a use as { type:
 test('a shoutout: the bot gets a command, and the answer is whether it is in chat; yes too when the bot took too long', async () => {
   const { bot } = start();
   await bot.setOn(true);
-  const use = { text: 'Go follow @{target}: kick.com/rko', user: 'Ali', target: 'Rko', mode: 'plain', reply_to: null };
+  const use = { text: 'Go follow @{target}: https://kick.com/rko', user: 'Ali', target: 'Rko', mode: 'plain', reply_to: null };
   assert.equal(await bot.shoutout(use), true);
   assert.deepEqual(fake.events.at(-1), { type: 'cmd', ...use });
   fake.skip = 'busy';
@@ -776,10 +776,11 @@ test("the Bot page's text check: what the bot would refuse", () => {
 
   // The Song Battle link's message: {link} once, and the text around it is checked without the link.
   const battle = (t) => botWhy(t, ['link'], 200),
-    shoutout = (t) => botWhy(t, ['name', 'link'], 200); // its link isn't a must, and its name may have an @
-  assert.deepEqual(['Go {name}!', 'Go @{name}: {link} {link}', 'Go {user}', '@rko', 'see x.com {link}'].map(shoutout), [
+    shoutout = (t) => botWhy(t, ['name', 'link'], 200); // its name is a must (with an @ or not), its link isn't
+  assert.deepEqual(['Go {name}!', 'Go @{name}: {link} {link}', 'Go show some love to! {link}', 'Go {user}', '@rko', 'see x.com {link}'].map(shoutout), [
     '',
     '',
+    'noname',
     'placeholder',
     'mention',
     'link',
@@ -797,8 +798,8 @@ test("the previews' names: the streamer's own channel in a shoutout, else ones t
   const src = read('shoutouts.js'),
     from = src.indexOf('const soSample');
   const sample = (kick) => new Function('kick', `${src.slice(from, src.indexOf('\n};', from) + 3)} return soSample();`)(kick);
-  assert.deepEqual(sample({ login: 'Mamad_Poker' }), { name: '@Mamad_Poker', link: 'kick.com/mamad-poker' });
-  for (const none of [undefined, { login: '' }]) assert.deepEqual(sample(none), { name: '@StreamerName', link: 'kick.com/streamername' });
+  assert.deepEqual(sample({ login: 'Mamad_Poker' }), { name: '@Mamad_Poker', link: 'https://kick.com/mamad-poker' });
+  for (const none of [undefined, { login: '' }]) assert.deepEqual(sample(none), { name: '@StreamerName', link: 'https://kick.com/streamername' });
   for (const f of ['bot.js', 'commands.js', 'timers.js', 'shoutouts.js']) assert.ok(!/\b(?:Rko|Dralder|Blushid|Sara_Plays|Ali_Gamer)\b/i.test(read(f)), f);
 });
 

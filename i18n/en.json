@@ -180,7 +180,8 @@
       "command": "A message can't start with / or !",
       "link": "No links, please.",
       "blocked_word": "This message has a word TheJarchi can't say.",
-      "nolink": "Keep {link} in the message: it's where your Song Battle link goes."
+      "nolink": "Keep {link} in the message: it's where your Song Battle link goes.",
+      "noname": "Keep {name} in the message: it's who your chat should follow."
     },
     "botFeatures": "Jarchi features",
     "botFeaturesIs": "Song Battle, Song Request and your stream start",

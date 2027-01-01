@@ -8,7 +8,7 @@ const SO_NTH = [1, 2, 3, 5];
 // Who the previews shout out: the streamer's own channel, never someone else's.
 const soSample = () => {
   const name = kick?.login || 'StreamerName';
-  return { name: `@${name}`, link: `kick.com/${name.toLowerCase().replace(/_/g, '-')}` };
+  return { name: `@${name}`, link: `https://kick.com/${name.toLowerCase().replace(/_/g, '-')}` };
 };
 let soSampled = ''; // the name the cards were drawn with
 

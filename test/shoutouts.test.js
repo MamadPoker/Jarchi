@@ -59,6 +59,7 @@ const say = async (text, user = 'Ali', ...badges) => {
       platform: 'kick',
       id: ID,
       channel: 'me',
+      time: fake.at,
       text,
       user: { login: user.toLowerCase().replace(/_/g, '-'), name: user, badges: kickBadges(identity, []) },
     }),
@@ -85,7 +86,7 @@ test('the settings: kept, what they can be, and a text the bot sees first', asyn
   const { def, ...st } = so.state();
   assert.deepEqual(st, { on: true, text: null, chat: true, raid: true, nth: 2, textMax: 200, max: 50, list: [] });
   await so.save({ on: false, nth: 5, text: ' Go follow\n@{name}:  {link} ' });
-  assert.equal(fake.asked.at(-1), 'Go follow @{target}: kick.com/someone', 'the bot checks it as it is posted');
+  assert.equal(fake.asked.at(-1), 'Go follow @{target}: https://kick.com/someone', 'the bot checks it as it is posted');
   assert.equal(JSON.parse(fs.readFileSync(path.join(DIR, 'shoutouts.json'), 'utf8')).text, 'Go follow @{name}: {link}');
   for (const bad of [{ nth: 4 }, { nth: '2' }, { on: 1 }, { chat: null }]) await assert.rejects(so.save(bad), { code: 'bad_request' });
   for (const [text, field] of [
@@ -93,14 +94,21 @@ test('the settings: kept, what they can be, and a text the bot sees first', asyn
     ['x'.repeat(201), 'too_long'],
     ['{name} {game}', 'placeholder'],
     ['{user}', 'placeholder'],
+    ['Go show some love to! {link}', 'noname'],
   ])
     await assert.rejects(so.save({ text }), { code: 'bot_bad_text', field }, text);
   fake.links = Object.assign(new Error('bad_text'), { status: 400, code: 'bot_bad_text', field: 'blocked_word' });
-  await assert.rejects(so.save({ on: true, text: 'a bad word' }), { field: 'blocked_word' });
+  await assert.rejects(so.save({ on: true, text: 'a bad word, {name}' }), { field: 'blocked_word' });
   assert.deepEqual([so.state().on, so.state().text], [false, 'Go follow @{name}: {link}'], 'nothing of it is kept');
   fake.links = [];
   await so.save({ on: true, nth: 2, text: def });
   assert.equal(so.state().text, null, 'the default is not kept as a text');
+
+  // One kept without {name}, from before it was a must: the default.
+  const file = path.join(DIR, 'shoutouts.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), text: 'Go show some love to! {link}' }));
+  ({ so, commands, events } = start());
+  assert.deepEqual([so.state().text, so.state().nth], [null, 2]);
 });
 
 test('the list: only Kick channels that exist, as Kick writes them, once each, 50 at most', async () => {
@@ -180,12 +188,12 @@ test('!so: the streamer and mods only, a real channel, 30 s between two', async 
   fake.took = true;
   assert.deepEqual(
     await mod('!SO @dralder hi'),
-    [{ text: 'Go show some love to @{target}! kick.com/dralder', user: 'Ali', target: 'Dralder', mode: 'reply', reply_to: ID }],
+    [{ text: 'Go show some love to @{target}! https://kick.com/dralder', user: 'Ali', target: 'Dralder', mode: 'reply', reply_to: ID }],
     'none of those started the wait',
   );
   assert.deepEqual(await say('!so rko', 'Me', 'broadcaster'), [], 'for everyone');
   t.mock.timers.tick(30_000);
-  assert.equal((await say('!so some_name', 'Me', 'broadcaster'))[0].text, 'Go show some love to @{target}! kick.com/some-name');
+  assert.equal((await say('!so some_name', 'Me', 'broadcaster'))[0].text, 'Go show some love to @{target}! https://kick.com/some-name');
   t.mock.timers.tick(30_000);
   await so.save({ on: false });
   assert.deepEqual(await mod('!so rko'), []);
@@ -195,6 +203,23 @@ test('!so: the streamer and mods only, a real channel, 30 s between two', async 
   fake.on = true;
   fake.live = false;
   assert.equal((await mod('!so rko')).length, 1, 'offline too');
+});
+
+test("the 30 s go by Kick's times, not by when the messages got here; a name with its @ or without", async (t) => {
+  newStream(t);
+  const said = Date.now();
+  const mod = (text, at, late) => {
+    t.mock.timers.setTime(said + at + late);
+    fake.at = said + at;
+    return say(text, 'Ali', 'moderator');
+  };
+  assert.equal((await mod('!so Dralder', 0, 900))[0].target, 'Dralder');
+  assert.deepEqual(await mod('!so @Dralder', 29_000, 2000), []);
+  assert.deepEqual(
+    (await mod('!so @Dralder', 30_000, 200)).map((c) => [c.target, c.text]),
+    [['Dralder', 'Go show some love to @{target}! https://kick.com/dralder']],
+  );
+  fake.at = undefined;
 });
 
 test("the streamer's own !so, from before, goes first while it's on", async (t) => {
@@ -213,7 +238,7 @@ test('when they chat: after their message number nth, once per stream; a link th
   assert.deepEqual(of('Rko'), { name: 'Rko', done: false, said: 1, picture: '' });
   assert.deepEqual(await say('hi', 'Dralder'), [], 'not in the list');
   assert.deepEqual(await say('hi again', 'Rko'), [
-    { text: 'بچه‌ها @{target} رو ببینید 👉 kick.com/rko ، kick.com/rko!', user: 'Me', target: 'Rko', mode: 'plain', reply_to: null },
+    { text: 'بچه‌ها @{target} رو ببینید 👉 https://kick.com/rko ، https://kick.com/rko!', user: 'Me', target: 'Rko', mode: 'plain', reply_to: null },
   ]);
   assert.equal(of('Rko').done, true);
   assert.deepEqual(await say('3', 'Rko'), []);
