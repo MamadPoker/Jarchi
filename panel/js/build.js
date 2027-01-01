@@ -568,7 +568,7 @@ function build() {
   wireBattle(socket);
   wireClipq(socket);
   wireSongRequest(socket);
-  wireBot();
+  wireBot(socket);
   wireCommands(socket);
   wireTimers(socket);
   wireRewards(socket);

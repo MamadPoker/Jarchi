@@ -323,6 +323,15 @@ function lcBadges(m) {
       return sub ? [img, el('small', { className: 'lc-months', title, textContent: tpl(S.panel.chatPopMonths, { n: fmt(b.months) }) })] : [img];
     });
 }
+// A message's words: its emotes as pictures, its bits, and its text (the Bot page's latest lines too, js/bot.js).
+const lcSaid = (m) =>
+  m.parts.flatMap((p) =>
+    p.t === 'emote'
+      ? el('img', { className: 'lc-emote', src: lcRemote(p.src), alt: p.name, title: p.name })
+      : p.t === 'cheer'
+        ? el('b', { className: 'lc-cheer' }, el('img', { src: `/assets/twitch-bits/${p.gem}.gif`, alt: '' }), fmt(p.amount))
+        : bdi(p.v),
+  );
 function lcRow(m) {
   const logo = el('img', {
     className: 'lc-logo',
@@ -332,14 +341,7 @@ function lcRow(m) {
   });
   const name = el('bdi', { className: 'lc-name', textContent: m.user.name });
   if (m.user.color) name.style.setProperty('--uc', m.user.color);
-  const said = m.parts.flatMap((p) =>
-    p.t === 'emote'
-      ? el('img', { className: 'lc-emote', src: lcRemote(p.src), alt: p.name, title: p.name })
-      : p.t === 'cheer'
-        ? el('b', { className: 'lc-cheer' }, el('img', { src: `/assets/twitch-bits/${p.gem}.gif`, alt: '' }), fmt(p.amount))
-        : bdi(p.v),
-  );
-  const text = m.parts.some((p) => p.t !== 'text' || p.v.trim()) && el('span', { className: 'lc-said', dir: 'auto' }, ...said);
+  const text = m.parts.some((p) => p.t !== 'text' || p.v.trim()) && el('span', { className: 'lc-said', dir: 'auto' }, ...lcSaid(m));
   const li = el('li', { className: `lc-row ${m.platform}${m.action ? ' lc-action' : ''}` });
   Object.assign(li.dataset, { id: m.id, user: m.user.id, platform: m.platform });
   li.said = m; // drawn again in the other language (wireChatPop)

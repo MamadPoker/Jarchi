@@ -359,11 +359,11 @@
           </section>
 
           <!-- ===== Bot (js/bot.js; core/bot.js talks to TheJarchi, bot.jarchi.app). "Connecting to TheJarchi…" until Jarchi
-           answers; then the status card (the main switch and Send a test, it stays on top while the page scrolls), why it
-           can't reach the bot (if so), the /mod notice until "I did it", and four tabs, one open at a time (remembered):
-           the streamer's own chat commands, the thank-you messages, the timed messages, and Jarchi features (the Song Battle link, what TheJarchi
-           always posts). Each message has its switch, its text as a chat line and Edit; each tab's label
-           a count (the commands; the messages or timers that are on). ===== -->
+           answers; then the status card (the main switch and Send a test) with TheJarchi's latest lines in the Kick chat beside
+           it (when Jarchi has any), why it can't reach the bot (if so), the /mod notice until "I did it", and four tabs as big
+           tiles, one open at a time (remembered): the streamer's own chat commands, the thank-you messages, the timed messages,
+           and Jarchi features (the Song Battle link, what TheJarchi always posts). Each tile has a count (the commands; the
+           messages or timers that are on). A tab's messages are cards, and Edit opens the side drawer (#botDrawer). ===== -->
           <section class="view bot" data-view="bot" hidden>
             <div id="botLoading" class="bot-loading" role="status">
               <span class="bot-ring" aria-hidden="true"
@@ -376,106 +376,177 @@
               </p>
             </div>
             <div id="botPage" class="bot-page" hidden>
-              <div class="lk-card bot-bar">
-                <span id="botDot" class="bot-dot" aria-hidden="true"></span>
-                <b id="botState"></b>
-                <label class="bot-main"
-                  ><span class="switch"><input id="botOn" type="checkbox" data-aria="botSwitch" /><span></span></span
-                ></label>
-                <button id="botTest" class="ghost" data-i18n="botTest"></button>
+              <div class="bot-hero">
+                <div id="botMe" class="bot-me">
+                  <!-- The same robot as on jarchi.app's Chat bot card; it sleeps while TheJarchi doesn't answer (panel.css .robo). -->
+                  <span class="bot-avatar" aria-hidden="true"
+                    ><svg class="robo" viewBox="0 0 24 24">
+                      <path d="M12 6.6V4.2" stroke="#3fd8b6" stroke-width="1.6" stroke-linecap="round" />
+                      <circle class="ant" cx="12" cy="2.9" r="1.6" fill="#e9bd55" />
+                      <rect x="2.4" y="11" width="2.2" height="4.4" rx="1.1" fill="#3fd8b6" />
+                      <rect x="19.4" y="11" width="2.2" height="4.4" rx="1.1" fill="#3fd8b6" />
+                      <rect x="4.3" y="6.6" width="15.4" height="13.4" rx="4.6" fill="#0b1614" stroke="#3fd8b6" stroke-width="1.6" />
+                      <g class="eye" fill="#3fd8b6">
+                        <circle cx="9.2" cy="12.3" r="1.7" />
+                        <circle cx="14.8" cy="12.3" r="1.7" />
+                      </g>
+                      <path d="M9.6 16.1q2.4 1.8 4.8 0" fill="none" stroke="#3fd8b6" stroke-width="1.4" stroke-linecap="round" /></svg
+                    ><i class="bot-dot"></i
+                  ></span>
+                  <div>
+                    <h2 class="bot-is">
+                      TheJarchi<span class="bot-badge"
+                        ><svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 2v3M6 5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 4v-4H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" /></svg
+                        >BOT</span
+                      >
+                    </h2>
+                    <p id="botState"></p>
+                    <div class="bot-me-row">
+                      <label class="bot-main"
+                        ><span class="switch"><input id="botOn" type="checkbox" data-aria="botSwitch" /><span></span></span
+                        ><span id="botOnText" aria-hidden="true"></span
+                      ></label>
+                      <button id="botTest" class="primary">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" /></svg><span data-i18n="botTest"></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div id="botChat" class="bot-chat" hidden>
+                  <div class="bot-chat-head">
+                    <img src="/assets/platform-logos/kick.svg" alt="" /><b data-i18n="botChat"></b><small data-i18n="botChatIs"></small>
+                  </div>
+                  <ul id="botChatLines"></ul>
+                </div>
               </div>
               <p id="botError" class="bot-error" role="status" hidden></p>
               <div id="botMod" class="bot-mod" hidden>
-                <p data-i18n="botModText"></p>
+                <span class="bot-ic gold"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" />
+                    <path d="m9 12 2 2 4-4" /></svg
+                ></span>
+                <b data-i18n="botModTitle"></b>
                 <div class="bot-mod-row">
-                  <code dir="ltr">/mod TheJarchi</code>
+                  <div><code dir="ltr">/mod TheJarchi</code></div>
+                  <p data-i18n="botModText"></p>
                 </div>
-                <p data-i18n="botModBadge"></p>
                 <div class="bot-mod-row">
-                  <code dir="ltr">/mod @TheJarchi</code>
-                  <button id="botModDone" class="ghost" data-i18n="botModDone"></button>
+                  <div><code dir="ltr">/mod @TheJarchi</code></div>
+                  <p><span class="cmd-chip" data-i18n="botModOptional"></span> <span data-i18n="botModBadge"></span></p>
                 </div>
+                <button id="botModDone" data-i18n="botModDone"></button>
               </div>
-              <div class="tabs" role="tablist" data-aria="navChatBot">
+              <div class="tabs bot-tiles" role="tablist" data-aria="navChatBot">
                 <button role="tab" id="tab-bot-cmds" aria-controls="pane-bot-cmds" data-tab="cmds">
-                  <span data-i18n="botCmds"></span><span id="cmdCount" class="q-count" hidden></span
-                  ><span id="cmdNew" class="nav-new" data-i18n="navNew" hidden></span>
+                  <span class="bot-ic gold"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 8-4 4 4 4M17 8l4 4-4 4M14 4l-4 16" /></svg
+                  ></span>
+                  <b><span data-i18n="botCmds"></span><span id="cmdNew" class="nav-new" data-i18n="navNew" hidden></span></b>
+                  <small data-i18n="botCmdsIs"></small>
+                  <span id="cmdCount" class="bot-tile-n" hidden></span>
                 </button>
                 <button role="tab" id="tab-bot-thanks" aria-controls="pane-bot-thanks" data-tab="thanks">
-                  <span data-i18n="botThanks"></span><span id="botThanksCount" class="q-count" hidden></span>
+                  <span class="bot-ic pink"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 20.5s-7.6-4.5-9.4-9.2C1.4 8.1 3.5 4.7 7 4.7c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.5 0 5.6 3.4 4.4 6.6-1.8 4.7-9.4 9.2-9.4 9.2z"
+                      /></svg
+                  ></span>
+                  <b><span data-i18n="botThanks"></span></b>
+                  <small data-i18n="botThanksIs"></small>
+                  <span id="botThanksCount" class="bot-tile-n" hidden></span>
                 </button>
                 <button role="tab" id="tab-bot-timers" aria-controls="pane-bot-timers" data-tab="timers">
-                  <span data-i18n="botTimers"></span><span id="timerCount" class="q-count" hidden></span
-                  ><span id="timerNew" class="nav-new" data-i18n="navNew" hidden></span>
+                  <span class="bot-ic info"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" /></svg
+                  ></span>
+                  <b><span data-i18n="botTimers"></span><span id="timerNew" class="nav-new" data-i18n="navNew" hidden></span></b>
+                  <small data-i18n="botTimersIs"></small>
+                  <span id="timerCount" class="bot-tile-n" hidden></span>
                 </button>
                 <button role="tab" id="tab-bot-features" aria-controls="pane-bot-features" data-tab="features">
-                  <span data-i18n="botFeatures"></span><span id="botFeaturesCount" class="q-count" hidden></span>
+                  <span class="bot-ic teal"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></svg
+                  ></span>
+                  <b><span data-i18n="botFeatures"></span></b>
+                  <small data-i18n="botFeaturesIs"></small>
+                  <span id="botFeaturesCount" class="bot-tile-n" hidden></span>
                 </button>
               </div>
               <!-- The streamer's own commands (js/commands.js; core/commands.js): shown also while the bot can't be reached. -->
               <div class="pane" role="tabpanel" id="pane-bot-cmds" aria-labelledby="tab-bot-cmds" data-tab="cmds">
-                <div class="lk-card">
-                  <div class="cmd-head">
-                    <div>
-                      <p class="lk-sub" data-i18n="botCmdsHint"></p>
-                      <p class="lk-sub cmd-list-hint" data-i18n="botCmdsList"></p>
-                    </div>
-                    <button id="cmdAdd" class="lk-btn g bt-sm" data-i18n="botCmdAdd"></button>
-                  </div>
-                  <div class="bot-row cmd-row cmd-own cmd-mods">
-                    <div class="cmd-mid">
-                      <b id="cmdModsT"><span data-i18n="botCmdMods"></span><span id="cmdModsNew" class="nav-new" data-i18n="navNew" hidden></span></b>
-                      <p id="cmdModsHint" class="cmd-text"></p>
-                    </div>
-                    <label class="switch"><input id="cmdMods" type="checkbox" aria-labelledby="cmdModsT" aria-describedby="cmdModsHint" /><span></span></label>
-                  </div>
-                  <ol id="cmdList" class="bot-list"></ol>
-                  <p id="cmdEmpty" class="cmd-empty" data-i18n="botCmdEmpty" hidden></p>
-                  <p class="lk-sub cmd-note" data-i18n="botCmdNote"></p>
+                <div class="bot-head">
+                  <h2 data-i18n="botCmds"></h2>
+                  <label class="bot-chip"
+                    ><b id="cmdModsT"><span data-i18n="botCmdMods"></span><span id="cmdModsNew" class="nav-new" data-i18n="navNew" hidden></span></b
+                    ><span class="switch"><input id="cmdMods" type="checkbox" aria-labelledby="cmdModsT" aria-describedby="cmdModsHint" /><span></span></span
+                  ></label>
+                  <button id="cmdAdd" class="lk-btn g bt-sm" data-i18n="botCmdAdd"></button>
+                  <p><span data-i18n="botCmdsHint"></span> <span data-i18n="botCmdsList"></span></p>
+                  <p id="cmdModsHint"></p>
                 </div>
-                <div class="lk-card">
-                  <b data-i18n="botCmdOwn"></b>
-                  <p class="lk-sub" data-i18n="botCmdOwnHint"></p>
-                  <!-- For a page that needs the newer Kick permissions, while the login is old (js/connections.js). -->
-                  <div class="kick-again" hidden>
-                    <span class="kick-tile"
-                      ><svg viewBox="0 0 26 26" aria-hidden="true">
-                        <path
-                          fill-rule="evenodd"
-                          d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"
-                        /></svg
-                    ></span>
-                    <div><b data-i18n="kickAgainBar"></b><small data-i18n="kickAgainBarSub"></small></div>
-                    <button class="primary" data-kick-again data-i18n="kickAgainNow"></button>
-                  </div>
-                  <ol id="cmdBuiltins" class="bot-list"></ol>
+                <p id="cmdEmpty" class="cmd-empty" data-i18n="botCmdEmpty" hidden></p>
+                <ol id="cmdList" class="bot-cards"></ol>
+                <p class="bot-note">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v6M12 7.5h.01" /></svg
+                  ><span data-i18n="botCmdNote"></span>
+                </p>
+                <div class="bot-head sub">
+                  <h2 data-i18n="botCmdOwn"></h2>
+                  <p data-i18n="botCmdOwnHint"></p>
                 </div>
+                <!-- For a page that needs the newer Kick permissions, while the login is old (js/connections.js). -->
+                <div class="kick-again" hidden>
+                  <span class="kick-tile"
+                    ><svg viewBox="0 0 26 26" aria-hidden="true">
+                      <path
+                        fill-rule="evenodd"
+                        d="M1 0H9.76711V5.79452H12.589V2.82193H15.5616V0H24.1781V8.61645H21.3561V11.589H18.3836V14.411H21.3561V17.3836H24.1781V26H15.5616V23.1781H12.589V20.2055H9.76711V26H1V0Z"
+                      /></svg
+                  ></span>
+                  <div><b data-i18n="kickAgainBar"></b><small data-i18n="kickAgainBarSub"></small></div>
+                  <button class="primary" data-kick-again data-i18n="kickAgainNow"></button>
+                </div>
+                <ol id="cmdBuiltins" class="bot-cards small"></ol>
               </div>
               <!-- The bot's own settings: until it answers, a note in their place. -->
               <div class="pane" role="tabpanel" id="pane-bot-thanks" aria-labelledby="tab-bot-thanks" data-tab="thanks" hidden>
-                <div id="botThanks" class="lk-card">
-                  <p class="lk-sub" data-i18n="botThanksHint"></p>
-                  <ol id="botList" class="bot-list"></ol>
+                <div class="bot-head">
+                  <h2 data-i18n="botThanks"></h2>
+                  <p data-i18n="botThanksHint"></p>
                 </div>
+                <div id="botThanks"><ol id="botList" class="bot-cards"></ol></div>
                 <p class="cmd-empty bot-none" data-i18n="botNone"></p>
               </div>
               <!-- What TheJarchi posts on its own (js/timers.js; core/timers.js): shown also while the bot can't be reached. -->
               <div class="pane" role="tabpanel" id="pane-bot-timers" aria-labelledby="tab-bot-timers" data-tab="timers" hidden>
-                <div class="lk-card">
-                  <div class="cmd-head">
-                    <p class="lk-sub" data-i18n="botTimersHint"></p>
-                    <button id="timerAdd" class="lk-btn g bt-sm" data-i18n="botTimerAdd"></button>
-                  </div>
-                  <ol id="timerList" class="bot-list"></ol>
-                  <p id="timerEmpty" class="cmd-empty" data-i18n="botTimerEmpty" hidden></p>
-                  <p class="lk-sub cmd-note" data-i18n="botTimerNote"></p>
+                <div class="bot-head">
+                  <h2 data-i18n="botTimers"></h2>
+                  <button id="timerAdd" class="lk-btn g bt-sm" data-i18n="botTimerAdd"></button>
+                  <p data-i18n="botTimersHint"></p>
                 </div>
+                <p id="timerEmpty" class="cmd-empty" data-i18n="botTimerEmpty" hidden></p>
+                <ol id="timerList" class="bot-cards"></ol>
+                <p class="bot-note">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v6M12 7.5h.01" /></svg
+                  ><span data-i18n="botTimerNote"></span>
+                </p>
               </div>
               <div class="pane" role="tabpanel" id="pane-bot-features" aria-labelledby="tab-bot-features" data-tab="features" hidden>
-                <div id="botLinks" class="lk-card">
-                  <p class="lk-sub" data-i18n="botFeaturesHint"></p>
-                  <ol id="botLinkList" class="bot-list"></ol>
+                <div class="bot-head">
+                  <h2 data-i18n="botFeatures"></h2>
+                  <p data-i18n="botFeaturesHint"></p>
                 </div>
+                <div id="botLinks"><ol id="botLinkList" class="bot-cards"></ol></div>
                 <p class="cmd-empty bot-none" data-i18n="botNone"></p>
               </div>
             </div>
@@ -2611,10 +2682,9 @@
       </div>
     </dialog>
 
-    <!-- A chat command, new or changed (js/commands.js cmdEditor fills it). -->
-    <dialog id="cmdDialog" class="profile-dialog cmd-dialog" aria-labelledby="cmdTitle"></dialog>
-    <!-- A timed message, new or changed (js/timers.js timerEditor fills it). -->
-    <dialog id="timerDialog" class="profile-dialog cmd-dialog timer-dialog" aria-labelledby="timerTitle"></dialog>
+    <!-- The Bot page's side drawer: a command, a timed message or one of the bot's own messages, new or changed (js/bot.js
+       botDrawer fills it, for js/commands.js cmdEditor and js/timers.js timerEditor too). -->
+    <dialog id="botDrawer" class="profile-dialog cmd-dialog timer-dialog bot-drawer" aria-labelledby="botDrawerTitle"></dialog>
     <!-- A channel points reward, new or changed (js/rewards.js rewardEditor fills it). -->
     <dialog id="rewardDialog" class="profile-dialog cmd-dialog timer-dialog rw-dialog" aria-labelledby="rewardTitle"></dialog>
 
