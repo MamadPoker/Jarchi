@@ -35,14 +35,14 @@ function botWhy(text, names, max) {
   if ([...t].length > max) return 'too_long';
   for (const [, n] of t.matchAll(/\{([^{}]*)\}/g)) if (!names.includes(n)) return 'placeholder';
   // The battle link's message keeps its {link}, once (the bot would add a missing one at the end; twice it refuses). A
-  // shoutout's has a {name} too, and may go without.
+  // shoutout's may go without, but not without its {name} (core/shoutouts.js).
   const links = t.split('{link}').length - 1;
   if (names.includes('link') && !names.includes('name') && links !== 1) return links ? 'placeholder' : 'nolink';
   if (/@(?!\{(?:user|name)\})/.test(t)) return 'mention'; // @{user} thanks the viewer; any other @ pings someone else
   const msg = tpl(t, BOT_CHECK);
   if (/^[/!]/.test(msg)) return 'command';
   if (BOT_LINK.test(msg.normalize('NFKC'))) return 'link';
-  return '';
+  return names.includes('name') && !t.includes('{name}') ? 'noname' : '';
 }
 const botWhyText = (why) => (S.panel.botWhy[why] ?? S.panel.botCmdWhy[why] ?? S.errors.bot_failed).replace('{max}', String(botSt?.bot?.textMax ?? 200));
 
